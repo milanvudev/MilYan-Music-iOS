@@ -9,6 +9,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     }
 
     private let searchBar = UISearchBar()
+    private let sourceControl = UISegmentedControl()
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let messageLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
@@ -31,6 +32,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: 56)
         Theme.style(searchBar: searchBar)
 
+        sourceControl.insertSegment(withTitle: MusicSourceKind.youtube.title, at: 0, animated: false)
+        sourceControl.insertSegment(withTitle: MusicSourceKind.deezer.title, at: 1, animated: false)
+        sourceControl.insertSegment(withTitle: MusicSourceKind.tidal.title, at: 2, animated: false)
+        sourceControl.selectedSegmentIndex = MusicSourceKind.allCases.firstIndex(of: AppSettings.searchSource) ?? 0
+        sourceControl.addTarget(self, action: #selector(sourceChanged), for: .valueChanged)
+
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
         tableView.dataSource = self
@@ -39,7 +46,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "recent")
         tableView.separatorColor = Theme.separator
         tableView.keyboardDismissMode = .onDrag
-        tableView.tableHeaderView = searchBar
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
+        searchBar.frame = CGRect(x: 0, y: 0, width: 320, height: 56)
+        searchBar.autoresizingMask = [.flexibleWidth]
+        sourceControl.frame = CGRect(x: 16, y: 62, width: 288, height: 32)
+        sourceControl.autoresizingMask = [.flexibleWidth]
+        header.addSubview(searchBar)
+        header.addSubview(sourceControl)
+        tableView.tableHeaderView = header
         tableView.tableFooterView = UIView()
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
@@ -133,7 +147,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.reloadData()
         messageLabel.text = nil
         spinner.startAnimating()
-        InnerTube.shared.search(query) { [weak self] result in
+        let completion: (Result<[Song], Error>) -> Void = { [weak self] result in
             guard let self = self, token == self.searchToken else { return }
             self.spinner.stopAnimating()
             switch result {
@@ -147,6 +161,24 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.tableView.reloadData()
                 self.messageLabel.text = Lf("Lỗi tìm kiếm:\n%@", error.localizedDescription)
             }
+        }
+        switch AppSettings.searchSource {
+        case .youtube:
+            InnerTube.shared.search(query, completion: completion)
+        case .deezer:
+            DeezerProvider.shared.search(query, completion: completion)
+        case .tidal:
+            TidalProvider.shared.search(query, completion: completion)
+        }
+    }
+
+    @objc private func sourceChanged() {
+        let index = sourceControl.selectedSegmentIndex
+        guard MusicSourceKind.allCases.indices.contains(index) else { return }
+        let kind = MusicSourceKind.allCases[index]
+        AppSettings.searchSource = kind
+        if mode == .results {
+            runSearch((searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
 

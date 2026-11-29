@@ -305,7 +305,10 @@ final class Library {
     }
 
     func localURL(for videoId: String) -> URL? {
-        let exts = videoId.hasPrefix("local-") ? ["m4a", "mp3", "aac", "wav", "flac", "caf", "aiff", "aif", "mp4", "m4b", "ogg", "opus"] : ["m4a"]
+        // Bài từ nguồn ngoài (videoId có "dz:"/"tidal:") có thể là FLAC/MP3 chứ không chỉ M4A.
+        let exts = videoId.hasPrefix("local-") || videoId.contains(":")
+            ? ["m4a", "mp3", "flac", "aac", "wav", "caf", "aiff", "aif", "mp4", "m4b", "ogg", "opus"]
+            : ["m4a"]
         for ext in exts {
             let url = Library.downloadsDirectory.appendingPathComponent(videoId + "." + ext)
             if FileManager.default.fileExists(atPath: url.path) { return url }
@@ -349,8 +352,7 @@ final class Library {
     }
 
     func removeDownload(_ song: Song) {
-        let url = Library.downloadsDirectory.appendingPathComponent(song.videoId + ".m4a")
-        try? FileManager.default.removeItem(at: url)
+        if let url = localURL(for: song.videoId) { try? FileManager.default.removeItem(at: url) }
         DownloadStore.remove(song.videoId)
         downloads.removeAll { $0 == song }
         save()
@@ -358,8 +360,7 @@ final class Library {
 
     func removeAllDownloads() {
         for song in downloads {
-            let url = Library.downloadsDirectory.appendingPathComponent(song.videoId + ".m4a")
-            try? FileManager.default.removeItem(at: url)
+            if let url = localURL(for: song.videoId) { try? FileManager.default.removeItem(at: url) }
             DownloadStore.remove(song.videoId)
         }
         downloads.removeAll()

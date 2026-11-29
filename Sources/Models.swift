@@ -83,7 +83,20 @@ struct StreamInfo {
     var contentLength: Int64 = 0  // byte, 0 nếu không rõ
 
     var codecLabel: String {
-        return mimeType.hasPrefix("audio/mp4") ? "AAC" : "MP4"
+        let m = mimeType.lowercased()
+        if m.hasPrefix("audio/mp4") { return "AAC" }
+        if m.contains("flac") { return "FLAC" }
+        if m.contains("mpeg") || m.contains("mp3") { return "MP3" }
+        return "MP4"
+    }
+
+    /// Phần mở rộng tệp phù hợp với codec (dùng khi lưu bản tải xuống).
+    var fileExtension: String {
+        let m = mimeType.lowercased()
+        if m.contains("flac") { return "flac" }
+        if m.contains("mpeg") || m.contains("mp3") { return "mp3" }
+        if m.contains("wav") { return "wav" }
+        return "m4a"
     }
 
     /// Ví dụ "AAC · 44,1 kHz · 131 kbps" (kiểu "Stats for nerds" của Mochy).

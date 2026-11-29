@@ -30,7 +30,7 @@ final class DownloadManager {
         progress[song.videoId] = 0
         cancelled.remove(song.videoId)
         post()
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        StreamResolver.resolve(song) { [weak self] result in
             guard let self = self else { return }
             switch result {
             case .failure(let error):
@@ -122,7 +122,7 @@ final class DownloadManager {
             finish(song, error: Lf("Tệp tải về bị thiếu (%@ / %@ byte). Hãy thử tải lại.", written, info.contentLength))
             return
         }
-        let target = Library.downloadsDirectory.appendingPathComponent(song.videoId + ".m4a")
+        let target = Library.downloadsDirectory.appendingPathComponent(song.videoId + "." + info.fileExtension)
         try? FileManager.default.removeItem(at: target)
         do {
             try FileManager.default.moveItem(at: temp, to: target)
@@ -177,7 +177,7 @@ final class DownloadManager {
                 }
                 if [401, 403, 410].contains(http.statusCode) && retries < 3 {
                     // Link bị chặn/hết hạn: lấy link mới bằng client khác rồi tải tiếp từ đúng vị trí đang dở.
-                    InnerTube.shared.resolveStream(videoId: song.videoId, rotate: retries + 1) { [weak self] result in
+                    StreamResolver.resolve(song, rotate: retries + 1) { [weak self] result in
                         guard let self = self else { return }
                         DispatchQueue.main.async {
                             if case .success(let fresh) = result {

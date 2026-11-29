@@ -17,8 +17,21 @@ enum AppInfo {
 }
 
 enum AudioQuality: Int {
-    case best = 0
-    case saver = 1
+    case best = 0      // Tự động: mức cao nhất nguồn đó có
+    case saver = 1     // Tiết kiệm: mức nén thấp nhất
+    case mp3 = 2       // MP3 / nén (Tidal không có MP3 nên dùng AAC nén)
+    case lossless = 3  // Lossless (FLAC CD)
+    case hiRes = 4     // Hi-Res (chỉ Tidal có; nguồn khác tự xuống mức gần nhất)
+
+    var title: String {
+        switch self {
+        case .best: return L("Tự động")
+        case .saver: return L("Tiết kiệm")
+        case .mp3: return "MP3"
+        case .lossless: return "Lossless"
+        case .hiRes: return "Hi-Res"
+        }
+    }
 }
 
 /// Cài đặt người dùng, lưu trong UserDefaults.
@@ -39,6 +52,15 @@ enum AppSettings {
     static var audioQuality: AudioQuality {
         get { return AudioQuality(rawValue: defaults.integer(forKey: "audio.quality")) ?? .best }
         set { defaults.set(newValue.rawValue, forKey: "audio.quality") }
+    }
+
+    /// Nguồn tìm kiếm/phát đang chọn trong tab Tìm kiếm.
+    static var searchSource: MusicSourceKind {
+        get {
+            let raw = defaults.string(forKey: "search.source") ?? MusicSourceKind.youtube.rawValue
+            return MusicSourceKind(rawValue: raw) ?? .youtube
+        }
+        set { defaults.set(newValue.rawValue, forKey: "search.source") }
     }
 
     /// Dùng video MV làm nền màn hình đang phát (nếu bài có).

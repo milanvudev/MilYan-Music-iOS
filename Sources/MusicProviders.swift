@@ -1,0 +1,622 @@
+import Foundation
+import UIKit
+
+/// Nguồn phát trực tiếp (không qua YouTube Music).
+/// `Song.videoId` mang tiền tố nguồn: "dz:{id Deezer}", "tidal:{id Tidal}"; không tiền tố = YouTube Music.
+enum MusicSourceKind: String, CaseIterable {
+    case youtube = ""
+    case deezer = "dz"
+    case tidal = "tidal"
+
+    var title: String {
+        switch self {
+        case .youtube: return "YouTube Music"
+        case .deezer: return "Deezer"
+        case .tidal: return "Tidal"
+        }
+    }
+}
+
+extension Song {
+    var musicSource: MusicSourceKind {
+        if videoId.hasPrefix("dz:") { return .deezer }
+        if videoId.hasPrefix("tidal:") { return .tidal }
+        return .youtube
+    }
+
+    /// ID bài hát trên nguồn gốc (bỏ tiền tố "dz:"/"tidal:").
+    var providerTrackId: String {
+        guard let i = videoId.firstIndex(of: ":") else { return videoId }
+        return String(videoId[videoId.index(after: i)...])
+    }
+}
+
+/// Điều phối giải luồng phát theo nguồn của bài hát.
+enum StreamResolver {
+    static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        let quality = AppSettings.audioQuality
+        switch song.musicSource {
+        case .deezer:
+            DeezerProvider.shared.resolve(song, quality: quality, completion: completion)
+        case .tidal:
+            TidalProvider.shared.resolve(song, quality: quality, completion: completion)
+        case .youtube:
+            InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate, completion: completion)
+        }
+    }
+}
+
+// MARK: - Deezer
+
+/// Phát trực tiếp từ Deezer bằng cookie `arl` (lấy khi liên kết tài khoản trong Cài đặt → Tài khoản nhạc).
+/// Tài khoản thường cho MP3 ~128 kbps; tài khoản HiFi cho thêm FLAC lossless (CD 16-bit/44.1 kHz).
+/// Deezer không có nhạc hi-res nên không có mức Hi-Res.
+final class DeezerProvider {
+    static let shared = DeezerProvider()
+    private init() {}
+
+    private let session = URLSession(configuration: .ephemeral)
+
+    var isLinked: Bool { return Keychain.get("deezer.arl") != nil }
+
+    // MARK: Tìm kiếm (api.deezer.com công khai, không cần đăng nhập)
+
+    func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
+        guard isLinked else {
+            completion(.failure(UpdateError(L("Liên kết tài khoản Deezer trong Cài đặt → Tài khoản nhạc để tìm và phát nhạc Deezer."))))
+            return
+        }
+        guard let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://api.deezer.com/search?q=\(q)&limit=25") else {
+            completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("MilYan/0.18", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: request) { data, response, error in
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  let items = json["data"] as? [[String: Any]] else {
+                completion(.failure(UpdateError(L("Deezer trả về dữ liệu không đọc được."))))
+                return
+            }
+            let songs = items.compactMap { self.song(from: $0) }
+            completion(.success(songs))
+        }.resume()
+    }
+
+    private func song(from item: [String: Any]) -> Song? {
+        guard let id = item["id"] as? Int else { return nil }
+        let title = (item["title"] as? String) ?? ""
+        let artist = (item["artist"] as? [String: Any])?["name"] as? String ?? ""
+        let album = item["album"] as? [String: Any]
+        let albumTitle = album?["title"] as? String ?? ""
+        let cover = album?["cover_xl"] as? String ?? album?["cover_big"] as? String
+        let seconds = (item["duration"] as? Int) ?? 0
+        var parts = [artist]
+        if !albumTitle.isEmpty { parts.append(albumTitle) }
+        if seconds > 0 { parts.append(Self.mmss(seconds)) }
+        return Song(videoId: "dz:\(id)", title: title, artist: artist,
+                    subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "),
+                    duration: seconds > 0 ? Self.mmss(seconds) : nil,
+                    thumbnailURL: cover.flatMap { URL(string: $0) },
+                    explicit: item["explicit_lyrics"] as? Bool,
+                    artistId: nil)
+    }
+
+    static func mmss(_ seconds: Int) -> String {
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    // MARK: Giải luồng phát
+
+    /// Luồng phát: pageTrack (gw-light) lấy TRACK_TOKEN → media.deezer.com trả danh sách URL theo định dạng.
+    /// Chất lượng theo cài đặt: MP3 chọn bản nén, Lossless/Hi-Res/Tự động chọn FLAC nếu tài khoản có.
+    func resolve(_ song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        guard isLinked, let arl = Keychain.get("deezer.arl") else {
+            completion(.failure(UpdateError(L("Chưa liên kết tài khoản Deezer."))))
+            return
+        }
+        let trackId = song.providerTrackId
+        apiToken(arl: arl) { [weak self] tokenResult in
+            guard let self = self else { return }
+            switch tokenResult {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let apiToken):
+                self.trackToken(arl: arl, apiToken: apiToken, trackId: trackId) { result in
+                    switch result {
+                    case .failure(let error):
+                        completion(.failure(error))
+                    case .success(let trackToken):
+                        self.streamURL(arl: arl, trackId: trackId, trackToken: trackToken, quality: quality) { urlResult in
+                            switch urlResult {
+                            case .failure(let error):
+                                completion(.failure(error))
+                            case .success(let picked):
+                                var info = StreamInfo(url: picked.url,
+                                                      userAgent: Web.desktopUA,
+                                                      mimeType: picked.flac ? "audio/flac" : "audio/mpeg",
+                                                      clientName: "Deezer \(picked.format)",
+                                                      bitrate: picked.flac ? 1411 : (picked.kbps > 0 ? picked.kbps * 1000 : 128000),
+                                                      sampleRate: 44100)
+                                info.durationSeconds = LyricsService.seconds(song.duration)
+                                self.probeLength(info) { completion(.success($0)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// api_token của gw-light: lấy từ deezer.getUserData (checkForm), giống AccountSync.
+    private func apiToken(arl: String, completion: @escaping (Result<String, Error>) -> Void) {
+        gwLight("deezer.getUserData", arl: arl, apiToken: "", body: [:]) { result in
+            switch result {
+            case .success(let json):
+                if let token = json["checkForm"] as? String, !token.isEmpty {
+                    completion(.success(token))
+                } else {
+                    completion(.success(""))
+                }
+            case .failure(let error):
+                completion(.failure(error))
+            }
+        }
+    }
+
+    private func trackToken(arl: String, apiToken: String, trackId: String, completion: @escaping (Result<String, Error>) -> Void) {
+        let sngId: Any = Int(trackId) ?? trackId
+        gwLight("deezer.pageTrack", arl: arl, apiToken: apiToken, body: ["sng_id": sngId]) { result in
+            switch result {
+            case .success(let json):
+                if let token = json["TRACK_TOKEN"] as? String, !token.isEmpty {
+                    completion(.success(token))
+                } else {
+                    completion(.failure(UpdateError(L("Deezer không trả về token phát cho bài này (có thể bài chỉ phát được trong ứng dụng Deezer)."))))
+                }
+            case .failure(let error):
+                completion(.failure(error))
+            }
+        }
+    }
+
+    /// Gọi API nội bộ gw-light.php của deezer.com (cookie arl).
+    private func gwLight(_ method: String, arl: String, apiToken: String, body: [String: Any],
+                         completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        guard let url = URL(string: "https://www.deezer.com/ajax/gw-light.php?method=\(method)&input=3&api_version=1.0&api_token=\(apiToken)") else {
+            completion(.failure(UpdateError(L("Địa chỉ Deezer không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie")
+        request.setValue("text/plain;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(Web.desktopUA, forHTTPHeaderField: "User-Agent")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
+        request.timeoutInterval = 20
+        session.dataTask(with: request) { data, _, error in
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  let results = json["results"] as? [String: Any] else {
+                completion(.failure(UpdateError(L("Deezer trả về dữ liệu không đọc được."))))
+                return
+            }
+            completion(.success(results))
+        }.resume()
+    }
+
+    private struct DeezerStream {
+        let url: URL
+        let format: String
+        let flac: Bool
+        let kbps: Int
+    }
+
+    private func streamURL(arl: String, trackId: String, trackToken: String, quality: AudioQuality,
+                           completion: @escaping (Result<DeezerStream, Error>) -> Void) {
+        guard let url = URL(string: "https://media.deezer.com/v1/get_url?license_token=\(trackToken)&media_id=\(trackId)") else {
+            completion(.failure(UpdateError(L("Địa chỉ Deezer không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie")
+        request.setValue(Web.desktopUA, forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 20
+        session.dataTask(with: request) { data, _, error in
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  let list = json["data"] as? [[String: Any]] else {
+                completion(.failure(UpdateError(L("Deezer không trả về link phát (tài khoản có thể không được phép chất lượng này)."))))
+                return
+            }
+            var candidates: [DeezerStream] = []
+            for entry in list {
+                guard let urlString = entry["url"] as? String, let streamURL = URL(string: urlString),
+                      let format = entry["format"] as? String else { continue }
+                let flac = format.uppercased().contains("FLAC")
+                candidates.append(DeezerStream(url: streamURL, format: format, flac: flac, kbps: Self.formatKbps(format)))
+            }
+            if let picked = Self.pick(candidates, quality: quality) {
+                completion(.success(picked))
+            } else {
+                completion(.failure(UpdateError(L("Deezer không trả về định dạng phát nào."))))
+            }
+        }.resume()
+    }
+
+    /// "MP3_128" → 128; "FLAC" → 1411 (ước lượng); định dạng lạ → 0.
+    private static func formatKbps(_ format: String) -> Int {
+        if format.uppercased().contains("FLAC") { return 1411 }
+        if let range = format.range(of: "_(\\d+)$", options: .regularExpression) {
+            return Int(String(format[range].dropFirst())) ?? 0
+        }
+        return 0
+    }
+
+    /// Chọn định dạng theo chất lượng người dùng chọn; luôn có dự phòng nếu nguồn không có đúng mức đó.
+    private static func pick(_ list: [DeezerStream], quality: AudioQuality) -> DeezerStream? {
+        guard !list.isEmpty else { return nil }
+        func kbps(_ s: DeezerStream) -> Int { return s.kbps > 0 ? s.kbps : (s.flac ? 1411 : 128) }
+        switch quality {
+        case .saver:
+            let compressed = list.filter { !$0.flac }
+            return (compressed.isEmpty ? list : compressed).min { kbps($0) < kbps($1) }
+        case .mp3:
+            let compressed = list.filter { !$0.flac }
+            if let best = compressed.max(by: { kbps($0) < kbps($1) }) { return best }
+            return list.max { kbps($0) < kbps($1) }
+        case .best, .lossless, .hiRes:
+            if let flac = list.filter({ $0.flac }).max(by: { kbps($0) < kbps($1) }) { return flac }
+            return list.max { kbps($0) < kbps($1) }
+        }
+    }
+
+    /// HEAD request lấy Content-Length cho tải xuống; thất bại thì để 0 (vẫn phát/tải được).
+    private func probeLength(_ info: StreamInfo, completion: @escaping (StreamInfo) -> Void) {
+        var request = URLRequest(url: info.url)
+        request.httpMethod = "HEAD"
+        request.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 10
+        session.dataTask(with: request) { _, response, _ in
+            var copy = info
+            if let http = response as? HTTPURLResponse,
+               let len = http.value(forHTTPHeaderField: "Content-Length"),
+               let value = Int64(len) {
+                copy.contentLength = value
+            }
+            DispatchQueue.main.async { completion(copy) }
+        }.resume()
+    }
+}
+
+// MARK: - Tidal
+
+/// Phát trực tiếp từ Tidal bằng API key riêng (đăng ký miễn phí ở developer.tidal.com).
+/// Chất lượng tự động: thử HIRES (24-bit) → LOSSLESS (FLAC CD) → HIGH → LOW theo quyền tài khoản.
+final class TidalProvider {
+    static let shared = TidalProvider()
+    private init() {}
+
+    private let session = URLSession(configuration: .ephemeral)
+    private var tokenCache: (token: String, expiry: Date)?
+
+    private let defaults = UserDefaults.standard
+
+    var clientId: String {
+        get { return defaults.string(forKey: "tidal.clientId") ?? "" }
+        set { defaults.set(newValue, forKey: "tidal.clientId") }
+    }
+    var clientSecret: String {
+        get { return defaults.string(forKey: "tidal.clientSecret") ?? "" }
+        set { defaults.set(newValue, forKey: "tidal.clientSecret") }
+    }
+
+    var isConfigured: Bool { return !clientId.isEmpty && !clientSecret.isEmpty }
+
+    // MARK: Tìm kiếm (Tidal OpenAPI)
+
+    func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Nhập Tidal Client ID và Secret trong Cài đặt → Nguồn nhạc."))))
+            return
+        }
+        accessToken { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let token):
+                guard let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                      let url = URL(string: "https://openapi.tidal.com/v2/search?query=\(q)&types=TRACKS&limit=25&offset=0") else {
+                    completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
+                    return
+                }
+                var request = URLRequest(url: url)
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("MilYan/0.18", forHTTPHeaderField: "User-Agent")
+                self.session.dataTask(with: request) { data, _, error in
+                    if let error = error { completion(.failure(error)); return }
+                    guard let data = data,
+                          let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+                        completion(.failure(UpdateError(L("Tidal trả về dữ liệu không đọc được."))))
+                        return
+                    }
+                    let items = Self.searchItems(json)
+                    let songs = items.compactMap { self.song(from: $0) }
+                    completion(.success(songs))
+                }.resume()
+            }
+        }
+    }
+
+    /// OpenAPI trả "items" là mảng ở một số phiên bản, object {tracks:[…]} ở phiên bản khác — chịu cả hai.
+    private static func searchItems(_ json: [String: Any]) -> [[String: Any]] {
+        if let items = json["items"] as? [[String: Any]] { return items }
+        if let items = json["items"] as? [String: Any] {
+            for key in ["tracks", "TRACKS", "items"] {
+                if let tracks = items[key] as? [[String: Any]] { return tracks }
+            }
+            var tracks: [[String: Any]] = []
+            for value in items.values {
+                if let list = value as? [[String: Any]] {
+                    tracks.append(contentsOf: list.filter { ($0["title"] as? String) != nil && $0["id"] != nil })
+                }
+            }
+            return tracks
+        }
+        if let tracks = json["tracks"] as? [[String: Any]] { return tracks }
+        return []
+    }
+
+    private func song(from item: [String: Any]) -> Song? {
+        guard let rawId = item["id"] else { return nil }
+        let id = "\(rawId)"
+        let title = (item["title"] as? String) ?? ""
+        var artist = ""
+        if let artists = item["artists"] as? [[String: Any]], let first = artists.first {
+            artist = first["name"] as? String ?? ""
+        }
+        if artist.isEmpty, let a = item["artist"] as? [String: Any] {
+            artist = a["name"] as? String ?? ""
+        }
+        var seconds = 0
+        if let d = item["duration"] as? Int {
+            // Tidal OpenAPI trả duration tính bằng mili-giây ở một số phiên bản, giây ở phiên bản khác.
+            seconds = d > 10000 ? d / 1000 : d
+        } else if let d = item["duration"] as? Double {
+            seconds = Int(d > 10000 ? d / 1000 : d)
+        } else if let d = item["duration"] as? String, let v = Double(d) {
+            seconds = Int(v > 10000 ? v / 1000 : v)
+        }
+        var thumb: URL?
+        var cover = item["cover"] as? String ?? ""
+        if cover.isEmpty, let album = item["album"] as? [String: Any] {
+            cover = album["cover"] as? String ?? ""
+        }
+        if !cover.isEmpty {
+            thumb = URL(string: "https://resources.tidal.com/images/\(cover)/640x640.jpg")
+        }
+        var parts = [artist]
+        if seconds > 0 { parts.append(DeezerProvider.mmss(seconds)) }
+        return Song(videoId: "tidal:\(id)", title: title, artist: artist,
+                    subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "),
+                    duration: seconds > 0 ? DeezerProvider.mmss(seconds) : nil,
+                    thumbnailURL: thumb,
+                    explicit: item["explicit"] as? Bool ?? item["explicit_lyrics"] as? Bool,
+                    artistId: nil)
+    }
+
+    // MARK: Token (client credentials)
+
+    private func accessToken(completion: @escaping (Result<String, Error>) -> Void) {
+        if let cache = tokenCache, cache.expiry > Date().addingTimeInterval(120) {
+            completion(.success(cache.token))
+            return
+        }
+        guard let url = URL(string: "https://auth.tidal.com/v1/oauth2/token") else {
+            completion(.failure(UpdateError(L("Địa chỉ Tidal không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        let basic = Data("\(clientId):\(clientSecret)".utf8).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = "grant_type=client_credentials".data(using: .utf8)
+        request.timeoutInterval = 20
+        session.dataTask(with: request) { [weak self] data, _, error in
+            guard let self = self else { return }
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  let token = json["access_token"] as? String else {
+                completion(.failure(UpdateError(L("Tidal không cấp token — kiểm tra lại Client ID/Secret."))))
+                return
+            }
+            let expires = (json["expires_in"] as? Int) ?? 3600
+            self.tokenCache = (token, Date().addingTimeInterval(TimeInterval(expires)))
+            completion(.success(token))
+        }.resume()
+    }
+
+    /// Kiểm tra Client ID/Secret có lấy được token không (dùng trong màn Cài đặt → Nguồn nhạc).
+    func validate(completion: @escaping (Result<Void, Error>) -> Void) {
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Nhập Tidal Client ID và Secret trước."))))
+            return
+        }
+        accessToken { result in
+            switch result {
+            case .success: completion(.success(()))
+            case .failure(let error): completion(.failure(error))
+            }
+        }
+    }
+
+    // MARK: Giải luồng phát
+
+    /// playbackinfopostpaywall/v4 trả manifest chứa danh sách URL theo codec.
+    /// Thứ tự mức chất lượng theo cài đặt; mức không khả dụng sẽ tự thử mức thấp hơn.
+    func resolve(_ song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Nhập Tidal Client ID và Secret trong Cài đặt → Nguồn nhạc."))))
+            return
+        }
+        let qualities = Self.qualities(for: quality)
+        accessToken { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let token):
+                self.tryQualities(qualities, index: 0, token: token, trackId: song.providerTrackId,
+                                  song: song, completion: completion)
+            }
+        }
+    }
+
+    private func tryQualities(_ qualities: [String], index: Int, token: String, trackId: String,
+                              song: Song, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        guard index < qualities.count else {
+            completion(.failure(UpdateError(L("Tidal không có luồng phát nào cho bài này (kiểm tra quyền tài khoản)."))))
+            return
+        }
+        let quality = qualities[index]
+        guard let url = URL(string: "https://api.tidal.com/v1/tracks/\(trackId)/playbackinfopostpaywall/v4?playbackmode=STREAM&assetpresentation=FULL&audioquality=\(quality)&prefetch=false") else {
+            completion(.failure(UpdateError(L("Địa chỉ Tidal không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("MilYan/0.18", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 20
+        session.dataTask(with: request) { [weak self] data, _, error in
+            guard let self = self else { return }
+            if let error = error { completion(.failure(error)); return }
+            if let picked = self.pickStream(data: data) {
+                var info = StreamInfo(url: picked.url,
+                                      userAgent: Web.desktopUA,
+                                      mimeType: picked.mime,
+                                      clientName: "Tidal \(quality)",
+                                      bitrate: picked.bitrate,
+                                      sampleRate: picked.sampleRate)
+                info.durationSeconds = LyricsService.seconds(song.duration)
+                self.probeLength(info) { final in completion(.success(final)) }
+                return
+            }
+            // Mức này không khả dụng → thử mức thấp hơn.
+            self.tryQualities(qualities, index: index + 1, token: token, trackId: trackId,
+                              song: song, completion: completion)
+        }.resume()
+    }
+
+    /// MP3 trên Tidal không có sẵn: chọn luồng nén tốt nhất (HIGH) rồi LOW; Lossless/Hi-Res theo đúng tên mức.
+    private static func qualities(for quality: AudioQuality) -> [String] {
+        switch quality {
+        case .saver: return ["LOW", "HIGH"]
+        case .mp3: return ["HIGH", "LOW"]
+        case .lossless: return ["LOSSLESS", "HIRES", "HIGH", "LOW"]
+        case .hiRes, .best: return ["HIRES", "LOSSLESS", "HIGH", "LOW"]
+        }
+    }
+
+    private struct TidalStream {
+        let url: URL
+        let mime: String
+        let bitrate: Int
+        let sampleRate: Int
+    }
+
+    /// Tìm URL phát trong manifest: chấp nhận cả manifest là JSON string lẫn object, và cả khoá "urls" ở gốc.
+    private func pickStream(data: Data?) -> TidalStream? {
+        guard let data = data,
+              let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else { return nil }
+
+        var manifest: [String: Any]?
+        if let m = json["manifest"] as? [String: Any] {
+            manifest = m
+        } else if let m = json["manifest"] as? String,
+                  let inner = try? JSONSerialization.jsonObject(with: Data(m.utf8), options: []) as? [String: Any] {
+            manifest = inner
+        }
+        let containers = [manifest, json].compactMap { $0 }
+        var urls: [[String: Any]] = []
+        var container: [String: Any] = [:]
+        for candidate in containers {
+            if let found = Self.findURLs(in: candidate), !found.urls.isEmpty {
+                urls = found.urls
+                container = found.container
+                break
+            }
+        }
+        guard !urls.isEmpty else { return nil }
+
+        var best: TidalStream?
+        var bestScore = -1
+        for entry in urls {
+            guard let urlString = entry["url"] as? String, let streamURL = URL(string: urlString) else { continue }
+            let codec = ((entry["codec"] as? String) ?? (entry["mimeType"] as? String) ?? (container["codecs"] as? String) ?? "").lowercased()
+            let mime = ((container["mimeType"] as? String) ?? (entry["mimeType"] as? String) ?? "").lowercased()
+            let (type, score) = Self.classify(codec: codec, mime: mime)
+            if score > bestScore {
+                bestScore = score
+                best = TidalStream(url: streamURL, mime: type, bitrate: Self.bitrate(codec: codec, sampleRate: 0), sampleRate: 0)
+            }
+        }
+        return best
+    }
+
+    /// Tìm khoá "urls" ở bất kỳ độ sâu nào trong manifest (cấu trúc Tidal thay đổi theo phiên bản).
+    private static func findURLs(in node: Any) -> (urls: [[String: Any]], container: [String: Any])? {
+        if let dict = node as? [String: Any] {
+            if let urls = dict["urls"] as? [[String: Any]] { return (urls, dict) }
+            for value in dict.values {
+                if let found = findURLs(in: value) { return found }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let found = findURLs(in: value) { return found }
+            }
+        }
+        return nil
+    }
+
+    /// flac > mqa > mp4/aac > khác.
+    private static func classify(codec: String, mime: String) -> (String, Int) {
+        let hay = codec + " " + mime
+        if hay.contains("flac") { return ("audio/flac", 400) }
+        if hay.contains("hires") || hay.contains("mqa") { return ("audio/flac", 450) }
+        if hay.contains("mp4") || hay.contains("aac") || hay.contains("alac") { return ("audio/mp4", 300) }
+        if hay.contains("mp3") || hay.contains("mpeg") { return ("audio/mpeg", 200) }
+        return ("application/octet-stream", 100)
+    }
+
+    private static func bitrate(codec: String, sampleRate: Int) -> Int {
+        let c = codec.lowercased()
+        if c.contains("flac") || c.contains("hires") || c.contains("mqa") { return 0 } // không rõ, UI tự ghi codec
+        if c.contains("aac") || c.contains("mp4") { return 320000 }
+        if c.contains("mp3") || c.contains("mpeg") { return 128000 }
+        return 0
+    }
+
+    private func probeLength(_ info: StreamInfo, completion: @escaping (StreamInfo) -> Void) {
+        var request = URLRequest(url: info.url)
+        request.httpMethod = "HEAD"
+        request.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 10
+        session.dataTask(with: request) { _, response, _ in
+            var copy = info
+            if let http = response as? HTTPURLResponse,
+               let len = http.value(forHTTPHeaderField: "Content-Length"),
+               let value = Int64(len) {
+                copy.contentLength = value
+            }
+            DispatchQueue.main.async { completion(copy) }
+        }.resume()
+    }
+}

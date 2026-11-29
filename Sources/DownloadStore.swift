@@ -85,6 +85,8 @@ enum DownloadStore {
     /// độ dài thật thì ghi lại tệp (không nén lại) chỉ lấy đúng đoạn thật, để tệp có độ dài chuẩn.
     /// `done` luôn được gọi, kể cả khi không sửa được (khi đó engine vẫn dùng độ dài thật từ tệp .json).
     static func normalize(file: URL, realDuration: Double, done: @escaping () -> Void) {
+        // Chỉ chuẩn hoá container .m4a của YouTube; FLAC/MP3 tải từ Deezer/Tidal giữ nguyên.
+        guard file.pathExtension.lowercased() == "m4a" else { done(); return }
         guard realDuration > 5 else { done(); return }
         let asset = AVURLAsset(url: file)
         let current = asset.duration.seconds

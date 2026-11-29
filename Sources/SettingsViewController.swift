@@ -6,6 +6,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case theme
         case uiStyle
         case quality
+        case musicSources
         case reverb
         case translateLang
         case crossfade
@@ -86,8 +87,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .language]),
-            Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên MilYan không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
+            Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop]),
+            Section(title: L("Nguồn nhạc"), footer: L("YouTube Music luôn có sẵn. Deezer phát trực tiếp bằng tài khoản đã liên kết ở \"Tài khoản nhạc\" (HiFi cho FLAC lossless, Deezer không có Hi-Res). Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com và là nguồn duy nhất có Hi-Res tuỳ tài khoản."),
+                    rows: [.musicSources]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
@@ -164,12 +167,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.selectionStyle = .none
 
         case .quality:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            let control = M3Segmented(items: [L("Cao nhất"), L("Tiết kiệm")], selected: AppSettings.audioQuality == .best ? 0 : 1)
-            control.addTarget(self, action: #selector(qualityChanged(_:)), for: .valueChanged)
-            cell.accessoryView = control
+            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Chất lượng")
-            cell.selectionStyle = .none
+            cell.detailTextLabel?.text = AppSettings.audioQuality.title
+            cell.accessoryType = .disclosureIndicator
+
+        case .musicSources:
+            cell = M3Cell(style: .value1, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Nguồn nhạc")
+            cell.detailTextLabel?.text = musicSourcesSummary()
+            cell.accessoryType = .disclosureIndicator
 
         case .reverb:
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
@@ -306,6 +313,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
+        case .quality:
+            chooseQuality()
+        case .musicSources:
+            navigationController?.pushViewController(MusicSourcesViewController(), animated: true)
         case .accounts:
             AccountsSheetViewController.present(from: self)
         case .mochyAccount:
@@ -431,8 +442,25 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    @objc private func qualityChanged(_ sender: M3Segmented) {
-        AppSettings.audioQuality = sender.selectedSegmentIndex == 0 ? .best : .saver
+    private func chooseQuality() {
+        let sheet = UIAlertController(title: L("Chất lượng"), message: L("Áp dụng cho nguồn phát trực tiếp; YouTube Music chỉ có âm thanh nén."), preferredStyle: .actionSheet)
+        for quality in [AudioQuality.best, .mp3, .lossless, .hiRes, .saver] {
+            let title = (quality == AppSettings.audioQuality ? "✓ " : "") + quality.title
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                AppSettings.audioQuality = quality
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
+    private func musicSourcesSummary() -> String {
+        var parts: [String] = []
+        parts.append(DeezerProvider.shared.isLinked ? L("Deezer ✓") : L("Deezer chưa liên kết"))
+        parts.append(TidalProvider.shared.isConfigured ? L("Tidal ✓") : L("Tidal chưa cấu hình"))
+        return parts.joined(separator: " · ")
     }
 
     private func confirm(_ message: String, button: String, _ action: @escaping () -> Void) {

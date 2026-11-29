@@ -281,7 +281,7 @@ final class PlayerEngine: NSObject {
             return
         }
         isLocal = false
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        StreamResolver.resolve(song) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):
@@ -378,7 +378,7 @@ final class PlayerEngine: NSObject {
             begin(url: local, headers: nil)
             return true
         }
-        InnerTube.shared.resolveStream(videoId: song.videoId, rotate: recoveries) { [weak self] result in
+        StreamResolver.resolve(song, rotate: recoveries) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
             case .success(let info):
@@ -674,7 +674,7 @@ final class PlayerEngine: NSObject {
             build(url: local, headers: nil, stream: nil, local: true, real: DownloadStore.realDuration(for: song))
             return
         }
-        InnerTube.shared.resolveStream(videoId: song.videoId) { [weak self] result in
+        StreamResolver.resolve(song) { [weak self] result in
             guard let self = self, token == self.requestToken, self.preparing == song.videoId else { return }
             switch result {
             case .success(let info):
