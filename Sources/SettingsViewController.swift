@@ -1,6 +1,6 @@
 import UIKit
 
-/// Tab "Cài đặt": cập nhật phần mềm (kiểm tra tự động, kênh Ổn định / Nhà phát triển), thông tin bản dựng, giới thiệu.
+/// Tab "Cài đặt": giao diện, âm thanh, dữ liệu, thông tin bản dựng, giới thiệu.
 final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
     private enum Row {
         case theme
@@ -26,10 +26,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case recap
         case credits
         case version
-        case channel
-        case autoCheck
-        case checkNow
-        case updateAvailable
         case info(String, String)
         case link(String, String, String)
     }
@@ -42,7 +38,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private var sections: [Section] = []
-    private var documentController: UIDocumentInteractionController?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -63,11 +58,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
 
-        NotificationCenter.default.addObserver(self, selector: #selector(updateStateChanged),
-                                               name: .updateStateChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(updateStateChanged),
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .libraryChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(updateStateChanged),
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .reverbChanged, object: nil)
         rebuild()
     }
@@ -78,22 +71,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         tableView.reloadData()
     }
 
-    @objc private func updateStateChanged() {
+    @objc private func settingsChanged() {
         rebuild()
         tableView.reloadData()
     }
 
     private func rebuild() {
-        var updateRows: [Row] = [.version, .channel, .autoCheck, .checkNow]
-        if Updater.shared.available != nil {
-            updateRows.append(.updateAvailable)
-        }
-        let channelFooter: String
-        if AppSettings.channel == .dev {
-            channelFooter = L("Kênh Nhà phát triển nhận bản dựng mới nhất sau mỗi lần cập nhật mã nguồn, có thể còn lỗi. Bản cập nhật được kiểm tra chữ ký và SHA-256 trước khi cho cài.")
-        } else {
-            channelFooter = L("Kênh Ổn định chỉ nhận các bản đã được phát hành chính thức. Bản cập nhật được kiểm tra chữ ký và SHA-256 trước khi cho cài.")
-        }
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
         var accountSections: [Section] = []
@@ -103,14 +86,14 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .language]),
-            Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên Mochy không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
+            Section(title: L("Âm thanh"), footer: L("\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên MilYan không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
-            Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ Mochy ▸ MochyBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở và trước khi cập nhật."),
+            Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
                     rows: [.backup, .restore]),
-            Section(title: L("Cập nhật phần mềm"), footer: channelFooter, rows: updateRows),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
+                .version,
                 .info(L("Kênh của bản dựng"), builtChannel),
                 .info("Commit", AppInfo.commit.isEmpty ? "—" : AppInfo.commit),
                 .info(L("Cách cài"), installKind),
@@ -162,7 +145,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = sections[indexPath.section].rows[indexPath.row]
-        let updater = Updater.shared
         let cell: UITableViewCell
         switch row {
         case .theme:
@@ -254,7 +236,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 let n = AccountSync.shared.linkedServices.count
                 cell.detailTextLabel?.text = n == 0 ? L("Chưa liên kết") : Lf("%@ tài khoản", n)
             case .mochyAccount:
-                cell.textLabel?.text = L("Tài khoản Mochy")
+                cell.textLabel?.text = L("Tài khoản MilYan")
                 cell.detailTextLabel?.text = MochyCloud.shared.isLoggedIn ? "@" + (MochyCloud.shared.username ?? "") : L("Chưa đăng nhập")
             case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
             case .recap: cell.textLabel?.text = "Recap"
@@ -277,14 +259,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = "\(AppInfo.version) (build \(AppInfo.build))"
             cell.selectionStyle = .none
 
-        case .channel:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            cell.textLabel?.text = L("Kênh cập nhật")
-            let control = M3Segmented(items: [UpdateChannel.stable.title, UpdateChannel.dev.title], selected: AppSettings.channel == .stable ? 0 : 1)
-            control.addTarget(self, action: #selector(channelChanged(_:)), for: .valueChanged)
-            cell.accessoryView = control
-            cell.selectionStyle = .none
-
         case .dynamicAccent:
             cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Màu nhấn theo bài hát")
@@ -303,44 +277,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
-        case .autoCheck:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            cell.textLabel?.text = L("Tự động kiểm tra cập nhật")
-            let toggle = M3Switch()
-            toggle.isOn = AppSettings.autoCheck
-            toggle.addTarget(self, action: #selector(autoCheckChanged(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-
-        case .checkNow:
-            cell = M3Cell(style: .subtitle, reuseIdentifier: nil)
-            cell.textLabel?.text = L("Kiểm tra cập nhật ngay")
-            cell.textLabel?.textColor = Theme.accent
-            cell.detailTextLabel?.numberOfLines = 0
-            cell.detailTextLabel?.textColor = Theme.secondaryText
-            if updater.isChecking {
-                cell.detailTextLabel?.text = L("Đang kiểm tra…")
-                let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
-                spinner.startAnimating()
-                cell.accessoryView = spinner
-            } else if updater.lastMessage.isEmpty {
-                cell.detailTextLabel?.text = nil
-            } else {
-                cell.detailTextLabel?.text = updater.lastMessage
-            }
-
-        case .updateAvailable:
-            cell = M3Cell(style: .subtitle, reuseIdentifier: nil)
-            if let info = updater.available {
-                cell.textLabel?.text = Lf("Có bản mới: %@ (build %@)", info.version, info.build)
-                let kind = info.channel == "dev" ? L("Bản thử nghiệm") : L("Bản ổn định")
-                cell.detailTextLabel?.text = Lf("%@ · chạm để xem chi tiết và tải về", kind)
-            }
-            cell.textLabel?.textColor = Theme.accent
-            cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-            cell.detailTextLabel?.textColor = Theme.secondaryText
-            cell.accessoryType = .disclosureIndicator
-
         case .info(let title, let value):
             cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = title
@@ -356,10 +292,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         let keepColor = cell.textLabel?.textColor
         Theme.style(cell: cell, grouped: true)
         cell.backgroundColor = Theme.cellBackground
-        if case .updateAvailable = row {} else { cell.textLabel?.font = Theme.regular(16) }
         cell.detailTextLabel?.font = Theme.regular(14)
         switch row {
-        case .checkNow, .updateAvailable, .clearDownloads, .clearHistory, .backup, .restore:
+        case .clearDownloads, .clearHistory, .backup, .restore:
             cell.textLabel?.textColor = keepColor
         default:
             break
@@ -403,10 +338,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             backupNow()
         case .restore:
             pickBackup()
-        case .checkNow:
-            Updater.shared.check(manual: true)
-        case .updateAvailable:
-            presentUpdateSheet()
         case .link(_, _, let urlString):
             open(urlString)
         default:
@@ -511,11 +442,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(alert, animated: true, completion: nil)
     }
 
-    @objc private func channelChanged(_ sender: M3Segmented) {
-        AppSettings.channel = sender.selectedSegmentIndex == 0 ? .stable : .dev
-        Updater.shared.channelDidChange()
-    }
-
     @objc private func dynamicAccentChanged(_ sender: M3Switch) {
         AppSettings.dynamicAccent = sender.isOn
         NotificationCenter.default.post(name: .accentChanged, object: nil)
@@ -525,120 +451,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         AppSettings.videoBackdrop = sender.isOn
     }
 
-    @objc private func autoCheckChanged(_ sender: M3Switch) {
-        AppSettings.autoCheck = sender.isOn
-        if sender.isOn {
-            Updater.shared.autoCheckIfNeeded()
-        }
-    }
-
     private func open(_ string: String) {
         guard let url = URL(string: string), let scheme = url.scheme?.lowercased(),
               scheme == "https" || scheme == "sileo" else { return }
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
-    private func sizeText(_ bytes: Int64) -> String {
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-
     private func showMessage(_ title: String, _ message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         present(alert, animated: true, completion: nil)
-    }
-
-    private func presentUpdateSheet() {
-        guard let info = Updater.shared.available else { return }
-        var message = Lf("Phiên bản %@ (build %@)", info.version, info.build)
-        if !info.commit.isEmpty { message += ", commit \(info.commit)" }
-        message += "\n"
-        message += info.signed ? L("Chữ ký số: hợp lệ ✓") : L("Chữ ký số: chưa có (chỉ kiểm SHA-256)")
-        if !info.notes.isEmpty {
-            message += "\n\n" + String(info.notes.prefix(600))
-        }
-        message += Lf("\n\nDữ liệu của bạn được sao lưu tự động trước khi tải. Khi ký .ipa hãy giữ nguyên Bundle ID %@ và cài đè lên bản cũ để không mất dữ liệu.", UpdateConfig.appId)
-        let alert = UIAlertController(title: L("Có bản cập nhật"), message: message, preferredStyle: .alert)
-
-        // Cả hai nguồn (.ipa để ký bằng ESign…, .deb cho Sileo/Filza) đều hiện ra; nguồn hợp với cách cài của bạn ghi "khuyên dùng".
-        let recommended = Updater.shared.preferredFile(for: info)
-        var files: [UpdateFile] = []
-        if let first = recommended { files.append(first) }
-        for other in [info.ipa, info.deb] {
-            if let other = other, !files.contains(where: { $0.name == other.name }) { files.append(other) }
-        }
-        for file in files {
-            let kind = file.name.lowercased().hasSuffix(".deb") ? ".deb (Sileo, Filza)" : L(".ipa (ký bằng ESign…)")
-            let star = file.name == recommended?.name ? L(" — khuyên dùng") : ""
-            alert.addAction(UIAlertAction(title: Lf("Tải %@%@ · %@", kind, star, sizeText(file.size)), style: .default) { [weak self] _ in
-                self?.startDownload(file)
-            })
-        }
-        if AppInfo.isJailbreakInstall && info.channel == "stable" {
-            alert.addAction(UIAlertAction(title: L("Mở Sileo (nguồn repo)"), style: .default) { [weak self] _ in
-                self?.open("sileo://package/\(UpdateConfig.appId)")
-            })
-        }
-        alert.addAction(UIAlertAction(title: L("Xem trên GitHub"), style: .default) { [weak self] _ in
-            self?.open(UpdateConfig.releasesPage)
-        })
-        alert.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
-        present(alert, animated: true, completion: nil)
-    }
-
-    private func startDownload(_ file: UpdateFile) {
-        // Sao lưu dữ liệu trước khi cập nhật, phòng khi bản ký lại dùng Bundle ID khác hoặc phải gỡ app.
-        BackupManager.backup(name: "truoc-cap-nhat")
-        let alert = UIAlertController(title: L("Đang tải"), message: "\(file.name)\n0%", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel) { _ in
-            Updater.shared.cancelDownload()
-        })
-        present(alert, animated: true, completion: nil)
-
-        Updater.shared.download(file, progress: { fraction in
-            alert.message = "\(file.name)\n\(Int(fraction * 100))%"
-        }, completion: { [weak self] result in
-            if case .failure(let error) = result, error.cancelled { return }
-            alert.dismiss(animated: true) {
-                switch result {
-                case .success(let url):
-                    self?.presentDownloaded(url, file: file)
-                case .failure(let error):
-                    self?.showMessage(L("Tải thất bại"), error.message)
-                }
-            }
-        })
-    }
-
-    private func presentDownloaded(_ url: URL, file: UpdateFile) {
-        let hint: String
-        if file.name.lowercased().hasSuffix(".deb") {
-            hint = L("Chọn Sileo (hoặc Filza) rồi bấm Cài đặt.")
-        } else {
-            hint = L("Chọn ESign / Sideloadly / AltStore để ký rồi cài.")
-        }
-        let alert = UIAlertController(title: L("Đã tải và xác minh"),
-                                      message: Lf("%@\nSHA-256 khớp với bản phát hành.\n%@", file.name, hint),
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Mở bằng ứng dụng khác…"), style: .default) { [weak self] _ in
-            self?.openInOtherApp(url)
-        })
-        alert.addAction(UIAlertAction(title: L("Chia sẻ / Lưu vào Tệp…"), style: .default) { [weak self] _ in
-            let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            self?.present(controller, animated: true, completion: nil)
-        })
-        alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
-        present(alert, animated: true, completion: nil)
-    }
-
-    private func openInOtherApp(_ url: URL) {
-        let controller = UIDocumentInteractionController(url: url)
-        documentController = controller
-        let anchor = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-        if !controller.presentOpenInMenu(from: anchor, in: view, animated: true) {
-            showMessage(L("Không có ứng dụng phù hợp"),
-                        L("Không tìm thấy ứng dụng nào mở được tệp này. Hãy dùng \"Chia sẻ / Lưu vào Tệp…\" rồi mở bằng Sileo, Filza hoặc ESign."))
-        }
     }
 
     // MARK: - Sao lưu / khôi phục

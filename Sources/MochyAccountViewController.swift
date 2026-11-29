@@ -20,7 +20,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = L("Tài khoản Mochy")
+        title = L("Tài khoản MilYan")
         view.backgroundColor = Theme.background
         if #available(iOS 11.0, *) { navigationItem.largeTitleDisplayMode = .never }
 
@@ -97,7 +97,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
         for v in stack.arrangedSubviews { stack.removeArrangedSubview(v); v.removeFromSuperview() }
         let cloud = MochyCloud.shared
         if !cloud.isConfigured {
-            stack.addArrangedSubview(label(L("Tài khoản Mochy"), font: Theme.heavy(30), color: Theme.primaryText))
+            stack.addArrangedSubview(label(L("Tài khoản MilYan"), font: Theme.heavy(30), color: Theme.primaryText))
             stack.addArrangedSubview(label(L("Máy chủ tài khoản chưa được cấu hình trong bản này."), font: Theme.regular(16), color: Theme.secondaryText))
             return
         }
@@ -105,7 +105,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     }
 
     private func buildLoggedOut() {
-        stack.addArrangedSubview(label(L("Tài khoản Mochy"), font: Theme.heavy(30), color: Theme.primaryText))
+        stack.addArrangedSubview(label(L("Tài khoản MilYan"), font: Theme.heavy(30), color: Theme.primaryText))
         stack.addArrangedSubview(label(L("Đăng nhập để lưu yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải, rồi dùng trên mọi máy."),
                                        font: Theme.regular(15), color: Theme.secondaryText))
         let holder = UIView()
@@ -378,7 +378,7 @@ final class MochyAccountViewController: UIViewController, UITextFieldDelegate, U
     }
 
     @objc private func deleteTapped() {
-        DeleteDialogViewController.present(from: self, title: L("Xoá tài khoản Mochy?"),
+        DeleteDialogViewController.present(from: self, title: L("Xoá tài khoản MilYan?"),
                                            message: L("Dữ liệu trên máy chủ sẽ bị xoá vĩnh viễn. Dữ liệu trên máy này vẫn còn."),
                                            onConfirm: { [weak self] in
             self?.setBusy(true)

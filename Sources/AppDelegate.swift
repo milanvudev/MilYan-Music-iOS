@@ -1,4 +1,4 @@
-// Mochy Remake — trình nghe nhạc cho iOS 12 trở lên (jailbreak rootful hoặc sideload).
+// MilYan — trình nghe nhạc cho iOS 12 trở lên (jailbreak rootful hoặc sideload).
 //
 // Nguồn gốc: đây là bản viết lại bằng Swift/UIKit, dựa trên ý tưởng, luồng gọi YouTube Music và
 // bộ thông số client của Mochy Music (https://github.com/realidkroo/mochy-music, GPL-3.0) do realidkroo làm.
@@ -56,8 +56,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Tự kiểm tra cập nhật (tối đa mỗi 6 giờ, và chỉ khi người dùng không tắt trong Cài đặt).
-        Updater.shared.autoCheckIfNeeded()
         BackupManager.autoBackupIfNeeded()
         MochyCloud.shared.syncNow()
     }

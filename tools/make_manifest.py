@@ -50,7 +50,7 @@ def main():
         }
 
     manifest = {
-        "app": "com.puc.mochyios",
+        "app": "com.milyan.music",
         "version": version,
         "build": build,
         "channel": channel,

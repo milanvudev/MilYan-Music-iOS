@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// Sao lưu và khôi phục dữ liệu của người dùng (yêu thích, playlist, lịch sử, cài đặt) ra một tệp JSON.
-/// Tệp nằm trong Documents/MochyBackup nên xem được trong ứng dụng Tệp; khôi phục luôn là GỘP, không xoá dữ liệu đang có.
+/// Tệp nằm trong Documents/MilYanBackup nên xem được trong ứng dụng Tệp; khôi phục luôn là GỘP, không xoá dữ liệu đang có.
 enum BackupManager {
     struct Settings: Codable {
         var quality: Int
@@ -23,7 +23,7 @@ enum BackupManager {
 
     static var directory: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let dir = docs.appendingPathComponent("MochyBackup", isDirectory: true)
+        let dir = docs.appendingPathComponent("MilYanBackup", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
         return dir
     }
@@ -35,13 +35,13 @@ enum BackupManager {
                         library: Library.shared.snapshot(), settings: settings, plays: PlayLog.shared.records)
     }
 
-    /// Ghi một bản sao lưu; `name` là phần tên tệp sau "Mochy-".
+    /// Ghi một bản sao lưu; `name` là phần tên tệp sau "MilYan-".
     @discardableResult
     static func backup(name: String) -> URL? {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(makeEnvelope()) else { return nil }
-        let url = directory.appendingPathComponent("Mochy-\(name).json")
+        let url = directory.appendingPathComponent("MilYan-\(name).json")
         do {
             try data.write(to: url, options: .atomic)
             return url
@@ -77,7 +77,7 @@ enum BackupManager {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         guard let envelope = try? decoder.decode(Envelope.self, from: data), envelope.app == UpdateConfig.appId else {
-            return .failure(UpdateError(L("Đây không phải tệp sao lưu của Mochy Remake.")))
+            return .failure(UpdateError(L("Đây không phải tệp sao lưu của MilYan.")))
         }
         let added = Library.shared.merge(envelope.library)
         if let plays = envelope.plays { PlayLog.shared.merge(plays) }

@@ -82,7 +82,7 @@ jobs:
           else
             gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest \
-              --title "Mochy Remake $VERSION" --notes "Released $VERSION"
+              --title "MilYan $VERSION" --notes "Released $VERSION"
           fi
 
       - name: Upload build output
@@ -100,8 +100,8 @@ jobs:
         run: |
           [ -f build.log ] || echo "no build.log (the build did not start)" > build.log
           cp build.log /tmp/mochyios-build.log
-          git config user.name "Puc"
-          git config user.email "HGPhutJB@users.noreply.github.com"
+          git config user.name "milanvudev"
+          git config user.email "milanvudev@users.noreply.github.com"
           git fetch --depth=1 origin ci-logs || true
           if git rev-parse --verify -q origin/ci-logs >/dev/null; then
             git checkout -f -B ci-logs origin/ci-logs

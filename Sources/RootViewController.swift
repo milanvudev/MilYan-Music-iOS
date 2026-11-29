@@ -135,9 +135,7 @@ final class RootViewController: UIViewController {
         center.addObserver(self, selector: #selector(accentChanged), name: .accentChanged, object: nil)
         center.addObserver(self, selector: #selector(playbackFailed(_:)), name: .playerFailed, object: nil)
         center.addObserver(self, selector: #selector(downloadFailed(_:)), name: .downloadFailed, object: nil)
-        center.addObserver(self, selector: #selector(handleUpdateState), name: .updateStateChanged, object: nil)
         playerChanged()
-        handleUpdateState()
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
     }
@@ -433,22 +431,6 @@ final class RootViewController: UIViewController {
     @objc private func downloadFailed(_ notification: Notification) {
         let message = (notification.userInfo?["message"] as? String) ?? L("Lỗi không rõ")
         showAlert(title: L("Tải xuống thất bại"), message: message)
-    }
-
-    @objc private func handleUpdateState() {
-        let updater = Updater.shared
-        tabBar.setBadge(visible: updater.available != nil)
-        guard let info = updater.available, !updater.isChecking, !updater.lastCheckWasManual,
-              AppSettings.lastNotifiedBuild != info.build, presentedViewController == nil else { return }
-        AppSettings.lastNotifiedBuild = info.build
-        let alert = UIAlertController(title: L("Có bản cập nhật mới"),
-                                      message: Lf("Mochy Remake %@ (build %@) đã sẵn sàng.", info.version, info.build),
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Xem", style: .default) { [weak self] _ in
-            self?.select(2, animated: true)
-        })
-        alert.addAction(UIAlertAction(title: L("Để sau"), style: .cancel, handler: nil))
-        present(alert, animated: true, completion: nil)
     }
 
     private func showAlert(title: String, message: String) {

@@ -28,7 +28,7 @@ final class LyricsService {
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 12
-        c.httpAdditionalHeaders = ["User-Agent": "MochyiOS (+https://github.com/HGPhutJB/Mochy-iOS)", "Accept": "application/json"]
+        c.httpAdditionalHeaders = ["User-Agent": "MilYan (+https://github.com/milanvudev/MilYan-Music-iOS)", "Accept": "application/json"]
         return URLSession(configuration: c)
     }()
 

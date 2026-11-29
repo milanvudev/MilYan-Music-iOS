@@ -1,6 +1,6 @@
 import UIKit
 
-/// Trang "Credit và giấy phép": gom mọi ghi công tác giả gốc (Mochy Music và các dự án nó dựa trên), giấy phép GPL-3.0, mã nguồn.
+/// Trang "Credit và giấy phép": ghi công dự án gốc và những người phát triển MilYan, giấy phép GPL-3.0, mã nguồn.
 final class CreditsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private struct Item {
         let title: String
@@ -16,26 +16,18 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
 
     private let blocks: [Block] = [
         Block(title: L("Dự án gốc"),
-              footer: L("Mochy Remake là bản viết lại bằng Swift/UIKit cho iOS 12 trở lên, dựa trên ý tưởng, cách gọi YouTube Music, bộ thông số client và thiết kế giao diện của Mochy Music. Ported from Mochy Music."),
+              footer: L("MilYan là bản viết lại bằng Swift/UIKit cho iOS 12 trở lên, dựa trên ý tưởng, cách gọi YouTube Music, bộ thông số client và thiết kế giao diện của Mochy Music. Ported from Mochy Music."),
               items: [Item(title: "Mochy Music", detail: "realidkroo", url: "https://github.com/realidkroo/mochy-music")]),
-        Block(title: L("Nền tảng của Mochy Music"),
-              footer: L("Mochy Music là bản phát triển từ ViviMusic và xây trên Metrolist. Ghi công của họ được giữ nguyên."),
-              items: [Item(title: "ViviMusic", detail: "vivizzz007Z", url: nil),
-                      Item(title: "Metrolist", detail: "Mostafa Alagamy", url: nil),
-                      Item(title: "InnerTube (RiMusic)", detail: "fast4x", url: nil)]),
-        Block(title: L("Dịch vụ dùng ở các mốc sau"),
-              footer: L("Mỗi dịch vụ thuộc về tác giả của nó."),
-              items: [Item(title: "LRCLIB", detail: "tranxuanthang", url: nil),
-                      Item(title: "SimpMusic", detail: "maxrave-dev", url: nil),
-                      Item(title: "LyricsPlus", detail: "Ibra Al Tabian", url: nil),
-                      Item(title: "Better Lyrics API", detail: "Boidushya", url: nil),
-                      Item(title: "AutoEq", detail: "AutoEq", url: nil)]),
+        Block(title: L("Phát triển MilYan"),
+              footer: nil,
+              items: [Item(title: "MilanVu", detail: "milanvudev", url: "https://github.com/milanvudev"),
+                      Item(title: "MinhHozHang", detail: "", url: nil)]),
         Block(title: L("Giấy phép và mã nguồn"),
-              footer: L("Mochy Remake giữ giấy phép GPL-3.0. Nếu bạn phát hành bản chỉnh sửa, hãy giữ các ghi công này và công khai mã nguồn."),
+              footer: L("MilYan giữ giấy phép GPL-3.0 của dự án gốc. Nếu bạn phát hành bản chỉnh sửa, hãy giữ các ghi công này và công khai mã nguồn."),
               items: [Item(title: "GPL-3.0", detail: L("Toàn văn giấy phép"), url: "https://www.gnu.org/licenses/gpl-3.0.html"),
-                      Item(title: L("Mã nguồn Mochy Remake"), detail: "GitHub", url: UpdateConfig.repoPage)]),
+                      Item(title: L("Mã nguồn MilYan"), detail: "GitHub", url: UpdateConfig.repoPage)]),
         Block(title: L("Lưu ý"),
-              footer: L("Mochy Remake là dự án không chính thức, không liên kết với YouTube, Google, Apple hay dịch vụ nào nó kết nối tới. App không lưu trữ hay phân phối nhạc."),
+              footer: L("MilYan là dự án không chính thức, không liên kết với YouTube, Google, Apple hay dịch vụ nào nó kết nối tới. App không lưu trữ hay phân phối nhạc."),
               items: [])
     ]
 

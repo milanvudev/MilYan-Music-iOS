@@ -1,7 +1,7 @@
 #!/bin/bash
-# Build Mochy iOS (Swift + UIKit) for iOS 12.2+ (arm64), then package:
-#   dist/com.puc.mochyios_<version>_iphoneos-arm.deb   -> jailbreak (rootful, Chimera/Sileo)
-#   dist/MochyiOS_<version>.ipa                          -> sideload (unsigned: sign with ESign / Sideloadly / AltStore)
+# Build MilYan iOS (Swift + UIKit, port of Mochy iOS) for iOS 12.2+ (arm64), then package:
+#   dist/com.milyan.music_<version>_iphoneos-arm.deb   -> jailbreak (rootful, Chimera/Sileo)
+#   dist/MilYan_<version>.ipa                          -> sideload (unsigned: sign with ESign / Sideloadly / AltStore)
 # Runs on a macOS machine with Xcode (GitHub Actions: macos-latest). Needs: ldid, dpkg (brew install ldid dpkg).
 #
 # Environment (set by the workflow, all optional):
@@ -12,8 +12,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
 
-APP="MochyiOS"
-BUNDLE_ID="com.puc.mochyios"
+APP="MilYan"
+BUNDLE_ID="com.milyan.music"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 BUILD_COMMIT="${BUILD_COMMIT:-local}"
@@ -43,7 +43,7 @@ xcrun --sdk iphoneos swiftc \
   -swift-version 5 \
   -O -whole-module-optimization \
   -parse-as-library \
-  -module-name MochyiOS \
+  -module-name MilYan \
   Sources/*.swift \
   -o "$APPDIR/$APP"
 

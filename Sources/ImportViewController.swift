@@ -19,7 +19,7 @@ final class ImportViewController: UIViewController {
         intro.numberOfLines = 0
         intro.font = Theme.regular(14)
         intro.textColor = Theme.secondaryText
-        intro.text = L("Dán link playlist/album/bài hát từ Spotify, Apple Music, Deezer, SoundCloud hoặc YouTube Music. Playlist phải ở chế độ công khai. Mochy sẽ ghép từng bài sang YouTube Music. Nhập lại cùng một link sẽ chỉ thêm các bài mới (đồng bộ).")
+        intro.text = L("Dán link playlist/album/bài hát từ Spotify, Apple Music, Deezer, SoundCloud hoặc YouTube Music. Playlist phải ở chế độ công khai. MilYan sẽ ghép từng bài sang YouTube Music. Nhập lại cùng một link sẽ chỉ thêm các bài mới (đồng bộ).")
 
         field.placeholder = "https://open.spotify.com/playlist/…"
         field.font = Theme.regular(16)

@@ -256,7 +256,7 @@ final class AccountsSheetViewController: UIViewController {
         titleLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
         titleLabel.textColor = Theme.primaryText
         card.addSubview(titleLabel)
-        noteLabel.text = L("Đăng nhập thật bằng trang của từng dịch vụ để Mochy truy cập tài khoản, tự tạo playlist \"Bài hát đã thích\" và các playlist của bạn, ảnh bìa là biểu tượng dịch vụ. Tự đồng bộ mỗi khi mở app.")
+        noteLabel.text = L("Đăng nhập thật bằng trang của từng dịch vụ để MilYan truy cập tài khoản, tự tạo playlist \"Bài hát đã thích\" và các playlist của bạn, ảnh bìa là biểu tượng dịch vụ. Tự đồng bộ mỗi khi mở app.")
         noteLabel.font = UIFont.systemFont(ofSize: 13)
         noteLabel.textColor = Theme.secondaryText
         noteLabel.numberOfLines = 0
