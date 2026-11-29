@@ -22,10 +22,39 @@ extension Notification.Name {
 
 /// Màu sắc và kiểu chữ. Màu đổi theo chế độ sáng/tối; khi đổi chế độ cả app được dựng lại (xem AppDelegate).
 enum Theme {
-    static let defaultAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
+    static let fallbackAccent = UIColor(red: 250.0 / 255.0, green: 45.0 / 255.0, blue: 72.0 / 255.0, alpha: 1)
     private(set) static var songAccent: UIColor?
 
-    /// Màu nhấn: theo ảnh bìa bài đang phát (nếu bật trong Cài đặt), không thì đỏ mặc định.
+    /// Bảng màu nhấn chọn trong Cài đặt — tương đương "custom theme" của Spicetify nhưng là màu đặc cho giao diện native.
+    static let accentPalette: [(name: String, hex: String)] = [
+        ("Mặc định", "FA2D48"),
+        ("Xanh lá", "1DB954"),
+        ("Tím", "8E24AA"),
+        ("Cam", "FF6D00"),
+        ("Hồng", "E91E63"),
+        ("Xanh dương", "1E88E5"),
+        ("Vàng", "F9A825"),
+        ("Ngọc lam", "00ACC1"),
+        ("Chàm", "3949AB")
+    ]
+
+    static func color(hex: String) -> UIColor? {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255.0,
+                       green: CGFloat((v >> 8) & 0xFF) / 255.0,
+                       blue: CGFloat(v & 0xFF) / 255.0, alpha: 1)
+    }
+
+    /// Màu nhấn nền: màu tự chọn trong Cài đặt, không thì đỏ mặc định.
+    static var defaultAccent: UIColor {
+        let hex = AppSettings.customAccentHex
+        if !hex.isEmpty, let c = color(hex: hex) { return c }
+        return fallbackAccent
+    }
+
+    /// Màu nhấn: theo ảnh bìa bài đang phát (nếu bật trong Cài đặt), không thì màu đã chọn/mặc định.
     static var accent: UIColor {
         if AppSettings.dynamicAccent, let c = songAccent { return c }
         return defaultAccent

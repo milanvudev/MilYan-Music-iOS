@@ -531,7 +531,18 @@ enum EnglishStrings {
 "Chất lượng MP3/Lossless/Hi-Res chọn ở Cài đặt → Âm thanh. Deezer: tài khoản thường cho MP3, HiFi cho FLAC lossless (không có Hi-Res). Tidal: tuỳ gói có thể tới Hi-Res 24-bit/192 kHz; Tidal không có MP3 nên mức MP3 sẽ dùng AAC nén.": "Choose MP3/Lossless/Hi-Res in Settings → Audio. Deezer: regular accounts get MP3, HiFi gets FLAC lossless (no Hi-Res). Tidal: depending on the plan it can reach 24-bit/192 kHz Hi-Res; Tidal has no MP3, so the MP3 level uses compressed AAC.",
 "Đang kiểm tra Tidal…": "Checking Tidal…",
 "Tidal OK — đã lấy được token.": "Tidal OK — got a token.",
-"Tidal lỗi: %@": "Tidal error: %@"
+"Tidal lỗi: %@": "Tidal error: %@",
+"Màu nhấn": "Accent color",
+"Mặc định": "Default",
+"Xanh lá": "Green",
+"Tím": "Purple",
+"Cam": "Orange",
+"Hồng": "Pink",
+"Xanh dương": "Blue",
+"Vàng": "Yellow",
+"Ngọc lam": "Teal",
+"Chàm": "Indigo",
+"Màu nhấn cố định của app. Nếu bật \"Màu nhấn theo bài hát\" thì màu lấy từ ảnh bìa vẫn được ưu tiên.": "The app's fixed accent color. If \"Accent follows the song\" is on, the color from the album art still takes priority."
 }
 """#
 }

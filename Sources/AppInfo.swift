@@ -73,6 +73,12 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "ui.dynamicAccent") }
     }
 
+    /// Mã màu nhấn tự chọn ("RRGGBB"); rỗng = màu mặc định.
+    static var customAccentHex: String {
+        get { return defaults.string(forKey: "ui.accentHex") ?? "" }
+        set { defaults.set(newValue, forKey: "ui.accentHex") }
+    }
+
     static var videoBackdrop: Bool {
         get {
             if defaults.object(forKey: "player.video") == nil { return true }

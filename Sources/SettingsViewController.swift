@@ -14,6 +14,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case language
         case videoBackdrop
         case dynamicAccent
+        case accentColor
         case downloadsInfo
         case clearDownloads
         case clearHistory
@@ -86,7 +87,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .language]),
+                    rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
                     rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop]),
             Section(title: L("Nguồn nhạc"), footer: L("YouTube Music luôn có sẵn. Deezer phát trực tiếp bằng tài khoản đã liên kết ở \"Tài khoản nhạc\" (HiFi cho FLAC lossless, Deezer không có Hi-Res). Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com và là nguồn duy nhất có Hi-Res tuỳ tài khoản."),
@@ -266,6 +267,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = "\(AppInfo.version) (build \(AppInfo.build))"
             cell.selectionStyle = .none
 
+        case .accentColor:
+            cell = M3Cell(style: .value1, reuseIdentifier: nil)
+            cell.textLabel?.text = L("Màu nhấn")
+            cell.detailTextLabel?.text = currentAccentName()
+            cell.accessoryType = .disclosureIndicator
+
         case .dynamicAccent:
             cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Màu nhấn theo bài hát")
@@ -329,6 +336,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseCrossfade()
         case .hidePast:
             chooseHidePast()
+        case .accentColor:
+            chooseAccent()
         case .language:
             chooseLanguage()
         case .recap:
@@ -404,6 +413,33 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let title = (value == AppSettings.hidePastLyrics ? "✓ " : "") + SettingsViewController.hidePastTitle(value)
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 AppSettings.hidePastLyrics = value
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
+    private func currentAccentName() -> String {
+        let hex = AppSettings.customAccentHex
+        if let i = Theme.accentPalette.firstIndex(where: { $0.hex == hex }) {
+            return L(Theme.accentPalette[i].name)
+        }
+        return L("Mặc định")
+    }
+
+    private func chooseAccent() {
+        let sheet = UIAlertController(title: L("Màu nhấn"),
+                                      message: L("Màu nhấn cố định của app. Nếu bật \"Màu nhấn theo bài hát\" thì màu lấy từ ảnh bìa vẫn được ưu tiên."),
+                                      preferredStyle: .actionSheet)
+        let hex = AppSettings.customAccentHex
+        for (index, item) in Theme.accentPalette.enumerated() {
+            let stored = index == 0 ? "" : item.hex
+            let title = (stored == hex ? "✓ " : "") + L(item.name)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                AppSettings.customAccentHex = stored
+                NotificationCenter.default.post(name: .accentChanged, object: nil)
                 self?.tableView.reloadData()
             })
         }
