@@ -1,0 +1,5 @@
+module MilyanCore {
+    header "include/milyan_core.h"
+    export *
+    requires ios
+}

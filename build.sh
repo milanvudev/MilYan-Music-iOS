@@ -36,6 +36,11 @@ SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 echo "SDK: $SDK"
 xcrun --sdk iphoneos swiftc --version
 
+echo "==> Building Rust core (aarch64-apple-ios)"
+rustup target add aarch64-apple-ios >/dev/null 2>&1 || true
+cargo build --release --manifest-path "$ROOT/milyan-core/Cargo.toml" --target aarch64-apple-ios
+RUSTLIB="$ROOT/milyan-core/target/aarch64-apple-ios/release"
+
 echo "==> Compiling Swift (arm64, iOS 12.2+)"
 xcrun --sdk iphoneos swiftc \
   -target arm64-apple-ios12.2 \
@@ -44,7 +49,10 @@ xcrun --sdk iphoneos swiftc \
   -O -whole-module-optimization \
   -parse-as-library \
   -module-name MilYan \
+  -Xcc -fmodules -Xcc -fmodule-map-file="$ROOT/milyan-core/module.modulemap" \
+  -L "$RUSTLIB" -l milyan_core \
   Sources/*.swift \
+  "$RUSTLIB/libmilyan_core.a" \
   -o "$APPDIR/$APP"
 
 echo "==> Binary info"

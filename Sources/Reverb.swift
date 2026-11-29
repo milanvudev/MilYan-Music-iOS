@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaToolbox
 import UIKit
+import MilyanCore
 
 extension Notification.Name {
     static let reverbChanged = Notification.Name("MochyiOSReverbChanged")
@@ -72,138 +73,49 @@ final class ReverbParams {
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
+/// Lõi DSP chạy bằng Rust (milyan-core); lớp này chỉ chuyển buffer qua lại với C.
 final class ReverbDSP {
-    private let combTunings: [Int] = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
-    private let allpassTunings: [Int] = [556, 441, 341, 225]
-    private let stereoSpread = 23
-
-    private struct FilterState {
-        var buf: UnsafeMutablePointer<Float>
-        var size: Int
-        var index: Int
-        var store: Float
-    }
-
-    private var combsL: UnsafeMutablePointer<FilterState>?
-    private var combsR: UnsafeMutablePointer<FilterState>?
-    private var allpassL: UnsafeMutablePointer<FilterState>?
-    private var allpassR: UnsafeMutablePointer<FilterState>?
+    private var dsp: UnsafeMutablePointer<MilyanReverb>?
     private(set) var ready = false
     private var interleaved = false
     private var channels = 2
 
-    private func makeBank(_ tunings: [Int], extra: Int, scale: Double) -> UnsafeMutablePointer<FilterState> {
-        let bank = UnsafeMutablePointer<FilterState>.allocate(capacity: tunings.count)
-        for (i, t) in tunings.enumerated() {
-            let size = max(1, Int(Double(t + extra) * scale))
-            let buf = UnsafeMutablePointer<Float>.allocate(capacity: size)
-            buf.initialize(repeating: 0, count: size)
-            (bank + i).initialize(to: FilterState(buf: buf, size: size, index: 0, store: 0))
-        }
-        return bank
-    }
-
-    private func freeBank(_ bank: UnsafeMutablePointer<FilterState>?, count: Int) {
-        guard let bank = bank else { return }
-        for i in 0..<count { bank[i].buf.deallocate() }
-        bank.deallocate()
-    }
-
-    private func freeAll() {
-        freeBank(combsL, count: combTunings.count); combsL = nil
-        freeBank(combsR, count: combTunings.count); combsR = nil
-        freeBank(allpassL, count: allpassTunings.count); allpassL = nil
-        freeBank(allpassR, count: allpassTunings.count); allpassR = nil
-    }
-
-    deinit { freeAll() }
+    init() { dsp = milyan_reverb_create() }
+    deinit { milyan_reverb_destroy(dsp) }
 
     /// Gọi khi biết định dạng âm thanh. Chỉ hỗ trợ Float32 (định dạng thường gặp trên iOS); khác thì bỏ qua (nghe như cũ).
     func prepare(_ asbd: AudioStreamBasicDescription) {
-        freeAll()
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
-        guard isFloat, asbd.mSampleRate > 8000 else {
+        guard isFloat else {
             ready = false
             ReverbParams.shared.status = Lf("Không áp dụng được: định dạng âm thanh %@-bit không hỗ trợ", asbd.mBitsPerChannel)
             return
         }
-        let scale = asbd.mSampleRate / 44100.0
-        combsL = makeBank(combTunings, extra: 0, scale: scale)
-        combsR = makeBank(combTunings, extra: stereoSpread, scale: scale)
-        allpassL = makeBank(allpassTunings, extra: 0, scale: scale)
-        allpassR = makeBank(allpassTunings, extra: stereoSpread, scale: scale)
+        guard let dsp = dsp else { ready = false; return }
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
-        ready = channels >= 1 && channels <= 2
+        ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
 
-    @inline(__always)
-    private func run(_ input: Float, combs: UnsafeMutablePointer<FilterState>, allpass: UnsafeMutablePointer<FilterState>,
-                     feedback: Float, damp: Float) -> Float {
-        var out: Float = 0
-        for k in 0..<8 {
-            let v = combs[k].buf[combs[k].index]
-            combs[k].store = v * (1 - damp) + combs[k].store * damp
-            combs[k].buf[combs[k].index] = input + combs[k].store * feedback
-            combs[k].index += 1
-            if combs[k].index >= combs[k].size { combs[k].index = 0 }
-            out += v
-        }
-        for k in 0..<4 {
-            let bufout = allpass[k].buf[allpass[k].index]
-            let v = out
-            allpass[k].buf[allpass[k].index] = v + bufout * 0.5
-            out = bufout - v
-            allpass[k].index += 1
-            if allpass[k].index >= allpass[k].size { allpass[k].index = 0 }
-        }
-        return out
-    }
-
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
-        guard ready, frames > 0, let cL = combsL, let cR = combsR, let aL = allpassL, let aR = allpassR else { return }
+        guard ready, frames > 0, let dsp = dsp else { return }
         let params = ReverbParams.shared
         params.frames += frames
         let wet = params.wet
         if wet < 0.005 { return }
-        let feedback = params.room * 0.28 + 0.7
-        let damp = params.damping * 0.4
-        let dryGain: Float = 1 - 0.45 * wet
-        let wetGain: Float = wet * 2.6
         let buffers = UnsafeMutableAudioBufferListPointer(list)
 
         if interleaved {
             guard let first = buffers.first, let data = first.mData?.assumingMemoryBound(to: Float.self) else { return }
             let step = max(1, Int(first.mNumberChannels))
-            for i in 0..<frames {
-                let l = data[i * step]
-                let r = step > 1 ? data[i * step + 1] : l
-                let input = (l + r) * 0.015
-                let wl = run(input, combs: cL, allpass: aL, feedback: feedback, damp: damp)
-                let wr = step > 1 ? run(input, combs: cR, allpass: aR, feedback: feedback, damp: damp) : wl
-                data[i * step] = clamp(l * dryGain + wl * wetGain)
-                if step > 1 { data[i * step + 1] = clamp(r * dryGain + wr * wetGain) }
-            }
+            milyan_reverb_process_interleaved(dsp, data, frames, Int32(step), wet, params.room, params.damping)
         } else {
             guard buffers.count >= 1, let left = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return }
             let right: UnsafeMutablePointer<Float>? = buffers.count >= 2 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
-            for i in 0..<frames {
-                let l = left[i]
-                let r = right?[i] ?? l
-                let input = (l + r) * 0.015
-                let wl = run(input, combs: cL, allpass: aL, feedback: feedback, damp: damp)
-                left[i] = clamp(l * dryGain + wl * wetGain)
-                if let right = right {
-                    let wr = run(input, combs: cR, allpass: aR, feedback: feedback, damp: damp)
-                    right[i] = clamp(r * dryGain + wr * wetGain)
-                }
-            }
+            milyan_reverb_process_planar(dsp, left, right, frames, wet, params.room, params.damping)
         }
     }
-
-    @inline(__always)
-    private func clamp(_ x: Float) -> Float { return max(-1, min(1, x)) }
 }
 
 // MARK: - Gắn vào luồng phát (MTAudioProcessingTap)
