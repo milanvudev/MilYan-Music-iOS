@@ -5,6 +5,8 @@ import AVFoundation
 struct DownloadMeta: Codable {
     var duration: Double?
     var lyrics: StoredLyrics?
+    var sampleRate: Int? = nil   // Hz, lưu lúc tải để hiện "44,1 kHz" khi nghe offline
+    var codec: String? = nil     // "FLAC"/"MP3"/"AAC"…
 }
 
 struct StoredWord: Codable {

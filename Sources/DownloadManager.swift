@@ -132,7 +132,11 @@ final class DownloadManager {
         }
         // Độ dài thật + lời bài hát được lưu cạnh tệp nhạc để nghe offline đúng độ dài, có lời.
         let real = info.durationSeconds > 0 ? info.durationSeconds : LyricsService.seconds(song.duration)
-        DownloadStore.update(song.videoId) { $0.duration = real > 0 ? real : nil }
+        DownloadStore.update(song.videoId) {
+            $0.duration = real > 0 ? real : nil
+            $0.sampleRate = info.sampleRate > 0 ? info.sampleRate : nil
+            $0.codec = info.codecLabel
+        }
         DownloadStore.normalize(file: target, realDuration: real) { [weak self] in
             Library.shared.addDownload(song)
             self?.progress[song.videoId] = nil

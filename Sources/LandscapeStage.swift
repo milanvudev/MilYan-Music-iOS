@@ -9,6 +9,7 @@ final class LandscapeStage: UIView {
     let progress = ProgressBar()
     private let elapsed = UILabel()
     private let remaining = UILabel()
+    let stats = UILabel()
     let prevBtn = ControlButton(type: .custom)
     let playBtn = ControlButton(type: .custom)
     let nextBtn = ControlButton(type: .custom)
@@ -18,7 +19,7 @@ final class LandscapeStage: UIView {
     let queue = ControlButton(type: .custom)
     let more = ControlButton(type: .custom)
     /// Các nút tự ẩn khi không chạm; bìa và tên bài luôn hiện.
-    private var controls: [UIView] { return [progress, elapsed, remaining, prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] }
+    private var controls: [UIView] { return [progress, elapsed, remaining, stats, prevBtn, playBtn, nextBtn, close, translate, reverb, queue, more] }
 
     var onScrub: ((Double, Bool) -> Void)?
     private(set) var controlsVisible = true
@@ -38,13 +39,15 @@ final class LandscapeStage: UIView {
         titleLabel.label.textColor = .white
         artistLabel.font = RoundedFont.font(16, index: 4)
         artistLabel.textColor = UIColor(white: 1, alpha: 0.65)
-        for l in [elapsed, remaining] {
-            l.font = RoundedFont.font(12, index: 5)
-            l.textColor = UIColor(white: 1, alpha: 0.7)
+        for l in [elapsed, remaining, stats] {
+            l.font = RoundedFont.font(l === stats ? 11 : 12, index: 5)
+            l.textColor = UIColor(white: 1, alpha: l === stats ? 0.55 : 0.7)
         }
         elapsed.text = "0:00"
+        elapsed.textAlignment = .left
         remaining.text = "-:--"
         remaining.textAlignment = .right
+        stats.textAlignment = .center
         progress.onScrub = { [weak self] v, ended in self?.onScrub?(v, ended) }
         prevBtn.setImage(Icons.previous(40), for: .normal)
         nextBtn.setImage(Icons.next(40), for: .normal)
@@ -79,8 +82,8 @@ final class LandscapeStage: UIView {
         let zoneW = max(160, panel - leftEdge - 12)
         let topEdge = max(safe.top, 8) + 12
         let bottomEdge = max(safe.bottom, 10) + 12
-        // Khối dưới bìa: tên/nghệ sĩ 46 + tiến trình 22 + giờ 14 + điều khiển 56 và các khoảng cách.
-        let rest: CGFloat = 12 + 46 + 4 + 22 + 14 + 8 + 56
+        // Khối dưới bìa: tên/nghệ sĩ 46 + tiến trình 22 + giờ 14 + dòng stats 12 + điều khiển 56 và các khoảng cách.
+        let rest: CGFloat = 12 + 46 + 4 + 22 + 14 + 12 + 8 + 56
         let s = max(80, min(zoneW, h - topEdge - bottomEdge - rest))
         // Cả khối (bìa + thông tin + điều khiển) rộng bằng bìa, canh giữa theo cả hai chiều trong vùng bên trái.
         let tw = s
@@ -104,7 +107,8 @@ final class LandscapeStage: UIView {
         y += 22
         elapsed.frame = CGRect(x: x, y: y, width: tw / 2, height: 14)
         remaining.frame = CGRect(x: x + tw / 2, y: y, width: tw / 2, height: 14)
-        y += 22
+        stats.frame = CGRect(x: x, y: y + 14, width: tw, height: 12)
+        y += 34
         // Hàng điều khiển canh giữa dưới thanh tiến trình: tua lùi – phát/dừng – tua tới.
         let cy = y + 28
         let mid = x + tw / 2

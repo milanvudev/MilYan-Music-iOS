@@ -171,6 +171,7 @@ final class NowPlayingViewController: UIViewController {
     private let progress = ProgressBar()
     private let elapsedLabel = UILabel()
     private let remainingLabel = UILabel()
+    private let statsLabel = UILabel()
     private let shuffleButton = ControlButton(type: .custom)
     private let shuffleDot = UIView()
     private let prevButton = ControlButton(type: .custom)
@@ -417,7 +418,7 @@ final class NowPlayingViewController: UIViewController {
         // Tiến trình.
         progress.translatesAutoresizingMaskIntoConstraints = false
         progress.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
-        for label in [elapsedLabel, remainingLabel] {
+        for label in [elapsedLabel, remainingLabel, statsLabel] {
             label.translatesAutoresizingMaskIntoConstraints = false
             label.font = RoundedFont.font(13, index: 5)
             label.textColor = UIColor(white: 1, alpha: 0.6)
@@ -425,6 +426,7 @@ final class NowPlayingViewController: UIViewController {
         elapsedLabel.text = "0:00"
         remainingLabel.text = "-:--"
         remainingLabel.textAlignment = .right
+        statsLabel.textAlignment = .center
 
         // Điều khiển phát.
         icon(shuffleButton, Icons.shuffle(28), #selector(shuffleTapped))
@@ -446,7 +448,7 @@ final class NowPlayingViewController: UIViewController {
         routePicker.activeTintColor = UIColor.clear
         routePicker.backgroundColor = UIColor.clear
 
-        chromeBottom = [progress, elapsedLabel, remainingLabel, shuffleButton, shuffleDot, prevButton, playButton,
+        chromeBottom = [progress, elapsedLabel, remainingLabel, statsLabel, shuffleButton, shuffleDot, prevButton, playButton,
                         nextButton, repeatButton, lyricsButton, deviceButton, routePicker, queueButton]
         chromeBottom.forEach { view.addSubview($0) }
 
@@ -500,6 +502,10 @@ final class NowPlayingViewController: UIViewController {
             elapsedLabel.centerYAnchor.constraint(equalTo: guide.bottomAnchor, constant: -190),
             remainingLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -side),
             remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+            statsLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statsLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+            statsLabel.leadingAnchor.constraint(greaterThanOrEqualTo: elapsedLabel.trailingAnchor, constant: 8),
+            statsLabel.trailingAnchor.constraint(lessThanOrEqualTo: remainingLabel.leadingAnchor, constant: -8),
 
             infoA.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: side),
             infoA.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -side),
@@ -826,8 +832,32 @@ final class NowPlayingViewController: UIViewController {
             repeatButton.tintColor = NowPlayingViewController.green
         }
         refreshVideo()
+        refreshStats()
         timeChanged()
         if isLandscape { syncStage() }
+    }
+
+    /// Dòng nhỏ giữa hai nhãn thời gian: tần số mẫu (kHz) và dung lượng luồng/tệp.
+    private func refreshStats() {
+        let engine = PlayerEngine.shared
+        guard let song = engine.currentSong else {
+            statsLabel.text = ""
+            return
+        }
+        var parts: [String] = []
+        var sampleRate = engine.streamInfo?.sampleRate ?? 0
+        if sampleRate <= 0 { sampleRate = DownloadStore.meta(song.videoId)?.sampleRate ?? 0 }
+        if sampleRate > 0 {
+            parts.append(String(format: "%.1f kHz", Double(sampleRate) / 1000).replacingOccurrences(of: ".", with: ","))
+        }
+        var bytes = engine.streamInfo?.contentLength ?? 0
+        if bytes <= 0 { bytes = Library.shared.fileSize(of: song) }
+        if bytes > 0 {
+            parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        }
+        let text = parts.joined(separator: " · ")
+        statsLabel.text = text
+        stage.stats.text = text
     }
 
     /// Thanh tiến trình, nhãn thời gian và các icon lấy màu từ bìa.
@@ -859,6 +889,7 @@ final class NowPlayingViewController: UIViewController {
             self.progress.setTone(color)
             self.elapsedLabel.textColor = color.withAlphaComponent(0.8)
             self.remainingLabel.textColor = color.withAlphaComponent(0.8)
+            self.statsLabel.textColor = color.withAlphaComponent(0.8)
             for b in [self.prevButton, self.playButton, self.nextButton, self.queueButton] {
                 b.tintColor = color
             }
@@ -875,6 +906,7 @@ final class NowPlayingViewController: UIViewController {
         let explicit = song.explicit ?? false
         infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
+        refreshStats()
     }
 
     @objc private func timeChanged() {
