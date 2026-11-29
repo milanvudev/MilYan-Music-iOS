@@ -285,7 +285,7 @@ final class DeezerProvider {
         session.dataTask(with: request) { _, response, _ in
             var copy = info
             if let http = response as? HTTPURLResponse,
-               let len = http.value(forHTTPHeaderField: "Content-Length"),
+               let len = (http.allHeaderFields["Content-Length"] as? String) ?? (http.allHeaderFields["content-length"] as? String),
                let value = Int64(len) {
                 copy.contentLength = value
             }
@@ -612,7 +612,7 @@ final class TidalProvider {
         session.dataTask(with: request) { _, response, _ in
             var copy = info
             if let http = response as? HTTPURLResponse,
-               let len = http.value(forHTTPHeaderField: "Content-Length"),
+               let len = (http.allHeaderFields["Content-Length"] as? String) ?? (http.allHeaderFields["content-length"] as? String),
                let value = Int64(len) {
                 copy.contentLength = value
             }
