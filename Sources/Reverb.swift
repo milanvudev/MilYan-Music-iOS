@@ -75,7 +75,7 @@ final class ReverbParams {
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
 /// Lõi DSP chạy bằng Rust (milyan-core); lớp này chỉ chuyển buffer qua lại với C.
 final class ReverbDSP {
-    private var dsp: UnsafeMutablePointer<MilyanReverb>?
+    private var dsp: OpaquePointer?
     private(set) var ready = false
     private var interleaved = false
     private var channels = 2
