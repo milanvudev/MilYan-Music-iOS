@@ -683,7 +683,7 @@ final class SpotifyProvider {
                 completion(.failure(UpdateError(msg)))
                 return
             }
-            let expires = (json["expires_in"] as? Int) ?? 3600
+            let expires = (json?["expires_in"] as? Int) ?? 3600
             self.tokenCache = (token, Date().addingTimeInterval(TimeInterval(expires)))
             completion(.success(token))
         }.resume()
