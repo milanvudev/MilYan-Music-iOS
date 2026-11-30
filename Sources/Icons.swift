@@ -51,6 +51,22 @@ enum Icons {
 
     // MARK: - Phát nhạc
 
+    /// Biểu tượng người (đầu + vai) — nút mở trang nghệ sĩ.
+    static func person(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let head = UIBezierPath(ovalIn: CGRect(x: s * 0.33, y: s * 0.16, width: s * 0.34, height: s * 0.34))
+            head.fill()
+            let body = UIBezierPath()
+            body.move(to: CGPoint(x: s * 0.12, y: s * 0.88))
+            body.addCurve(to: CGPoint(x: s * 0.88, y: s * 0.88),
+                          controlPoint1: CGPoint(x: s * 0.16, y: s * 0.55),
+                          controlPoint2: CGPoint(x: s * 0.84, y: s * 0.55))
+            body.lineWidth = s * 0.09
+            body.lineCapStyle = .round
+            body.stroke()
+        }
+    }
+
     static func play(_ size: CGFloat) -> UIImage {
         return make(size) { s in Icons.triangle(s, x0: 0.22, x1: 0.9) }
     }
@@ -231,42 +247,46 @@ enum Icons {
 
     static func home(_ size: CGFloat) -> UIImage {
         return make(size) { s in
-            let p = UIBezierPath()
-            p.move(to: CGPoint(x: s * 0.12, y: s * 0.48))
-            p.addLine(to: CGPoint(x: s * 0.5, y: s * 0.14))
-            p.addLine(to: CGPoint(x: s * 0.88, y: s * 0.48))
-            p.move(to: CGPoint(x: s * 0.24, y: s * 0.4))
-            p.addLine(to: CGPoint(x: s * 0.24, y: s * 0.84))
-            p.addLine(to: CGPoint(x: s * 0.76, y: s * 0.84))
-            p.addLine(to: CGPoint(x: s * 0.76, y: s * 0.4))
-            Icons.line(p, s, 0.085)
+            // Nhà đơn giản kiểu Apple Music: mái tam giác + thân vuông
+            let roof = UIBezierPath()
+            roof.move(to: CGPoint(x: s * 0.1, y: s * 0.45))
+            roof.addLine(to: CGPoint(x: s * 0.5, y: s * 0.12))
+            roof.addLine(to: CGPoint(x: s * 0.9, y: s * 0.45))
+            roof.close()
+            roof.fill()
+            let body = UIBezierPath(roundedRect: CGRect(x: s * 0.22, y: s * 0.45, width: s * 0.56, height: s * 0.42), cornerRadius: s * 0.04)
+            body.fill()
+            // Cửa sổ nhỏ
+            UIBezierPath(roundedRect: CGRect(x: s * 0.32, y: s * 0.55, width: s * 0.16, height: s * 0.16), cornerRadius: s * 0.02).fill()
+            UIBezierPath(roundedRect: CGRect(x: s * 0.52, y: s * 0.55, width: s * 0.16, height: s * 0.16), cornerRadius: s * 0.02).fill()
         }
     }
 
     static func search(_ size: CGFloat) -> UIImage {
         return make(size) { s in
-            let ring = UIBezierPath(ovalIn: CGRect(x: s * 0.14, y: s * 0.14, width: s * 0.52, height: s * 0.52))
-            Icons.line(ring, s, 0.095)
+            // Kính lúp đơn giản kiểu Apple Music
+            let ring = UIBezierPath(ovalIn: CGRect(x: s * 0.12, y: s * 0.12, width: s * 0.5, height: s * 0.5))
+            Icons.line(ring, s, 0.1)
             let handle = UIBezierPath()
-            handle.move(to: CGPoint(x: s * 0.62, y: s * 0.62))
-            handle.addLine(to: CGPoint(x: s * 0.86, y: s * 0.86))
-            Icons.line(handle, s, 0.11)
+            handle.move(to: CGPoint(x: s * 0.58, y: s * 0.58))
+            handle.addLine(to: CGPoint(x: s * 0.88, y: s * 0.88))
+            Icons.line(handle, s, 0.12)
         }
     }
 
     static func library(_ size: CGFloat) -> UIImage {
         return make(size) { s in
-            let box = UIBezierPath(roundedRect: CGRect(x: s * 0.12, y: s * 0.12, width: s * 0.76, height: s * 0.76), cornerRadius: s * 0.16)
-            Icons.line(box, s, 0.08)
-            UIBezierPath(ovalIn: CGRect(x: s * 0.31, y: s * 0.54, width: s * 0.17, height: s * 0.14)).fill()
-            UIBezierPath(rect: CGRect(x: s * 0.44, y: s * 0.3, width: s * 0.045, height: s * 0.33)).fill()
-            let flag = UIBezierPath()
-            flag.move(to: CGPoint(x: s * 0.44, y: s * 0.3))
-            flag.addLine(to: CGPoint(x: s * 0.69, y: s * 0.26))
-            flag.addLine(to: CGPoint(x: s * 0.69, y: s * 0.36))
-            flag.addLine(to: CGPoint(x: s * 0.44, y: s * 0.4))
-            flag.close()
-            flag.fill()
+            // Thư viện kiểu Apple Music: 3 cuốn sách xếp chồng
+            let book1 = UIBezierPath(roundedRect: CGRect(x: s * 0.12, y: s * 0.2, width: s * 0.24, height: s * 0.6), cornerRadius: s * 0.03)
+            book1.fill()
+            let book2 = UIBezierPath(roundedRect: CGRect(x: s * 0.38, y: s * 0.15, width: s * 0.24, height: s * 0.65), cornerRadius: s * 0.03)
+            book2.fill()
+            let book3 = UIBezierPath(roundedRect: CGRect(x: s * 0.64, y: s * 0.25, width: s * 0.24, height: s * 0.55), cornerRadius: s * 0.03)
+            book3.fill()
+            // Đường kẻ sách
+            UIBezierPath(rect: CGRect(x: s * 0.16, y: s * 0.35, width: s * 0.16, height: s * 0.02)).fill()
+            UIBezierPath(rect: CGRect(x: s * 0.42, y: s * 0.3, width: s * 0.16, height: s * 0.02)).fill()
+            UIBezierPath(rect: CGRect(x: s * 0.68, y: s * 0.4, width: s * 0.16, height: s * 0.02)).fill()
         }
     }
 
@@ -292,13 +312,59 @@ enum Icons {
 
     static func sliders(_ size: CGFloat) -> UIImage {
         return make(size) { s in
-            let ys: [CGFloat] = [0.24, 0.5, 0.76]
-            let xs: [CGFloat] = [0.68, 0.3, 0.55]
-            for i in 0..<3 {
-                let bar = CGRect(x: s * 0.1, y: s * ys[i] - s * 0.03, width: s * 0.8, height: s * 0.06)
-                UIBezierPath(roundedRect: bar, cornerRadius: s * 0.03).fill()
-                let knob = CGRect(x: s * xs[i] - s * 0.12, y: s * ys[i] - s * 0.12, width: s * 0.24, height: s * 0.24)
-                UIBezierPath(ovalIn: knob).fill()
+            // Bánh răng đơn giản kiểu Apple Music Settings
+            let center = CGPoint(x: s * 0.5, y: s * 0.5)
+            let outerRadius = s * 0.38
+            let innerRadius = s * 0.22
+            let teethCount = 8
+            let toothWidth = .pi / CGFloat(teethCount) * 0.35
+            
+            let path = UIBezierPath()
+            for i in 0..<teethCount {
+                let angle = CGFloat(i) * 2 * .pi / CGFloat(teethCount)
+                let nextAngle = CGFloat(i + 1) * 2 * .pi / CGFloat(teethCount)
+                
+                // Răng bánh xe
+                let p1 = CGPoint(x: center.x + cos(angle - toothWidth) * outerRadius,
+                                y: center.y + sin(angle - toothWidth) * outerRadius)
+                let p2 = CGPoint(x: center.x + cos(angle) * outerRadius,
+                                y: center.y + sin(angle) * outerRadius)
+                let p3 = CGPoint(x: center.x + cos(angle) * innerRadius,
+                                y: center.y + sin(angle) * innerRadius)
+                let p4 = CGPoint(x: center.x + cos(angle + toothWidth) * innerRadius,
+                                y: center.y + sin(angle + toothWidth) * innerRadius)
+                
+                if i == 0 {
+                    path.move(to: p1)
+                } else {
+                    path.addLine(to: p1)
+                }
+                path.addLine(to: p2)
+                path.addLine(to: p3)
+                path.addLine(to: p4)
+            }
+            path.close()
+            path.fill()
+            
+            // Lỗ giữa
+            UIBezierPath(ovalIn: CGRect(x: center.x - s * 0.1, y: center.y - s * 0.1, width: s * 0.2, height: s * 0.2)).fill()
+        }
+    }
+
+    /// Lưới 2×2 ô bo góc: nút "Danh mục" trên trang chủ.
+    static func grid(_ size: CGFloat) -> UIImage {
+        return make(size) { s in
+            let cell: CGFloat = 0.36
+            let gap: CGFloat = 0.16
+            let start = (1 - cell * 2 - gap) / 2
+            let radius = s * 0.12
+            for row in 0..<2 {
+                for col in 0..<2 {
+                    let r = CGRect(x: s * (start + CGFloat(col) * (cell + gap)),
+                                   y: s * (start + CGFloat(row) * (cell + gap)),
+                                   width: s * cell, height: s * cell)
+                    UIBezierPath(roundedRect: r, cornerRadius: radius).fill()
+                }
             }
         }
     }
@@ -319,5 +385,12 @@ enum Icons {
 
     static func clock(_ size: CGFloat) -> UIImage {
         return timer(size)
+    }
+
+    /// SF Symbol (iOS 13+); trả nil trên iOS 12 để caller tự xử lý.
+    static func sfsymbol(_ name: String, size: CGFloat = 20) -> UIImage? {
+        guard #available(iOS 13.0, *) else { return nil }
+        return UIImage(systemName: name)?
+            .withConfiguration(UIImage.SymbolConfiguration(pointSize: size, weight: .regular))
     }
 }

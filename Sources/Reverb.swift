@@ -55,10 +55,31 @@ enum ReverbSettings {
 
     /// Đẩy giá trị sang vùng nhớ mà luồng âm thanh đọc.
     static func sync() {
-        ReverbParams.shared.wet = amount
+        // Reverb chỉ thật sự "ướt" khi được bật — tap có thể được gắn chỉ để đo mức cho cảm ứng nhạc.
+        ReverbParams.shared.wet = enabled ? amount : 0
         ReverbParams.shared.room = preset.room
         ReverbParams.shared.damping = preset.damping
     }
+}
+
+/// Cài đặt "Hát karaoke" (nhỏ lời, nổi nhạc): giảm kênh giữa stereo — giọng hát thường nằm giữa,
+/// nhạc cụ trải rộng hai bên nên vẫn đầy đặn. Giá trị 0…1 = độ nhỏ lời.
+enum KaraokeSettings {
+    private static let defaults = UserDefaults.standard
+
+    static var amount: Float {
+        get { return defaults.object(forKey: "karaoke.amount") == nil ? 0 : defaults.float(forKey: "karaoke.amount") }
+        set {
+            defaults.set(min(1, max(0, newValue)), forKey: "karaoke.amount")
+            NotificationCenter.default.post(name: .karaokeChanged, object: nil)
+        }
+    }
+
+    static var enabled: Bool { return amount > 0.01 }
+}
+
+extension Notification.Name {
+    static let karaokeChanged = Notification.Name("MochyiOSKaraokeChanged")
 }
 
 /// Tham số dùng chung giữa giao diện và luồng âm thanh (đọc/ghi số đơn giản, lệch một nhịp cũng không sao).
@@ -70,6 +91,8 @@ final class ReverbParams {
     /// Trạng thái hiển thị cho người dùng (để biết reverb có đang chạy trên bài này không).
     var status: String = L("Chưa gắn vào bài nào")
     var frames: Int = 0
+    /// Mức năng lượng tức thời (RMS ~0…1) đo trên luồng âm thanh — điều khiển cảm ứng nhạc.
+    var level: Float = 0
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
@@ -77,8 +100,12 @@ final class ReverbParams {
 final class ReverbDSP {
     private var dsp: OpaquePointer?
     private(set) var ready = false
+    /// Định dạng Float32 → được phép đo mức năng lượng cho cảm ứng nhạc.
+    private var levelOK = false
     private var interleaved = false
     private var channels = 2
+    /// Bộ chỉnh âm 10 dải chạy chung tap này (LovelyMusic-style EQ).
+    private var eq: EQKernel?
 
     init() { dsp = milyan_reverb_create() }
     deinit { milyan_reverb_destroy(dsp) }
@@ -86,6 +113,7 @@ final class ReverbDSP {
     /// Gọi khi biết định dạng âm thanh. Chỉ hỗ trợ Float32 (định dạng thường gặp trên iOS); khác thì bỏ qua (nghe như cũ).
     func prepare(_ asbd: AudioStreamBasicDescription) {
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
+        levelOK = isFloat
         guard isFloat else {
             ready = false
             ReverbParams.shared.status = Lf("Không áp dụng được: định dạng âm thanh %@-bit không hỗ trợ", asbd.mBitsPerChannel)
@@ -94,12 +122,76 @@ final class ReverbDSP {
         guard let dsp = dsp else { ready = false; return }
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
+        eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
 
+    /// Đo RMS trên luồng âm thanh (lấy mẫu thưa ~256 điểm/đệm để nhẹ CPU trên luồng realtime).
+    /// Luôn chạy kể cả khi reverb tắt — cảm ứng nhạc cần mức năng lượng.
+    private func measureLevel(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        var sum: Float = 0
+        var n = 0
+        let stride = max(1, frames / 256)
+        for buffer in buffers {
+            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            var i = 0
+            while i < frames {
+                let v = data[i]
+                sum += v * v
+                n += 1
+                i += stride
+            }
+        }
+        if n > 0 { ReverbParams.shared.level = sqrt(sum / Float(n)) }
+    }
+
+    /// Giảm giọng hát bằng mid/side: giọng thường ở kênh giữa, nhạc cụ ở hai bên.
+    /// amount 0…1 → kênh giữa bị nén tới 85%, hai bên giữ nguyên → lời nhỏ đi, nhạc nổi lên.
+    private static func vocalReduce(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int,
+                                    interleaved: Bool, channels: Int, amount: Float) {
+        guard channels >= 2 else { return }
+        let midGain = 1.0 - 0.85 * Double(amount)
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        if interleaved {
+            guard let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return }
+            let step = max(1, Int(buffers.first!.mNumberChannels))
+            for f in 0..<frames {
+                let i = f * step
+                let l = Double(data[i]), r = Double(data[i + 1])
+                let mid = (l + r) * 0.5, side = (l - r) * 0.5
+                let m = mid * midGain
+                data[i] = Float(m + side)
+                data[i + 1] = Float(m - side)
+            }
+        } else {
+            guard buffers.count >= 2,
+                  let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                  let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+            for f in 0..<frames {
+                let l = Double(left[f]), r = Double(right[f])
+                let mid = (l + r) * 0.5, side = (l - r) * 0.5
+                let m = mid * midGain
+                left[f] = Float(m + side)
+                right[f] = Float(m - side)
+            }
+        }
+    }
+
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
-        guard ready, frames > 0, let dsp = dsp else { return }
+        guard frames > 0 else { return }
+        // Đo mức trước cả khi kiểm tra DSP: tap có thể chỉ tồn tại để nuôi cảm ứng nhạc.
+        // EQ + karaoke chạy kể cả khi reverb/DSP lỗi — chỉ cần định dạng float.
+        if EQManager.enabled, let eq = eq {
+            eq.process(list, frames: frames, interleaved: interleaved)
+        }
+        let karaoke = KaraokeSettings.amount
+        if karaoke > 0.01 {
+            Self.vocalReduce(list, frames: frames, interleaved: interleaved, channels: channels, amount: karaoke)
+        }
+        if levelOK { measureLevel(list, frames: frames) }
+        guard ready, let dsp = dsp else { return }
         let params = ReverbParams.shared
         params.frames += frames
         let wet = params.wet
@@ -155,9 +247,9 @@ enum ReverbTap {
             prepare: reverbTapPrepare,
             unprepare: reverbTapUnprepare,
             process: reverbTapProcess)
-        var tapRef: MTAudioProcessingTap?
-        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapRef)
-        guard status == noErr, let tap = tapRef else {
+        var tap: MTAudioProcessingTap?
+        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
+        guard status == noErr, let tap = tap else {
             Unmanaged.passUnretained(dsp).release()
             ReverbParams.shared.status = Lf("Không tạo được bộ lọc (mã %@)", status)
             return nil

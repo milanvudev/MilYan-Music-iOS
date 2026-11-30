@@ -598,10 +598,14 @@ final class InnerTube {
             guard let mime = format["mimeType"] as? String else { return false }
             return mime.hasPrefix("audio/mp4") && (format["url"] as? String) != nil
         }
-        let wantLow = AppSettings.audioQuality == .saver
-        let chosen = wantLow
-            ? audio.min(by: { bitrate($0) < bitrate($1) })
-            : audio.max(by: { bitrate($0) < bitrate($1) })
+        // YouTube Music chỉ có âm thanh nén: mọi mức chất lượng quy về bitrate cao nhất, trừ "tiết kiệm".
+        let chosen: [String: Any]?
+        switch AppSettings.audioQuality {
+        case .saver:
+            chosen = audio.min(by: { bitrate($0) < bitrate($1) })
+        default:
+            chosen = audio.max(by: { bitrate($0) < bitrate($1) })
+        }
         if let best = chosen, let urlString = best["url"] as? String,
            var info = make(best, urlString, "audio/mp4") {
             info.videoURL = pickVideo(json, all)

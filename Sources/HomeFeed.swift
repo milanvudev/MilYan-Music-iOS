@@ -47,6 +47,18 @@ final class HomeFeed {
         return (song, kicker)
     }
 
+    /// Toàn bộ ứng viên cho thẻ "Gợi ý hôm nay" (tối đa 10), xoay theo ngày — vuốt để chuyển bài.
+    func heroPool() -> [(song: Song, kicker: String)] {
+        guard let shelf = shelves.first(where: { $0.title.hasPrefix(L("Vì bạn nghe")) }) ?? shelves.first else { return [] }
+        let pool = Array(shelf.songs.prefix(10))
+        if pool.isEmpty { return [] }
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
+        let kicker = shelf.title.hasPrefix(L("Vì bạn nghe")) ? shelf.title.uppercased() : L("GỢI Ý HÔM NAY")
+        return (0..<pool.count).map { i in
+            (song: pool[(day + i) % pool.count], kicker: kicker)
+        }
+    }
+
     // MARK: - Bộ lọc: chỉ nhạc Việt của nghệ sĩ trẻ, bản gốc
 
     /// Nghệ sĩ Việt trẻ / đang hot (so khớp theo tên đã bỏ dấu, viết thường).
@@ -136,62 +148,74 @@ final class HomeFeed {
         }
         isLoading = true
         lastError = nil
+        // Kéo làm mới: xoá kệ cũ để các mục mới (bài khác) được nối vào, không dính cache theo tên.
+        if force { shelves = [] }
         let year = Calendar.current.component(.year, from: Date())
         let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
-        let group = DispatchGroup()
         let lock = NSLock()
         var personal: [Shelf] = []
         var charts: [Shelf] = []
         var tiktok: [Song] = []
-        var fresh: [Song] = []
-        var rising: [Int: [Song]] = [:]
         var errors: [String] = []
 
         func add(_ error: Error) { lock.lock(); errors.append(error.localizedDescription); lock.unlock() }
 
+        // Giai đoạn A (5 request): đủ nhanh để hiện trang chủ ngay — phần còn lại đổ về sau.
+        let groupA = DispatchGroup()
         if let artist = Library.shared.topArtists(limit: 1).first {
-            group.enter()
+            groupA.enter()
             InnerTube.shared.search(artist) { result in
                 switch result {
                 case .success(let songs):
                     let ok = HomeFeed.clean(songs, requireYoung: false)
-                    if ok.count >= 3 { personal = [Shelf(title: Lf("Vì bạn nghe %@", artist), songs: Array(ok.prefix(20)))] }
+                    if ok.count >= 3 { lock.lock(); personal = [Shelf(title: Lf("Vì bạn nghe %@", artist), songs: Array(ok.prefix(20)))]; lock.unlock() }
                 case .failure(let error): add(error)
                 }
-                group.leave()
+                groupA.leave()
             }
         }
 
-        group.enter()
+        groupA.enter()
         InnerTube.shared.browse("FEmusic_charts", formData: ["selectedValues": ["VN"]]) { result in
             if case .success(let found) = result, let first = found.first {
                 let ok = HomeFeed.clean(first.songs, requireYoung: true)
-                if ok.count >= 3 { charts = [Shelf(title: L("Thịnh hành"), songs: Array(ok.prefix(20)))] }
+                if ok.count >= 3 { lock.lock(); charts = [Shelf(title: L("Xu hướng"), songs: Array(ok.prefix(20)))]; lock.unlock() }
             }
-            group.leave()
+            groupA.leave()
         }
 
         for query in ["nhạc việt hot tiktok \(year)", "bài hát viral tiktok việt nam", "nhạc trẻ trend tiktok gốc"] {
-            group.enter()
+            groupA.enter()
             InnerTube.shared.search(query) { result in
                 switch result {
                 case .success(let songs):
                     lock.lock(); tiktok += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
                 case .failure(let error): add(error)
                 }
-                group.leave()
+                groupA.leave()
             }
         }
 
+        // Giai đoạn B: danh mục chi tiết, nghệ sĩ trẻ đang lên, nhạc mới.
+        // ~30 truy vấn — chỉ chạy tối đa 4 luồng cùng lúc để không nghẽn mạng (trước đây bắn hết một lúc
+        // khiến nhiều mục tải rất lâu hoặc kẹt trạng thái "đang tải").
+        let groupB = DispatchGroup()
+        var fresh: [Song] = []
+        var rising: [Int: [Song]] = [:]
+        var extraSongs: [Int: [Song]] = [:]
+        var jobs: [(@escaping () -> Void) -> Void] = []
+
         for query in ["nhạc trẻ mới \(year)", "vpop hits mới \(year)"] {
-            group.enter()
-            InnerTube.shared.search(query) { result in
-                switch result {
-                case .success(let songs):
-                    lock.lock(); fresh += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
-                case .failure(let error): add(error)
+            jobs.append { done in
+                groupB.enter()
+                InnerTube.shared.search(query) { result in
+                    switch result {
+                    case .success(let songs):
+                        lock.lock(); fresh += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
+                    case .failure(let error): add(error)
+                    }
+                    done()
                 }
-                group.leave()
             }
         }
 
@@ -201,39 +225,124 @@ final class HomeFeed {
                      "Justatee", "Phương Ly", "Rhyder", "Hoàng Duyên", "marzuz"]
         for k in 0..<5 {
             let name = names[(day * 5 + k) % names.count]
-            group.enter()
-            InnerTube.shared.search(name + " bài hát") { result in
-                switch result {
-                case .success(let songs):
-                    let ok = HomeFeed.clean(songs, requireYoung: true)
-                    lock.lock(); rising[k] = Array(ok.prefix(4)); lock.unlock()
-                case .failure(let error): add(error)
+            jobs.append { done in
+                groupB.enter()
+                InnerTube.shared.search(name + " bài hát") { result in
+                    switch result {
+                    case .success(let songs):
+                        let ok = HomeFeed.clean(songs, requireYoung: true)
+                        lock.lock(); rising[k] = Array(ok.prefix(4)); lock.unlock()
+                    case .failure(let error): add(error)
+                    }
+                    done()
                 }
-                group.leave()
             }
         }
 
-        group.notify(queue: DispatchQueue.main) { [weak self] in
+        // Các danh mục riêng: mỗi thể loại một truy vấn, tách thành từng mục trên trang chủ
+        // (nhạc trẻ, nhạc hot, đang nổi, US-UK, K-pop, ballad, nhạc AI, ca sĩ đã nghe…).
+        // Thứ tự như Spotify/Apple Music: thịnh hành trước, thể loại lớn ở giữa, mục phụ ở cuối.
+        let categoryQueries: [(query: String, title: String)] = [
+            ("bài hát đang nổi", L("Đang nổi")),
+            ("nhạc trẻ hay nhất \(year)", L("Nhạc trẻ")),
+            ("nhạc hot nhất hiện nay", L("Nhạc hot")),
+            ("kpop hot", L("K-pop")),
+            ("nhạc trung hoa hay nhất", L("Nhạc Trung")),
+            ("nhạc hàn ballad hot", L("Nhạc Hàn")),
+            ("nhạc nhật anime gốc", L("Nhạc Nhật")),
+            ("top hits us uk", L("US-UK")),
+            ("ballad hay", L("Ballad")),
+            ("rock hits", L("Rock")),
+            ("nhạc dance electronic", L("Dance")),
+            ("nhạc phim hay nhất", L("Nhạc phim")),
+            ("nhạc phim hàn quốc ost", L("OST Hàn")),
+            ("guitar acoustic hay", L("Acoustic")),
+            ("lofi chill beats", L("Lo-fi")),
+            ("rap vietnam hot", L("Rap")),
+            ("nhạc đỏ bolero trữ tình", L("Nhạc đỏ")),
+            ("nhạc ai công nghệ mới nhất", L("Nhạc AI")),
+            ("ai generated music viral", L("Nhạc AI khác")),
+            ("ca sĩ việt hot nhất", L("Ca sĩ đã nghe")),
+            ("nhạc gây nghiện tiktok", L("Nhạc rung"))
+        ]
+        for (i, entry) in categoryQueries.enumerated() {
+            jobs.append { done in
+                groupB.enter()
+                InnerTube.shared.search(entry.query) { result in
+                    switch result {
+                    case .success(let songs):
+                        lock.lock(); extraSongs[i] = HomeFeed.clean(songs, requireYoung: false); lock.unlock()
+                    case .failure(let error): add(error)
+                    }
+                    done()
+                }
+            }
+        }
+
+        // Chạy jobs theo đợt tối đa 4 request cùng lúc.
+        var nextJob = 0
+        var running = 0
+        func pump() {
+            while running < 4 && nextJob < jobs.count {
+                running += 1
+                let job = jobs[nextJob]
+                nextJob += 1
+                job {
+                    running -= 1
+                    groupB.leave()
+                    pump()
+                }
+            }
+        }
+        pump()
+
+        /// Nối các mục mới vào danh sách (bỏ mục trùng tên), lưu cache rồi báo UI vẽ lại.
+        func merge(_ newShelves: [Shelf]) {
+            var shelves = self.shelves
+            var changed = false
+            for shelf in newShelves where !shelves.contains(where: { $0.title == shelf.title }) {
+                shelves.append(shelf)
+                changed = true
+            }
+            guard changed else { return }
+            self.shelves = shelves
+            let cache = Cache(day: HomeFeed.dayString(), shelves: shelves)
+            if let data = try? JSONEncoder().encode(cache) {
+                try? data.write(to: self.cacheURL, options: .atomic)
+            }
+            completion()
+        }
+
+        // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
+        groupA.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
-            self.isLoading = false
             var shelves = personal
             let hot = HomeFeed.clean(tiktok, requireYoung: false)
             if hot.count >= 3 { shelves.append(Shelf(title: L("Hot TikTok"), songs: Array(hot.prefix(20)))) }
+            shelves += charts
+            if !shelves.isEmpty { merge(shelves) }
+        }
+
+        groupB.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.isLoading = false
+            var shelves: [Shelf] = []
             let mix = HomeFeed.clean((0..<5).flatMap { rising[$0] ?? [] }, requireYoung: true)
             if mix.count >= 3 { shelves.append(Shelf(title: L("Nghệ sĩ trẻ đang lên"), songs: Array(mix.prefix(20)))) }
             let newer = HomeFeed.clean(fresh, requireYoung: false)
             if newer.count >= 3 { shelves.append(Shelf(title: L("Nhạc trẻ mới"), songs: Array(newer.prefix(20)))) }
-            shelves += charts
-            if shelves.isEmpty {
-                self.lastError = errors.first ?? L("Không tải được gợi ý. Kéo xuống để thử lại.")
-            } else {
-                self.shelves = shelves
-                let cache = Cache(day: HomeFeed.dayString(), shelves: shelves)
-                if let data = try? JSONEncoder().encode(cache) {
-                    try? data.write(to: self.cacheURL, options: .atomic)
-                }
+            // Danh mục: bỏ bài đã xuất hiện ở các mục trước để mỗi mục có nội dung riêng.
+            var used = Set(self.shelves.flatMap { $0.songs.map { $0.videoId } })
+            for (i, entry) in categoryQueries.enumerated() {
+                let ok = (extraSongs[i] ?? []).filter { used.insert($0.videoId).inserted }
+                if ok.count >= 3 { shelves.append(Shelf(title: entry.title, songs: Array(ok.prefix(20)))) }
             }
-            completion()
+            if self.shelves.isEmpty && shelves.isEmpty {
+                self.lastError = errors.first ?? L("Không tải được gợi ý. Kéo xuống để thử lại.")
+                completion()
+            } else {
+                merge(shelves)
+            }
         }
     }
 }

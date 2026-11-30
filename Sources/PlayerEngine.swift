@@ -30,6 +30,9 @@ final class PlayerEngine: NSObject {
     private(set) var repeatMode: RepeatMode = .off
     private(set) var shuffleOn = false
     private(set) var streamInfo: StreamInfo?
+    /// Mã ISRC của bài đang phát — cần cho Music Haptics của Apple (Tra cuu qua Deezer, có cache).
+    private var currentISRC: String?
+    private var isrcRequested = Set<String>()
     private(set) var isLocal = false
     private(set) var sleepEnd: Date?
 
@@ -61,6 +64,45 @@ final class PlayerEngine: NSObject {
                            name: AVAudioSession.interruptionNotification, object: nil)
         center.addObserver(self, selector: #selector(handleRouteChange(_:)),
                            name: AVAudioSession.routeChangeNotification, object: nil)
+        restoreQueueIfNeeded()
+    }
+
+    // MARK: - Lưu hàng đợi (tắt app rồi mở lại vẫn thấy bài đang nghe)
+
+    private struct SavedQueue: Codable {
+        var songs: [Song]
+        var index: Int
+        var position: Double
+    }
+    private static let savedQueueKey = "player.savedQueue"
+    /// Đang khôi phục hàng đợi: bài tải xong thì dừng ở vị trí cũ thay vì tự phát.
+    private var restoreOnReady = false
+    private var persistCounter = 0
+
+    /// Ghi hàng đợi + vị trí phát ra UserDefaults (gọi trong postState và định kỳ ~10 giây).
+    func persistQueue() {
+        guard index >= 0, index < queue.count else {
+            UserDefaults.standard.removeObject(forKey: PlayerEngine.savedQueueKey)
+            return
+        }
+        let saved = SavedQueue(songs: queue, index: index, position: livePosition)
+        if let data = try? JSONEncoder().encode(saved) {
+            UserDefaults.standard.set(data, forKey: PlayerEngine.savedQueueKey)
+        }
+    }
+
+    /// Mở lại app: nạp lại hàng đợi cũ, tải bài đang nghe nhưng dừng ở đúng chỗ đã tắt.
+    private func restoreQueueIfNeeded() {
+        guard queue.isEmpty,
+              let data = UserDefaults.standard.data(forKey: PlayerEngine.savedQueueKey),
+              let saved = try? JSONDecoder().decode(SavedQueue.self, from: data),
+              saved.index >= 0, saved.index < saved.songs.count else { return }
+        queue = saved.songs
+        index = saved.index
+        restoreOnReady = true
+        startCurrent()
+        pendingSeek = max(0, saved.position)
+        postState()
     }
 
     // MARK: - Điều khiển
@@ -174,6 +216,8 @@ final class PlayerEngine: NSObject {
         currentTime = 0
         artwork = nil
         streamInfo = nil
+        currentISRC = nil
+        MusicHapticsSettings.refresh()
         postState()
         updateNowPlayingInfo()
     }
@@ -273,6 +317,7 @@ final class PlayerEngine: NSObject {
         updateNowPlayingInfo()
         loadArtwork(for: song, token: token)
         streamInfo = nil
+        currentISRC = nil
 
         if let local = Library.shared.localURL(for: song.videoId) {
             isLocal = true
@@ -321,9 +366,15 @@ final class PlayerEngine: NSObject {
         }
         let item = AVPlayerItem(asset: asset)
         let newPlayer = AVPlayer(playerItem: item)
+        // Phát ngay khi có dữ liệu đầu tiên thay vì chờ hệ thống "tối ưu" — vào nhạc nhanh hơn.
+        newPlayer.automaticallyWaitsToMinimizeStalling = false
         player = newPlayer
         attach(newPlayer, item: item)
-        newPlayer.play()
+        if restoreOnReady {
+            newPlayer.pause()
+        } else {
+            newPlayer.play()
+        }
     }
 
     /// Gắn các bộ quan sát (trạng thái, thời gian, hết bài, lỗi, canh chừng kẹt) vào player đang là player chính.
@@ -437,25 +488,41 @@ final class PlayerEngine: NSObject {
     private var reverbItem: AVPlayerItem?
     private var reverbObserver: NSObjectProtocol?
 
-    /// Gắn/gỡ bộ reverb cho bài đang phát theo cài đặt. Tắt reverb thì gỡ audioMix, phát đúng như nguyên bản.
+    /// Gắn/gỡ bộ xử lý âm thanh cho bài đang phát: reverb (nếu bật) và/hoặc tap đo mức cho cảm ứng nhạc.
+    /// Cảm ứng nhạc cũng đi qua tap này nên khi chỉ bật cảm ứng thì reverb vẫn tắt (wet = 0).
     func refreshReverb() {
         if reverbObserver == nil {
             reverbObserver = NotificationCenter.default.addObserver(forName: .reverbChanged, object: nil, queue: .main) { [weak self] _ in
                 self?.refreshReverb()
             }
+            _ = NotificationCenter.default.addObserver(forName: .musicHapticsChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshReverb()
+                MusicHapticsSettings.refresh()
+            }
+            _ = NotificationCenter.default.addObserver(forName: EQManager.changed, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshReverb()
+            }
+            _ = NotificationCenter.default.addObserver(forName: .karaokeChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshReverb()
+            }
         }
         guard let item = player?.currentItem else { return }
-        guard ReverbSettings.enabled else {
+        let wantReverb = ReverbSettings.enabled
+        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled
+        // Đảm bảo reverb thật sự tắt khi tap chỉ gắn để đo mức.
+        ReverbParams.shared.wet = wantReverb ? ReverbSettings.amount : 0
+        guard wantReverb || wantTap else {
             if reverbItem === item { item.audioMix = nil }
             reverbItem = nil
             return
         }
-        ReverbParams.shared.status = L("Đang gắn vào bài…")
+        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức (cảm ứng nhạc)")
         if reverbItem === item { return }
         let asset = item.asset
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
             DispatchQueue.main.async {
-                guard let self = self, item === self.player?.currentItem, ReverbSettings.enabled, self.reverbItem !== item else { return }
+                guard let self = self, item === self.player?.currentItem,
+                      (ReverbSettings.enabled || MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled), self.reverbItem !== item else { return }
                 guard asset.statusOfValue(forKey: "tracks", error: nil) == .loaded,
                       let track = asset.tracks(withMediaType: .audio).first else {
                     ReverbParams.shared.status = L("Không áp dụng được: không đọc được rãnh âm thanh của bài")
@@ -495,13 +562,18 @@ final class PlayerEngine: NSObject {
                 durationCapped = false
             }
             isLoading = false
-            isPlaying = true
+            isPlaying = !restoreOnReady
             refreshReverb()
+            MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
                 let target = pendingSeek
                 pendingSeek = 0
                 player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
                 currentTime = target
+            }
+            if restoreOnReady {
+                restoreOnReady = false
+                player?.pause()
             }
             if recoveries == 0, let song = currentSong { Library.shared.addHistory(song); PlayLog.shared.record(song) }
             postState()
@@ -512,6 +584,9 @@ final class PlayerEngine: NSObject {
     private func tick(_ time: CMTime) {
         let seconds = time.seconds
         if seconds.isFinite { currentTime = seconds }
+        // Cứ ~10 giây lưu lại vị trí phát để mở lại app tiếp tục đúng chỗ.
+        persistCounter += 1
+        if persistCounter >= 20 { persistCounter = 0; persistQueue() }
         if durationCapped, duration > 0, seconds.isFinite, seconds >= duration - 0.3, isPlaying {
             durationCapped = false
             player?.pause()
@@ -524,10 +599,10 @@ final class PlayerEngine: NSObject {
             }
             return
         }
-        if isPlaying, !isLoading, duration > 0, seconds.isFinite, CrossfadeSettings.seconds >= 0 {
+        if isPlaying, !isLoading, duration > 0, seconds.isFinite, CrossfadeSettings.effectiveSeconds >= 0 {
             let remaining = duration - seconds
             if remaining <= 45 { prepareNextIfNeeded() }
-            let fade = Double(CrossfadeSettings.seconds)
+            let fade = Double(CrossfadeSettings.effectiveSeconds)
             if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
                 let len = min(fade, max(1, duration / 3))
                 if remaining <= len + 0.1, switchToPrepared(fade: len) { return }
@@ -542,6 +617,7 @@ final class PlayerEngine: NSObject {
         isPlaying = false
         let message = describe(error)
         lastError = message
+        MusicHapticsSettings.refresh()
         postState()
         updateNowPlayingInfo()
         NotificationCenter.default.post(name: .playerFailed, object: nil, userInfo: ["message": message])
@@ -652,6 +728,7 @@ final class PlayerEngine: NSObject {
             if let headers = headers { options = ["AVURLAssetHTTPHeaderFieldsKey": headers] }
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
             let p = AVPlayer(playerItem: item)
+            p.automaticallyWaitsToMinimizeStalling = false
             p.volume = 0
             self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, local: local, realDuration: real, ready: false)
             self.preparing = nil
@@ -744,6 +821,9 @@ final class PlayerEngine: NSObject {
     }
 
     private func postState() {
+        // Đang phát thì giữ màn hình sáng; dừng thì trả quyền điều khiển cho hệ thống.
+        UIApplication.shared.isIdleTimerDisabled = isPlaying
+        persistQueue()
         NotificationCenter.default.post(name: .playerStateChanged, object: nil)
     }
 
@@ -802,7 +882,30 @@ final class PlayerEngine: NSObject {
         if let image = artwork {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
+        // ISRC giúp iOS phát "Music Haptics" (bản nhạc xúc giác) cho bài đã biết.
+        if #available(iOS 18.0, *), let isrc = currentISRC {
+            info[MPNowPlayingInfoPropertyInternationalStandardRecordingCode] = isrc
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        refreshISRC()
+        AppleHaptics.checkAvailability(isrc: currentISRC)
+        NotificationCenter.default.post(name: .appleHapticsStatusChanged, object: nil)
+    }
+
+    /// Tra ISRC một lần mỗi bài (sau khi đã rõ độ dài để khớp đúng bản ghi), chạy ngoài main thread.
+    private func refreshISRC() {
+        guard let song = currentSong, duration > 0, !isrcRequested.contains(song.videoId) else { return }
+        isrcRequested.insert(song.videoId)
+        let dur = duration
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let code = LyricsService.isrc(for: song, duration: dur)
+            guard let code = code, !code.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self = self, self.currentSong?.videoId == song.videoId else { return }
+                self.currentISRC = code
+                self.updateNowPlayingInfo()
+            }
+        }
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
@@ -832,14 +935,26 @@ final class PlayerEngine: NSObject {
     }
 }
 
-/// Chuyển bài: -1 = tắt (như cũ), 0 = liền mạch (tải sẵn, không chồng), n > 0 = hoà vào nhau n giây.
+/// Chuyển bài mượt: chỉ còn BẬT/TẮT. Bật = liền mạch (tải sẵn bài kế, nối ngay không chồng tiếng, không khoảng lặng);
+/// Tắt = như cũ, hết bài mới tải bài tiếp.
 enum CrossfadeSettings {
+    static var enabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: "player.crossfadeOn") != nil {
+                return UserDefaults.standard.bool(forKey: "player.crossfadeOn")
+            }
+            // Di trú: bản cũ lưu số giây — >= 0 nghĩa là đang bật.
+            return seconds >= 0
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "player.crossfadeOn") }
+    }
+    /// Giây hoà tiếng: bật = 0 (liền mạch), tắt = -1.
     static var seconds: Int {
         get {
-            if UserDefaults.standard.object(forKey: "player.crossfade") == nil { return 5 }
+            if UserDefaults.standard.object(forKey: "player.crossfade") == nil { return 0 }
             return UserDefaults.standard.integer(forKey: "player.crossfade")
         }
         set { UserDefaults.standard.set(newValue, forKey: "player.crossfade") }
     }
-    static let options: [Int] = [-1, 0, 2, 4, 6, 8, 10, 12]
+    static var effectiveSeconds: Int { return enabled ? 0 : -1 }
 }

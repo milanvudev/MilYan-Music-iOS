@@ -13,10 +13,10 @@ final class FloatingTabBar: UIView {
     private(set) var selectedIndex = 0
     private(set) var collapsed = false
 
-    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let glass = UIVisualEffectView(effect: GlassFX.initial)
     /// Lớp blur thứ hai nằm dưới: hai lớp chồng nhau làm nền mờ nhoè hơn hẳn (blur của iOS 12 chỉ có một mức).
-    private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    private let preBlur2 = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let preBlur = UIVisualEffectView(effect: GlassFX.initial)
+    private let preBlur2 = UIVisualEffectView(effect: GlassFX.initial)
     private let tint = UIView()
     private let sheen = CAGradientLayer()        // ánh sáng loang từ mép trên xuống
     private let glowBottom = CAGradientLayer()   // ánh sáng loang từ mép dưới lên
@@ -212,9 +212,9 @@ final class FloatingTabBar: UIView {
         lightBackdrop = light
         onLookChanged?(light)
         let changes = {
-            self.glass.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-            self.preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-            self.preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+            self.glass.effect = GlassFX.effect(light: light)
+            self.preBlur.effect = GlassFX.effect(light: light)
+            self.preBlur2.effect = GlassFX.effect(light: light)
             for b in [self.preBlur, self.preBlur2, self.glass] { b.stripTint() }
             GlassRim.apply(rim: self.rim, edge: self.edge, light: light)
             // Bản tối: xám blur nhẹ (~#262626 trên nền đen), viên chọn tối hơn nền gần đen như thanh tab iOS thật.

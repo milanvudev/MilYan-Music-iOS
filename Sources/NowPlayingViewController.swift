@@ -90,7 +90,7 @@ final class NowPlayingAnimator: NSObject, UIViewControllerAnimatedTransitioning 
             let start = realArt.superview?.convert(realArt.frame, to: container) ?? container.bounds
             let end = miniArtFrame(in: container)
 
-            // Ảnh bìa thu nhỏ bay về thanh phát nhỏ.
+            // Ảnh bìa thu nhỏ bay về thanh phát nhỏ + hiệu ứng scale/fade giống Apple Music.
             let flying = UIImageView(image: realArt.image ?? miniArt?.image)
             flying.contentMode = .scaleAspectFill
             flying.clipsToBounds = true
@@ -106,11 +106,14 @@ final class NowPlayingAnimator: NSObject, UIViewControllerAnimatedTransitioning 
             }
             realArt.alpha = 0
             miniArt?.alpha = 0
-            UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0,
+            // Thêm hiệu ứng scale giảm dần + fade để giống Apple Music hơn.
+            UIView.animate(withDuration: duration, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.2,
                            options: [.curveEaseInOut], animations: {
                 fromView.transform = CGAffineTransform(translationX: 0, y: slide)
+                fromView.alpha = 0.3
                 flying.frame = flying.superview === container ? end : end.offsetBy(dx: 0, dy: -slide)
                 flying.layer.cornerRadius = 10
+                flying.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
             }, completion: { _ in
                 flying.removeFromSuperview()
                 miniArt?.alpha = 1
@@ -163,8 +166,21 @@ final class NowPlayingViewController: UIViewController {
     private var modeBeforeLandscape: Mode = .cover
 
     private let chevron = GlassView(tint: nil)
-    private let contextPill = GlassView(tint: nil)
+    private let artistGlass = GlassView(tint: nil)
     private let moreGlass = GlassView(tint: nil)
+    /// Thanh karaoke dọc: thanh mảnh với nút kéo, nhỏ lời/nhạc.
+    private let karaokeBar = UIView()
+    private let karaokeKnob = UIView()
+    private var karaokePan: UIPanGestureRecognizer?
+    /// Nút tròn nhỏ trên hàng trên: tải xuống + thêm vào playlist (cạnh nút nghệ sĩ).
+    private let dlGlass = GlassView(tint: nil)
+    private let listGlass = GlassView(tint: nil)
+    /// Nút đèn pin + cảm ứng nhạc ở góc phải ngoài cùng.
+    private let flashlightGlass = GlassView(tint: nil)
+    private let hapticsGlass = GlassView(tint: nil)
+    /// Quầng sáng sau nút phát, đập theo nhạc — ở cả chế độ dọc lẫn ngang.
+    private let beatRing = BeatRing()
+    private let stageBeatRing = BeatRing()
     private let infoA = InfoRow(withThumb: false)
     private let infoB = InfoRow(withThumb: true, compact: true, translate: true)
 
@@ -185,7 +201,6 @@ final class NowPlayingViewController: UIViewController {
 
     private var chromeTop: [UIView] = []
     private var chromeBottom: [UIView] = []
-    private var pillWidth: NSLayoutConstraint?
     private var lyricsTop: NSLayoutConstraint?
     private var lyricsBottom: NSLayoutConstraint?
     private var artPan: UIPanGestureRecognizer?
@@ -249,8 +264,12 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
         stateChanged()
+        beatRing.attach(behind: playButton, padding: 16)
+        stageBeatRing.attach(behind: stage.playBtn, padding: 14)
         apply(mode: .cover, animated: false)
         fluidView.setReveal(.hidden, animated: false)   // dải màu sẽ trồi lên khi màn hình hiện xong
+        // Chạm/kéo nhẹ trên nền như chạm mặt nước: toả các vòng gợn mờ theo ngón tay.
+        WaterRippleFX.attach(to: view)
     }
 
     private var didAppearOnce = false
@@ -296,6 +315,8 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.setRunning(false)
         idleTimer?.invalidate()
         video.stop()
+        beatRing.detach()
+        stageBeatRing.detach()
     }
 
     override func viewDidLayoutSubviews() {
@@ -314,6 +335,7 @@ final class NowPlayingViewController: UIViewController {
         stage.frame = view.bounds
         let landscape = w > h
         if landscape != isLandscape { setLandscape(landscape) }
+        updateKaraokeKnob()
         updateLyricsFrame()
     }
 
@@ -401,19 +423,48 @@ final class NowPlayingViewController: UIViewController {
         infoA.checkButton.addTarget(self, action: #selector(likeTapped), for: .touchUpInside)
         infoB.checkButton.addTarget(self, action: #selector(likeTapped), for: .touchUpInside)
         infoB.translateButton.addTarget(self, action: #selector(translateTapped), for: .touchUpInside)
+        infoA.onArtistTap = { [weak self] in self?.openArtist() }
+        infoB.onArtistTap = { [weak self] in self?.openArtist() }
 
         // Thanh trên cùng.
         chevron.translatesAutoresizingMaskIntoConstraints = false
         chevron.iconView.image = Icons.chevronDown(20)
         chevron.onTap = { [weak self] in self?.dismiss(animated: true, completion: nil) }
-        contextPill.translatesAutoresizingMaskIntoConstraints = false
-        contextPill.titleLabel.font = RoundedFont.font(13, index: 5)
-        contextPill.onTap = nil
         moreGlass.translatesAutoresizingMaskIntoConstraints = false
         moreGlass.iconView.image = Icons.more(20)
         moreGlass.onTap = { [weak self] in self?.moreTapped() }
-        [chevron, contextPill, moreGlass].forEach { view.addSubview($0) }
-        chromeTop = [chevron, contextPill, moreGlass]
+        artistGlass.translatesAutoresizingMaskIntoConstraints = false
+        artistGlass.iconView.image = Icons.person(20)
+        artistGlass.onTap = { [weak self] in self?.openArtist() }
+        dlGlass.translatesAutoresizingMaskIntoConstraints = false
+        dlGlass.iconView.image = Icons.sfsymbol("arrow.down.circle", size: 17) ?? Icons.download(17)
+        dlGlass.onTap = { [weak self] in self?.downloadTapped() }
+        listGlass.translatesAutoresizingMaskIntoConstraints = false
+        listGlass.iconView.image = Icons.sfsymbol("text.badge.plus", size: 17) ?? Icons.plus(17)
+        listGlass.onTap = { [weak self] in self?.playlistTapped() }
+        flashlightGlass.translatesAutoresizingMaskIntoConstraints = false
+        flashlightGlass.iconView.image = Icons.sfsymbol("flashlight.on.fill", size: 17) ?? Icons.music(17)
+        flashlightGlass.onTap = { [weak self] in self?.flashlightGlassTapped() }
+        hapticsGlass.translatesAutoresizingMaskIntoConstraints = false
+        hapticsGlass.iconView.image = Icons.sfsymbol("waveform", size: 17) ?? Icons.music(17)
+        hapticsGlass.onTap = { [weak self] in self?.hapticsTapped() }
+        // Thanh karaoke dọc: thanh mảnh 4pt + nút kéo 16pt, cao 120pt.
+        karaokeBar.backgroundColor = UIColor(white: 1, alpha: 0.2)
+        karaokeBar.layer.cornerRadius = 2
+        karaokeBar.clipsToBounds = true
+        karaokeBar.translatesAutoresizingMaskIntoConstraints = false
+        karaokeKnob.backgroundColor = Theme.accent
+        karaokeKnob.layer.cornerRadius = 8
+        karaokeKnob.layer.shadowColor = UIColor.black.cgColor
+        karaokeKnob.layer.shadowOpacity = 0.3
+        karaokeKnob.layer.shadowRadius = 2
+        karaokeKnob.layer.shadowOffset = CGSize(width: 0, height: 1)
+        karaokeKnob.translatesAutoresizingMaskIntoConstraints = false
+        karaokeBar.addSubview(karaokeKnob)
+        karaokePan = UIPanGestureRecognizer(target: self, action: #selector(karaokePanned(_:)))
+        karaokeBar.addGestureRecognizer(karaokePan!)
+        [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar].forEach { view.addSubview($0) }
+        chromeTop = [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar]
 
         // Tiến trình.
         progress.translatesAutoresizingMaskIntoConstraints = false
@@ -440,7 +491,8 @@ final class NowPlayingViewController: UIViewController {
         shuffleDot.alpha = 0
 
         icon(lyricsButton, Icons.lyrics(28), #selector(lyricsTapped))
-        icon(deviceButton, Icons.reverb(28), #selector(reverbTapped))
+        // Nút tròn giữa gần home bar: chọn thiết bị phát (AirPlay) thay cho reverb cũ.
+        icon(deviceButton, Icons.sfsymbol("airplayaudio", size: 28) ?? Icons.music(28), #selector(deviceTapped))
         icon(queueButton, Icons.queue(28), #selector(queueTapped))
         routePicker.isUserInteractionEnabled = false
         routePicker.translatesAutoresizingMaskIntoConstraints = false
@@ -457,8 +509,6 @@ final class NowPlayingViewController: UIViewController {
         func ratio(_ v: UIView, _ m: CGFloat) -> NSLayoutConstraint {
             return NSLayoutConstraint(item: v, attribute: .centerX, relatedBy: .equal, toItem: view, attribute: .centerX, multiplier: m, constant: 0)
         }
-        let pw = contextPill.widthAnchor.constraint(equalToConstant: 140)
-        pillWidth = pw
         let lt = lyricsView.topAnchor.constraint(equalTo: view.topAnchor, constant: 200)
         let lb = lyricsView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -240)
         lyricsTop = lt
@@ -467,18 +517,43 @@ final class NowPlayingViewController: UIViewController {
         lyricsBottom = lb
 
         NSLayoutConstraint.activate([
-            chevron.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 17),
-            chevron.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8),
+            // Hàng nút trên: [back sát mép trái] [nghệ sĩ] … [haptics] [⋯ nhỏ ở góc phải].
+            // Không có pill dài giữa — tránh che Dynamic Island.
+            chevron.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            chevron.topAnchor.constraint(equalTo: guide.topAnchor, constant: 6),
             chevron.widthAnchor.constraint(equalToConstant: 40),
             chevron.heightAnchor.constraint(equalToConstant: 40),
-            moreGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -17),
+            artistGlass.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 8),
+            artistGlass.topAnchor.constraint(equalTo: chevron.topAnchor),
+            artistGlass.widthAnchor.constraint(equalToConstant: 40),
+            artistGlass.heightAnchor.constraint(equalToConstant: 40),
+            dlGlass.leadingAnchor.constraint(equalTo: artistGlass.trailingAnchor, constant: 8),
+            dlGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
+            dlGlass.widthAnchor.constraint(equalToConstant: 32),
+            dlGlass.heightAnchor.constraint(equalToConstant: 32),
+            listGlass.leadingAnchor.constraint(equalTo: dlGlass.trailingAnchor, constant: 6),
+            listGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
+            listGlass.widthAnchor.constraint(equalToConstant: 32),
+            listGlass.heightAnchor.constraint(equalToConstant: 32),
+            flashlightGlass.trailingAnchor.constraint(equalTo: moreGlass.leadingAnchor, constant: -8),
+            flashlightGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
+            flashlightGlass.widthAnchor.constraint(equalToConstant: 32),
+            flashlightGlass.heightAnchor.constraint(equalToConstant: 32),
+            hapticsGlass.trailingAnchor.constraint(equalTo: flashlightGlass.leadingAnchor, constant: -6),
+            hapticsGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
+            hapticsGlass.widthAnchor.constraint(equalToConstant: 32),
+            hapticsGlass.heightAnchor.constraint(equalToConstant: 32),
+            karaokeBar.leadingAnchor.constraint(equalTo: hapticsGlass.trailingAnchor, constant: 8),
+            karaokeBar.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
+            karaokeBar.widthAnchor.constraint(equalToConstant: 4),
+            karaokeBar.heightAnchor.constraint(equalToConstant: 120),
+            karaokeKnob.centerXAnchor.constraint(equalTo: karaokeBar.centerXAnchor),
+            karaokeKnob.widthAnchor.constraint(equalToConstant: 16),
+            karaokeKnob.heightAnchor.constraint(equalToConstant: 16),
+            moreGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             moreGlass.topAnchor.constraint(equalTo: chevron.topAnchor),
-            moreGlass.widthAnchor.constraint(equalToConstant: 40),
-            moreGlass.heightAnchor.constraint(equalToConstant: 40),
-            contextPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            contextPill.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            contextPill.heightAnchor.constraint(equalToConstant: 32),
-            pw,
+            moreGlass.widthAnchor.constraint(equalToConstant: 32),
+            moreGlass.heightAnchor.constraint(equalToConstant: 32),
 
             infoB.topAnchor.constraint(equalTo: chevron.bottomAnchor, constant: 10),
             infoB.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: side),
@@ -602,6 +677,8 @@ final class NowPlayingViewController: UIViewController {
         let chromeAlpha: CGFloat = new == .immersive ? 0 : 1
         let chromeViews = chromeTop + chromeBottom
         if new != .immersive { chromeViews.forEach { $0.isUserInteractionEnabled = true } }
+        // Back + nghệ sĩ + haptics + karaoke luôn hiện — chỉ ẩn contextPill khi immersive.
+        let alwaysVisible: [UIView] = [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar]
         fluidView.setReveal(lyr ? .full : .band, animated: animated)
         if lyr { video.pause() }   // lời phủ kín thì không cần giải mã video phía sau
         let changes = {
@@ -617,6 +694,7 @@ final class NowPlayingViewController: UIViewController {
             self.lyricsView.alpha = lyr ? 1 : 0
             if toggle { self.lyricsView.transform = lyr ? .identity : CGAffineTransform(translationX: 0, y: 70) }
             chromeViews.forEach { $0.alpha = chromeAlpha }
+            alwaysVisible.forEach { $0.alpha = 1 }
             self.view.layoutIfNeeded()
         }
         if toggle && lyr { lyricsView.transform = CGAffineTransform(translationX: 0, y: 70) }   // trồi lên từ dưới
@@ -760,6 +838,45 @@ final class NowPlayingViewController: UIViewController {
 
     // MARK: - Cập nhật theo trạng thái phát
 
+    /// Kéo thanh karaoke dọc: điều chỉnh độ nhỏ lời theo thời gian thực.
+    @objc private func karaokePanned(_ gesture: UIPanGestureRecognizer) {
+        let translation = gesture.translation(in: karaokeBar)
+        let percent = max(0, min(1, 1 - (translation.y / karaokeBar.bounds.height)))
+        KaraokeSettings.amount = Float(percent)
+        updateKaraokeKnob()
+        if gesture.state == .ended || gesture.state == .cancelled {
+            Haptics.tap()
+        }
+    }
+
+    private func updateKaraokeKnob() {
+        let amount = KaraokeSettings.amount
+        let y = karaokeBar.bounds.height * CGFloat(1 - amount) - karaokeKnob.bounds.height / 2
+        karaokeKnob.frame.origin.y = max(0, min(karaokeBar.bounds.height - karaokeKnob.bounds.height, y))
+    }
+
+    /// Chạm icon haptics: báo trạng thái Music Haptics của Apple cho bài đang phát.
+    @objc private func hapticsTapped() {
+        Haptics.tap()
+        let alert = UIAlertController(title: L("Music Haptics"), message: nil, preferredStyle: .alert)
+        var lines: [String] = []
+        if !AppleHaptics.managerAvailable {
+            lines.append(L("Tính năng này cần iOS 18 trở lên."))
+        } else if !AppleHaptics.isActive {
+            lines.append(L("Bạn chưa bật “Nhạc xúc giác” — vào Cài đặt › Trợ năng › Ảnh động âm nhạc để bật."))
+        } else {
+            lines.append(L("Đã bật trong Trợ năng."))
+            switch AppleHaptics.trackAvailable {
+            case .some(true): lines.append(L("Bài đang phát có bản nhạc xúc giác — iPhone sẽ rung theo nhạc."))
+            case .some(false): lines.append(L("Bài đang phát chưa có bản nhạc xúc giác trong kho của Apple."))
+            default: lines.append(L("Đang kiểm tra bài hát…"))
+            }
+        }
+        alert.message = lines.joined(separator: "\n\n")
+        alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel))
+        present(alert, animated: true)
+    }
+
     @objc private func stateChanged() {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong else {
@@ -781,13 +898,6 @@ final class NowPlayingViewController: UIViewController {
         let explicit = song.explicit ?? false
         infoA.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
         infoB.set(title: song.title, artist: song.artist, explicit: explicit, liked: liked)
-
-        let context = engine.contextTitle ?? L("Đang phát")
-        if contextPill.titleLabel.text != context {
-            contextPill.titleLabel.text = context
-            let width = (context as NSString).size(withAttributes: [.font: contextPill.titleLabel.font as Any]).width
-            pillWidth?.constant = min(190, ceil(width) + 32)
-        }
 
         if let image = engine.artwork, shownArtwork !== image {
             shownArtwork = image
@@ -894,7 +1004,7 @@ final class NowPlayingViewController: UIViewController {
                 b.tintColor = color
             }
             self.lyricsButton.tintColor = self.mode == .cover ? color : NowPlayingViewController.green
-            self.deviceButton.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : color
+            self.deviceButton.tintColor = color
             self.shuffleButton.tintColor = engine.shuffleOn ? NowPlayingViewController.green : color.withAlphaComponent(0.7)
             self.repeatButton.tintColor = engine.repeatMode == .off ? color.withAlphaComponent(0.7) : NowPlayingViewController.green
         }
@@ -937,7 +1047,8 @@ final class NowPlayingViewController: UIViewController {
         if ended { engine.seek(to: value * total) }
     }
 
-    /// Có MV thì bắt buộc dùng video làm nền (nếu bật trong Cài đặt); không có thì giữ ảnh bìa.
+    /// Có video động/ảnh động thì dùng làm nền; không có thì giữ ảnh bìa.
+    /// Hỗ trợ: Canvas Spotify (nhạc có Canvas).
     private func refreshVideo() {
         // Chờ màn hình hiện xong mới tải/giải mã video để hiệu ứng mở không bị giật.
         guard didAppearOnce else { return }
@@ -946,7 +1057,7 @@ final class NowPlayingViewController: UIViewController {
             if video.key != nil { video.stop() }
             return
         }
-        // 1) Canvas của Spotify (nếu đã nhập sp_dc và bài có Canvas).
+        // Canvas của Spotify (nếu đã nhập sp_dc và bài có Canvas).
         if SpotifyCanvas.isConfigured {
             let state = SpotifyCanvas.shared.cached(song.videoId)
             if let known = state {
@@ -962,15 +1073,14 @@ final class NowPlayingViewController: UIViewController {
                 }
             }
         }
-        // Không tự đổi sang MV YouTube nữa: khung 16:9 phủ kín màn hình bị phóng to và nhảy cảnh so với ảnh bìa.
-        // Không có Canvas thì giữ nguyên ảnh bìa.
+        // Không có Canvas → giữ nguyên ảnh bìa.
         if video.key != nil { video.stop() }
     }
 
     private func loadLyrics() {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong, lyricsVideoId != song.videoId else {
-            lyricsView.update(time: engine.livePosition)
+            lyricsView.update(time: engine.livePosition, offset: AppSettings.lyricOffset)
             applyTranslation(manual: false)
             return
         }
@@ -979,7 +1089,7 @@ final class NowPlayingViewController: UIViewController {
         LyricsService.shared.lyrics(for: song, durationHint: engine.duration) { [weak self] result in
             guard let self = self, self.lyricsVideoId == song.videoId else { return }
             self.lyricsView.show(result)
-            self.lyricsView.update(time: PlayerEngine.shared.livePosition)
+            self.lyricsView.update(time: PlayerEngine.shared.livePosition, offset: AppSettings.lyricOffset)
             self.applyTranslation(manual: false)
         }
     }
@@ -1029,6 +1139,18 @@ final class NowPlayingViewController: UIViewController {
 
     @objc private func noop() {}
 
+    /// Nút tròn giữa (gần home bar): mở bộ chọn thiết bị phát — AirPlay, Bluetooth…
+    @objc private func deviceTapped() {
+        Haptics.tap()
+        showRoutePicker()
+    }
+
+    @objc private func flashlightGlassTapped() {
+        FlashlightFX.enabled.toggle()
+        let name = FlashlightFX.enabled ? L("Đèn pin theo nhạc: Bật") : L("Đèn pin theo nhạc: Tắt")
+        Toast.show(name)
+    }
+
     @objc private func reverbTapped() {
         ReverbPanelViewController.present(from: self)
     }
@@ -1067,6 +1189,35 @@ final class NowPlayingViewController: UIViewController {
         }
     }
 
+    /// Nút nghệ sĩ trên thanh trên: mở trang nghệ sĩ của bài đang phát.
+    private func openArtist() {
+        guard let song = PlayerEngine.shared.currentSong else { return }
+        Haptics.tap()
+        MusicPageViewController.present(artist: song.artist, id: song.artistId, from: self)
+    }
+
+    /// Nút tải xuống trên hàng trên: tải/huỷ tải bài đang phát.
+    @objc private func downloadTapped() {
+        guard let song = PlayerEngine.shared.currentSong else { return }
+        let manager = DownloadManager.shared
+        if manager.isActive(song.videoId) {
+            manager.cancel(song.videoId)
+            Toast.show(L("Đã huỷ tải"))
+        } else if Library.shared.isDownloaded(song) {
+            Toast.show(L("Bài này đã có trong máy"))
+        } else {
+            manager.start(song)
+            Toast.show(L("Đang tải xuống…"))
+        }
+    }
+
+    /// Nút playlist trên hàng trên: mở bảng thêm vào playlist / chia sẻ.
+    @objc private func playlistTapped() {
+        guard let song = PlayerEngine.shared.currentSong else { return }
+        SongActions.present(for: song, from: self, sourceView: listGlass)
+    }
+
+    // MARK: - Menu ⋯ (action sheet cũ cho iOS 12.2)
     @objc private func moreTapped() {
         guard let song = PlayerEngine.shared.currentSong else { return }
         let engine = PlayerEngine.shared
@@ -1114,7 +1265,51 @@ final class NowPlayingViewController: UIViewController {
         sheet.addAction(UIAlertAction(title: Lf("Làm mờ nền: %@…", AppSettings.playerBlur.title), style: .default) { [weak self] _ in
             self?.blurTapped()
         })
+        sheet.addAction(UIAlertAction(title: hapticsMenuTitle(for: song), style: .default) { [weak self] _ in
+            self?.chooseSongHaptics(song)
+        })
+        sheet.addAction(UIAlertAction(title: FlashlightFX.enabled ? L("Đèn pin theo nhạc (đang bật)") : L("Đèn pin theo nhạc"), style: .default) { _ in
+            FlashlightFX.enabled.toggle()
+        })
         sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = moreGlass
+            popover.sourceRect = moreGlass.bounds
+        }
+        present(sheet, animated: true, completion: nil)
+    }
+
+    /// Tên mục cảm ứng nhạc trong menu ⋯: theo cài đặt chung, hoặc ghi đè riêng cho bài này.
+    private func hapticsMenuTitle(for song: Song) -> String {
+        guard MusicHapticsSettings.supported else { return L("Cảm ứng nhạc (không hỗ trợ)") }
+        switch MusicHapticsSettings.override(for: song.videoId) {
+        case .some(true): return L("Cảm ứng nhạc: Bật cho bài này")
+        case .some(false): return L("Cảm ứng nhạc: Tắt cho bài này")
+        case .none: return L("Cảm ứng nhạc (theo cài đặt)")
+        }
+    }
+
+    /// Chọn cảm ứng nhạc riêng cho bài đang phát: theo chung / bật / tắt.
+    private func chooseSongHaptics(_ song: Song) {
+        let sheet = UIAlertController(title: L("Cảm ứng nhạc"), message: song.title, preferredStyle: .actionSheet)
+        let current = MusicHapticsSettings.override(for: song.videoId)
+        let options: [(String, Bool?)] = [
+            (L("Theo cài đặt chung"), nil),
+            (L("Bật cho bài này"), true),
+            (L("Tắt cho bài này"), false)
+        ]
+        for (title, value) in options {
+            let mark = value == current ? "✓ " : ""
+            sheet.addAction(UIAlertAction(title: mark + title, style: .default) { _ in
+                MusicHapticsSettings.setOverride(value, for: song.videoId)
+                MusicHapticsSettings.refresh()
+            })
+        }
+        // Gộp trạng thái Music Haptics của Apple vào cùng một mục cảm ứng nhạc.
+        sheet.addAction(UIAlertAction(title: L("Trạng thái Music Haptics (Apple)…"), style: .default) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.hapticsTapped() }
+        })
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = moreGlass
             popover.sourceRect = moreGlass.bounds

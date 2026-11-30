@@ -8,6 +8,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case history
         case imported
         case playlist(String)
+        case custom(name: String, songs: [Song], artists: [String])
     }
 
     private let source: Source
@@ -29,6 +30,12 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         super.init(nibName: nil, bundle: nil)
     }
 
+    /// Init tuỳ chỉnh cho Gợi ý hôm nay (list bài + nghệ sĩ).
+    init(title: String, songs: [Song], artists: [String]) {
+        self.source = .custom(name: title, songs: songs, artists: artists)
+        super.init(nibName: nil, bundle: nil)
+    }
+
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -42,6 +49,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .history: return Library.shared.history.map { $0.song }
         case .imported: return Library.shared.allImported
         case .playlist(let id): return Library.shared.playlist(id: id)?.songs ?? []
+        case .custom(_, let songs, _): return songs
         }
     }
 
@@ -52,6 +60,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .history: return L("Lịch sử nghe")
         case .imported: return L("Nhạc đã nhập")
         case .playlist(let id): return Library.shared.playlist(id: id)?.name ?? "Playlist"
+        case .custom(let name, _, _): return name
         }
     }
 
@@ -62,6 +71,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .history: return L("Lịch sử trống.\nCác bài bạn nghe sẽ hiện ở đây.")
         case .imported: return L("Chưa nhập bài nào.\nBấm nút nhập nhạc để nhập từ link hoặc từ file trong máy.")
         case .playlist: return L("Playlist trống.\nChọn \"Thêm vào playlist…\" trong menu \"…\" của một bài.")
+        case .custom: return L("Chưa có bài nào.")
         }
     }
 
@@ -83,7 +93,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.rowHeight = 66
-        tableView.separatorColor = Theme.separator
+        tableView.separatorStyle = .none
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 78, bottom: 0, right: 0)
         tableView.tableFooterView = UIView()
         view.addSubview(tableView)
@@ -145,7 +155,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
             items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearHistory)))
         case .downloads:
             items.append(UIBarButtonItem(title: L("Xoá hết"), style: .plain, target: self, action: #selector(clearDownloads)))
-        case .liked, .imported:
+        case .liked, .imported, .custom:
             break
         }
         navigationItem.rightBarButtonItems = items
@@ -483,6 +493,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
                 else { Toast.show(L("Bài này thuộc playlist đã nhập. Hãy xoá bài khỏi playlist đó.")) }
             }
         case .playlist(let id): Library.shared.removeSong(at: index, fromPlaylist: id)
+        case .custom: break   // list tuỳ chỉnh không lưu, không xoá được
         }
     }
 

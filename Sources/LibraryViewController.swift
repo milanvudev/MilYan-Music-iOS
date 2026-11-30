@@ -192,6 +192,13 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
                            color: Theme.placeholder, coverURL: list.songs.first?.thumbnailURL,
                            coverImage: PlaylistCover.image(for: list) ?? MusicCover.image(for: list.cover))
         }
+        // Thêm hiệu ứng bo góc và bóng nhẹ cho tile
+        cell.contentView.layer.cornerRadius = 8
+        cell.contentView.layer.masksToBounds = true
+        cell.contentView.layer.shadowColor = UIColor.black.cgColor
+        cell.contentView.layer.shadowOpacity = 0.1
+        cell.contentView.layer.shadowRadius = 4
+        cell.contentView.layer.shadowOffset = CGSize(width: 0, height: 2)
         return cell
     }
 

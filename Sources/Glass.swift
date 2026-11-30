@@ -47,7 +47,7 @@ enum Elastic {
 
 /// Nền kính dùng chung: blur + lớp phủ + viền kính mảnh (sáng ở mép trên/dưới, thêm sợi viền tối rất nhẹ ở chế độ sáng).
 final class GlassBackdrop: UIView {
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let blur = UIVisualEffectView(effect: GlassFX.initial)
     private let tint = UIView()
     private let rim = CAGradientLayer()
     private let rimMask = CAShapeLayer()
@@ -75,9 +75,17 @@ final class GlassBackdrop: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     func setLook(light: Bool) {
-        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 1, alpha: 0.10)
-        GlassRim.apply(rim: rim, edge: edge, light: light)
+        blur.effect = GlassFX.effect(light: light)
+        if GlassFX.isNativeGlass {
+            tint.backgroundColor = UIColor(white: 1, alpha: light ? 0.05 : 0.03)
+            rim.isHidden = true
+            edge.isHidden = true
+        } else {
+            tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.30) : UIColor(white: 1, alpha: 0.10)
+            rim.isHidden = false
+            edge.isHidden = false
+            GlassRim.apply(rim: rim, edge: edge, light: light)
+        }
     }
 
     override func layoutSubviews() {
@@ -183,6 +191,48 @@ enum GlassConfig {
     static let stripSystemTint = false
 }
 
+/// Cài đặt hiệu ứng kính toàn app: bật/tắt + mức độ kính (0.15…1).
+/// Tắt = các panel chỉ còn nền tint phẳng, không còn lớp làm mờ.
+enum GlassSettings {
+    static let changed = Notification.Name("MochyiOSGlassChanged")
+    private static let d = UserDefaults.standard
+
+    static var enabled: Bool {
+        get { return d.object(forKey: "glass.enabled") == nil ? true : d.bool(forKey: "glass.enabled") }
+        set { d.set(newValue, forKey: "glass.enabled"); NotificationCenter.default.post(name: changed, object: nil) }
+    }
+
+    /// Mức độ kính 0.15…1 — nhân vào độ mờ của lớp tint/viền.
+    static var intensity: Float {
+        get {
+            let v = d.object(forKey: "glass.intensity") == nil ? Float(0.65) : d.float(forKey: "glass.intensity")
+            return min(1, max(0.15, v))
+        }
+        set { d.set(min(1, max(0.15, newValue)), forKey: "glass.intensity"); NotificationCenter.default.post(name: changed, object: nil) }
+    }
+}
+
+/// Hiệu ứng kính thống nhất: "liquid glass" bản địa (UIGlassEffect) trên iOS 26+,
+/// còn các bản iOS thấp hơn dùng blur kính tương đương — app vẫn chạy trên mọi phiên bản như cũ.
+enum GlassFX {
+    /// Đang dùng UIGlassEffect bản địa (iOS 26+) — khi đó kính hệ thống đã tự có viền/ánh sáng,
+    /// không cần vẽ thêm rim/tint thủ công kẻo bị rối.
+    static var isNativeGlass: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
+
+    static func effect(light: Bool) -> UIVisualEffect {
+        if #available(iOS 26.0, *) {
+            return UIGlassEffect(style: .regular)
+        }
+        return UIBlurEffect(style: light ? .extraLight : .dark)
+    }
+
+    /// Cho các view tạo sẵn với blur .dark: trả về hiệu ứng kính phù hợp ngay từ đầu.
+    static var initial: UIVisualEffect { return effect(light: !Theme.isDark) }
+}
+
 extension UIVisualEffectView {
     /// Giữ lại phần làm mờ, bỏ lớp phủ màu xám của kiểu blur (dark/extraLight) để màu phía sau còn lộ ra như kính trong.
     /// Chồng nhiều lớp blur kiểu dark sẽ phủ xám dồn lại thành đặc, nên chỉ lấy phần mờ.
@@ -216,9 +266,9 @@ enum GlassRim {
 
 /// Nút tròn kính: nền mờ, viền kính sáng ở mép trên/dưới, icon ở giữa; kéo giãn và nảy khi chạm.
 final class GlassCircleButton: UIControl {
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    private let preBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    private let preBlur2 = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let blur = UIVisualEffectView(effect: GlassFX.initial)
+    private let preBlur = UIVisualEffectView(effect: GlassFX.initial)
+    private let preBlur2 = UIVisualEffectView(effect: GlassFX.initial)
     private let tint = UIView()
     private let rim = CAGradientLayer()
     private let rimMask = CAShapeLayer()
@@ -273,12 +323,20 @@ final class GlassCircleButton: UIControl {
     }
 
     func setLook(light: Bool) {
-        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        blur.effect = GlassFX.effect(light: light)
+        preBlur.effect = GlassFX.effect(light: light)
+        preBlur2.effect = GlassFX.effect(light: light)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
-        GlassRim.apply(rim: rim, edge: edge, light: light)
-        tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+        if GlassFX.isNativeGlass {
+            tint.backgroundColor = UIColor(white: 1, alpha: light ? 0.06 : 0.04)
+            rim.isHidden = true
+            edge.isHidden = true
+        } else {
+            tint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)
+            rim.isHidden = false
+            edge.isHidden = false
+            GlassRim.apply(rim: rim, edge: edge, light: light)
+        }
         iconView.tintColor = light ? UIColor(white: 0.08, alpha: 1) : .white
         layer.shadowOpacity = light ? 0.16 : 0.32
     }
@@ -303,5 +361,114 @@ final class GlassCircleButton: UIControl {
     override func cancelTracking(with event: UIEvent?) {
         super.cancelTracking(with: event)
         Elastic.end(self)
+    }
+}
+
+/// Bảng cài đặt kính mờ: công tắc bật/tắt + thanh mức độ.
+final class GlassSettingsViewController: UIViewController {
+    private let card = UIView()
+    private let toggle = M3Switch()
+    private let slider = UISlider()
+    private let valueLabel = UILabel()
+
+    static func present(from presenter: UIViewController) {
+        let vc = GlassSettingsViewController()
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        presenter.present(vc, animated: true)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(close))
+        view.addGestureRecognizer(tap)
+
+        card.backgroundColor = Theme.isDark ? UIColor(white: 0.14, alpha: 1) : UIColor(white: 0.97, alpha: 1)
+        card.layer.cornerRadius = 28
+        card.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card)
+
+        let title = UILabel()
+        title.text = L("Hiệu ứng kính")
+        title.font = Theme.heavy(20)
+        title.textColor = Theme.primaryText
+        title.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(title)
+
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 10
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let rowLabel = UILabel()
+        rowLabel.text = L("Bật kính mờ")
+        rowLabel.font = Theme.bold(15)
+        rowLabel.textColor = Theme.primaryText
+        rowLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        row.addArrangedSubview(rowLabel)
+        toggle.isOn = GlassSettings.enabled
+        toggle.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
+        row.addArrangedSubview(toggle)
+        card.addSubview(row)
+
+        let sliderLabel = UILabel()
+        sliderLabel.text = L("Mức độ kính")
+        sliderLabel.font = Theme.bold(15)
+        sliderLabel.textColor = Theme.primaryText
+        sliderLabel.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(sliderLabel)
+
+        valueLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        valueLabel.textColor = Theme.accent
+        valueLabel.textAlignment = .right
+        valueLabel.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(valueLabel)
+
+        slider.minimumValue = 0.15
+        slider.maximumValue = 1
+        slider.value = GlassSettings.intensity
+        slider.minimumTrackTintColor = Theme.accent
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        slider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+        card.addSubview(slider)
+        refreshValue()
+
+        NSLayoutConstraint.activate([
+            card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
+            card.widthAnchor.constraint(equalToConstant: 320),
+            title.topAnchor.constraint(equalTo: card.topAnchor, constant: 20),
+            title.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
+            row.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 18),
+            row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
+            row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
+            sliderLabel.topAnchor.constraint(equalTo: row.bottomAnchor, constant: 20),
+            sliderLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
+            valueLabel.centerYAnchor.constraint(equalTo: sliderLabel.centerYAnchor),
+            valueLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
+            valueLabel.widthAnchor.constraint(equalToConstant: 52),
+            slider.topAnchor.constraint(equalTo: sliderLabel.bottomAnchor, constant: 8),
+            slider.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
+            slider.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
+            slider.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+        ])
+    }
+
+    private func refreshValue() {
+        valueLabel.text = String(format: "%.0f%%", GlassSettings.intensity * 100)
+    }
+
+    @objc private func toggleChanged(_ sender: M3Switch) {
+        GlassSettings.enabled = sender.isOn
+    }
+
+    @objc private func sliderChanged(_ sender: UISlider) {
+        GlassSettings.intensity = sender.value
+        refreshValue()
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
     }
 }

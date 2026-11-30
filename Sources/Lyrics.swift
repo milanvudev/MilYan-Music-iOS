@@ -1,5 +1,24 @@
 import UIKit
 import CoreImage
+import CoreFoundation
+
+/// Chuyển chữ Hán sang pinyin bằng CFStringTransform (có sẵn trong hệ thống, không cần mạng).
+enum PinyinText {
+    static func hasHan(_ text: String) -> Bool {
+        return text.unicodeScalars.contains {
+            (0x3400...0x4DBF).contains($0.value) || (0x4E00...0x9FFF).contains($0.value) || (0xF900...0xFAFF).contains($0.value)
+        }
+    }
+
+    /// Trả về pinyin (kèm số thanh) hoặc nil nếu câu không có chữ Hán / không chuyển được.
+    static func convert(_ text: String) -> String? {
+        guard hasHan(text) else { return nil }
+        let mutable = NSMutableString(string: text)
+        guard CFStringTransform(mutable, nil, kCFStringTransformMandarinLatin, false) else { return nil }
+        let result = mutable as String
+        return result == text || result.isEmpty ? nil : result
+    }
+}
 
 struct LyricWord {
     let text: String
@@ -396,7 +415,7 @@ final class WordView: UIView {
         // Không dùng bản nháp mờ nữa: chưa có vầng sáng chất lượng cao thì chưa hiện vầng sáng (tránh nhìn xấu), từ vẫn tô bình thường.
         WordView.upgradeGlow(text: text, font: font, width: frame.width + 3, height: frame.height) { [weak self] image in
             guard let self = self, let image = image else { return }
-            self.glow.image = image
+            self.glow.image = image.withRenderingMode(.alwaysTemplate)
             self.glowReady = true
             self.apply(p: max(0, self.lastP), lift: max(0, self.lastLift), force: true)
         }
@@ -423,6 +442,7 @@ final class WordView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
     private var lastLift: CGFloat = -1
+    private var appliedGlow: UIColor?
     private(set) var glowReady = false
     /// Số vầng sáng đang được dựng ở luồng nền (để màn lời đợi dựng xong mới hiện).
     static private(set) var pendingGlows = 0
@@ -477,6 +497,13 @@ final class WordView: UIView {
         if !force && abs(p - lastP) < 0.002 && abs(lift - lastLift) < 0.004 { return }
         lastP = p
         lastLift = lift
+        // Màu phát sáng tuỳ chỉnh: vầng glow nhuộm theo màu đã chọn, chữ đang hát pha sáng màu đó.
+        let glowColor = LyricGlow.color
+        if appliedGlow == nil || !(appliedGlow?.isEqual(glowColor) ?? false) {
+            appliedGlow = glowColor
+            glow.tintColor = glowColor
+            bright.textColor = LyricGlow.textColor
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         maskLayer.frame = CGRect(x: (p - 1) * total, y: -16, width: total, height: bounds.height + 32)
@@ -577,14 +604,60 @@ final class LyricCell: UITableViewCell {
         }
     }
 
-    func configure(line: LyricLine?, text: String, row: Int, plainFont: UIFont? = nil, translation: String = "") {
+    /// Tách câu thành "từ" để ước lượng thời gian từng từ khi bài không có dữ liệu word-timing:
+    /// cụm latin/số/dấu là một từ, mỗi chữ Hán là một từ riêng (để chữ Trung cũng nhảy từng chữ).
+    /// Token chỉ gồm dấu câu được gộp vào từ trước để không nảy riêng.
+    static func synthesizeWords(_ text: String, start: Double, end: Double) -> [LyricWord] {
+        var tokens: [String] = []
+        var cur = ""
+        func isCJK(_ s: Unicode.Scalar) -> Bool {
+            return (s.value >= 0x4E00 && s.value <= 0x9FFF) || (s.value >= 0x3400 && s.value <= 0x4DBF)
+                || (s.value >= 0xF900 && s.value <= 0xFAFF)
+        }
+        func hasLetterOrDigit(_ s: String) -> Bool {
+            return s.unicodeScalars.contains { isCJK($0) || CharacterSet.alphanumerics.contains($0) }
+        }
+        for scalar in text.unicodeScalars {
+            if isCJK(scalar) {
+                if !cur.isEmpty { tokens.append(cur); cur = "" }
+                tokens.append(String(scalar))
+            } else if scalar == " " || scalar == "\t" || scalar == "\n" {
+                if !cur.isEmpty { tokens.append(cur); cur = "" }
+            } else {
+                cur.unicodeScalars.append(scalar)
+            }
+        }
+        if !cur.isEmpty { tokens.append(cur) }
+        // Gộp token chỉ có dấu câu vào từ đứng trước.
+        var merged: [String] = []
+        for t in tokens {
+            if !hasLetterOrDigit(t), let last = merged.last {
+                merged[merged.count - 1] = last + t
+            } else {
+                merged.append(t)
+            }
+        }
+        guard !merged.isEmpty else { return [] }
+        let span = max(0.5, end - start)
+        let per = span / Double(merged.count)
+        return merged.enumerated().map { i, t in
+            LyricWord(text: t, start: start + Double(i) * per, end: start + Double(i + 1) * per)
+        }
+    }
+
+    func configure(line: LyricLine?, text: String, row: Int, plainFont: UIFont? = nil, translation: String = "", lineEnd: Double = 0) {
         self.row = row
         self.text = text
         self.translation = translation
         subLabel.attributedText = translation.isEmpty ? nil : NSAttributedString(string: translation, attributes: LyricCell.attributes(font: LyricCell.translationFont, color: .white))
         subLabel.alpha = 0
         textFont = plainFont ?? LyricCell.font
-        words = line?.words ?? []
+        var w = line?.words ?? []
+        // Bài không có word-timing: tự chia đều thời gian cho từng từ để chữ vẫn chạy và nảy theo nhạc.
+        if w.isEmpty, let line = line, lineEnd > line.time + 0.3 {
+            w = LyricCell.synthesizeWords(text, start: line.time, end: lineEnd)
+        }
+        words = w
         wordRanges = []
         if !words.isEmpty {
             let ns = text as NSString
@@ -598,6 +671,9 @@ final class LyricCell: UITableViewCell {
         }
         contentView.layer.removeAllAnimations()
         contentView.transform = .identity
+        label.layer.shadowOpacity = 0
+        subLabel.layer.shadowOpacity = 0
+        subLabel.transform = .identity
         blurView.image = nil
         subBlur.image = nil
         subBlur.alpha = 0
@@ -653,6 +729,9 @@ final class LyricCell: UITableViewCell {
     func showDim(image: UIImage?, alpha: CGFloat, subImage: UIImage? = nil) {
         shownActive = false
         subLabel.alpha = 0
+        subLabel.transform = .identity
+        label.layer.shadowOpacity = 0
+        subLabel.layer.shadowOpacity = 0
         subBlur.image = subImage
         subBlur.alpha = alpha
         label.alpha = 0
@@ -662,11 +741,30 @@ final class LyricCell: UITableViewCell {
     }
 
     /// Dòng đang hát: trắng rõ; có thời gian từng từ thì mỗi từ tô dần và nổi lên khi tới lượt.
+    /// Dòng vừa chuyển sang hát sẽ "bật" lên (co rồi nảy) và phát sáng màu đã chọn.
     func showActive(time: Double) {
         let karaoke = canKaraoke
         if !shownActive {
             shownActive = true
-            subLabel.alpha = 0.85
+            let glowColor = LyricGlow.color
+            label.layer.shadowColor = glowColor.cgColor
+            label.layer.shadowRadius = 16
+            label.layer.shadowOpacity = karaoke ? 0 : 0.85
+            subLabel.layer.shadowColor = glowColor.cgColor
+            subLabel.layer.shadowRadius = 10
+            subLabel.layer.shadowOpacity = 0.7
+            // Hiệu ứng bật nhảy: dòng co lại rồi nảy về, bản dịch trồi lên nhẹ.
+            holder.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 6,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.holder.transform = .identity
+            }, completion: nil)
+            subLabel.transform = CGAffineTransform(translationX: 0, y: 10)
+            UIView.animate(withDuration: 0.4, delay: 0.04, usingSpringWithDamping: 0.7, initialSpringVelocity: 4,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.subLabel.alpha = 0.85
+                self.subLabel.transform = .identity
+            }, completion: nil)
             subBlur.alpha = 0
             blurView.alpha = 0
             label.alpha = karaoke ? 0 : 1
@@ -763,6 +861,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var heightCache: [String: CGFloat] = [:]
     private var transCache: [String: CGFloat] = [:]
     private var translations: [String] = []
+    private var pinCache: [Int: String] = [:]
     private var lastWidth: CGFloat = 0
     private static var plainFont: UIFont { return RoundedFont.font(22, index: AppSettings.lyricWeight - 1) }
     private var link: CADisplayLink?
@@ -834,11 +933,20 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         ])
         fadeMask.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         layer.mask = fadeMask
+        NotificationCenter.default.addObserver(self, selector: #selector(glowSettingChanged), name: .lyricGlowChanged, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    deinit { link?.invalidate() }
+    deinit {
+        link?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func glowSettingChanged() {
+        blurCache.removeAll()
+        reloadStyle()
+    }
 
     /// Bật/tắt vòng cập nhật theo từng khung hình (chỉ khi đang hiển thị).
     func setRunning(_ on: Bool) {
@@ -884,6 +992,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         self.lines = lines
         self.plain = plain
         translations = []
+        pinCache = [:]
         current = -1
         blurCache.removeAll()
         heightCache.removeAll(); transCache.removeAll()
@@ -933,12 +1042,15 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     /// Gọi mỗi khung hình; cập nhật dòng đang hát, tô từng từ, cuộn tới dòng đó.
-    func update(time: Double) {
+    /// `offset` = số giây điều chỉnh lời (dương = lời chậm hơn, âm = lời nhanh hơn).
+    func update(time: Double, offset: Double = 0) {
         guard !lines.isEmpty else { return }
+        let adjustedTime = time + offset
         var lo = 0, hi = lines.count - 1, idx = -1
+        // Chỉ dung sai 30 ms: dòng phải bật đúng lúc tiếng hát cất lên, không sớm hơn.
         while lo <= hi {
             let mid = (lo + hi) / 2
-            if lines[mid].time <= time + 0.35 { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
+            if lines[mid].time <= adjustedTime + 0.03 { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         if idx != current {
             changeCurrent(to: idx, time: time)
@@ -1062,16 +1174,34 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
         let scale = indexPath.row == current ? 1 : LyricCell.inactiveScale
         var extra: CGFloat = 0
-        if indexPath.row < translations.count, !translations[indexPath.row].isEmpty {
+        let sub = subText(for: indexPath.row)
+        if !sub.isEmpty {
             let tk = "\(indexPath.row)-\(Int(w))"
             if let hit = transCache[tk] {
                 extra = hit
             } else {
-                extra = LyricCell.measure(translations[indexPath.row], width: w, font: LyricCell.translationFont) + 6
+                extra = LyricCell.measure(sub, width: w, font: LyricCell.translationFont) + 6
                 transCache[tk] = extra
             }
         }
         return LyricCell.vPad * 2 + base * scale + extra
+    }
+
+    /// Dòng phụ dưới lời: pinyin (nếu câu có chữ Hán) rồi tới bản dịch nếu có.
+    private func subText(for row: Int) -> String {
+        let tr = row < translations.count ? translations[row] : ""
+        let pin = pinyin(for: row)
+        if let p = pin {
+            return tr.isEmpty ? p : p + "\n" + tr
+        }
+        return tr
+    }
+
+    private func pinyin(for row: Int) -> String? {
+        if let hit = pinCache[row] { return hit.isEmpty ? nil : hit }
+        let p = PinyinText.convert(lines[row].text) ?? ""
+        pinCache[row] = p
+        return p.isEmpty ? nil : p
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -1085,8 +1215,16 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             cell.blurView.alpha = 0
         } else {
             let text = lines[indexPath.row].text
-            let tr = indexPath.row < translations.count ? translations[indexPath.row] : ""
-            cell.configure(line: lines[indexPath.row], text: text.isEmpty ? "♪" : text, row: indexPath.row, translation: tr)
+            let shown = text.isEmpty ? "♪" : text
+            // Dòng kết thúc khi dòng sau bắt đầu; dòng cuối chạy tới cuối bài (hoặc +6s nếu chưa rõ độ dài).
+            let lineEnd: Double
+            if indexPath.row + 1 < lines.count {
+                lineEnd = lines[indexPath.row + 1].time
+            } else {
+                let dur = PlayerEngine.shared.duration
+                lineEnd = dur > 0 ? dur : lines[indexPath.row].time + 6
+            }
+            cell.configure(line: lines[indexPath.row], text: shown, row: indexPath.row, translation: subText(for: indexPath.row), lineEnd: lineEnd)
             style(cell, time: PlayerEngine.shared.livePosition)
         }
         return cell

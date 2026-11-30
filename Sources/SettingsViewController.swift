@@ -7,12 +7,18 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case uiStyle
         case quality
         case musicSources
+        case musicAccount(MusicAccountService)
         case reverb
+        case equalizer
+        case musicHaptics
         case translateLang
         case crossfade
         case hidePast
+        case lyricGlow
+        case lyricOffset
         case language
         case videoBackdrop
+        case glassFX
         case dynamicAccent
         case accentColor
         case downloadsInfo
@@ -64,6 +70,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                                                name: .libraryChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .reverbChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: .musicHapticsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: EQManager.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: GlassSettings.changed, object: nil)
         rebuild()
     }
 
@@ -89,9 +101,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
-                    rows: [.quality, .crossfade, .reverb, .translateLang, .hidePast, .videoBackdrop]),
+                    rows: [.quality, .crossfade, .reverb, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
             Section(title: L("Nguồn nhạc"), footer: L("YouTube Music luôn có sẵn. Deezer phát trực tiếp bằng tài khoản đã liên kết ở \"Tài khoản nhạc\" (HiFi cho FLAC lossless, Deezer không có Hi-Res). Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com và là nguồn duy nhất có Hi-Res tuỳ tài khoản."),
                     rows: [.musicSources]),
+            Section(title: L("Tài khoản nhạc"), footer: L("Liên kết tài khoản Spotify, Apple Music, Tidal hoặc Deezer để đồng bộ playlist và phát nhạc chất lượng cao."),
+                    rows: [.musicAccount(.spotify), .musicAccount(.appleMusic), .musicAccount(.tidal), .musicAccount(.deezer)]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
@@ -121,123 +135,209 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard let title = sections[section].title else { return nil }
-        return M3.headerView(title)
+        // Header với liquid glass iOS 26
+        let container = UIView()
+        let glass = GlassBackdrop()
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(glass)
+        let label = UILabel()
+        label.text = title
+        label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        label.textColor = Theme.secondaryText
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            glass.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            glass.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            glass.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
+            label.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 16),
+            label.centerYAnchor.constraint(equalTo: glass.centerYAnchor)
+        ])
+        return container
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return sections[section].title == nil ? 12 : 40
+        return sections[section].title == nil ? 12 : 44
     }
 
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
         guard let footer = sections[section].footer else { return nil }
-        return M3.footerView(footer)
+        // Footer với liquid glass
+        let container = UIView()
+        let glass = GlassBackdrop()
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(glass)
+        let label = UILabel()
+        label.text = footer
+        label.font = UIFont.systemFont(ofSize: 13)
+        label.textColor = Theme.secondaryText
+        label.numberOfLines = 0
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            glass.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            glass.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            glass.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
+            label.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -16),
+            label.topAnchor.constraint(equalTo: glass.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -12)
+        ])
+        return container
     }
 
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
         guard let footer = sections[section].footer else { return 8 }
-        return M3.footerHeight(footer, width: tableView.bounds.width)
+        // Tính chiều cao tự động với padding glass
+        let width = tableView.bounds.width - 64
+        let font = UIFont.systemFont(ofSize: 13)
+        let height = (footer as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                       options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                       attributes: [.font: font], context: nil).height
+        return height + 40
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        guard let m3 = cell as? M3Cell else { return }
-        let count = sections[indexPath.section].rows.count
-        if count == 1 { m3.position = .single }
-        else if indexPath.row == 0 { m3.position = .top }
-        else if indexPath.row == count - 1 { m3.position = .bottom }
-        else { m3.position = .middle }
+        // Không cần custom position cho UITableViewCell mặc định
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = sections[indexPath.section].rows[indexPath.row]
-        let cell: UITableViewCell
+        // Dùng UITableViewCell mặc định của iOS, không custom M3Cell.
+        var cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         switch row {
         case .theme:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            let control = M3Segmented(items: [ThemeMode.system.title, ThemeMode.light.title, ThemeMode.dark.title], selected: Theme.mode.rawValue)
+            cell.textLabel?.text = L("Chế độ")
+            // Thêm UISegmentedControl để chọn chế độ
+            let control = UISegmentedControl(items: [ThemeMode.system.title, ThemeMode.light.title, ThemeMode.dark.title])
+            control.selectedSegmentIndex = Theme.mode.rawValue
             control.addTarget(self, action: #selector(themeChanged(_:)), for: .valueChanged)
             cell.accessoryView = control
-            cell.textLabel?.text = L("Chế độ")
             cell.selectionStyle = .none
 
         case .uiStyle:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
-            let control = M3Segmented(items: [L("Gốc"), "Material 3"], selected: UIStyle.material ? 1 : 0)
+            cell.textLabel?.text = L("Kiểu giao diện")
+            // Thêm UISegmentedControl để chọn kiểu giao diện
+            let control = UISegmentedControl(items: [L("Mochy"), L("Apple Music")])
+            control.selectedSegmentIndex = UIStyle.appleMusic ? 1 : 0
             control.addTarget(self, action: #selector(uiStyleChanged(_:)), for: .valueChanged)
             cell.accessoryView = control
-            cell.textLabel?.text = L("Kiểu giao diện")
             cell.selectionStyle = .none
 
         case .quality:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Chất lượng")
             cell.detailTextLabel?.text = AppSettings.audioQuality.title
             cell.accessoryType = .disclosureIndicator
 
         case .musicSources:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Nguồn nhạc")
             cell.detailTextLabel?.text = musicSourcesSummary()
             cell.accessoryType = .disclosureIndicator
 
+        case .musicAccount(let service):
+            cell.textLabel?.text = service.title
+            cell.detailTextLabel?.text = MusicAccountManager.shared.isLinked(service) ? L("Đã liên kết") : L("Chưa liên kết")
+            cell.accessoryType = .disclosureIndicator
+
+        case .musicHaptics:
+            cell.textLabel?.text = L("Cảm ứng nhạc")
+            if !MusicHapticsSettings.supported {
+                cell.detailTextLabel?.text = L("Không hỗ trợ")
+            } else {
+                cell.detailTextLabel?.text = MusicHapticsSettings.enabled ? L("Bật") : L("Tắt")
+            }
+            cell.accessoryType = .disclosureIndicator
+
+        case .equalizer:
+            cell.textLabel?.text = L("Bộ chỉnh âm (EQ)")
+            cell.detailTextLabel?.text = EQManager.enabled ? EQManager.preset.name : L("Tắt")
+            cell.accessoryType = .disclosureIndicator
+
         case .reverb:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Reverb (độ vang)")
             cell.detailTextLabel?.text = ReverbSettings.enabled ? Lf("Bật · %@%", Int(round(ReverbSettings.amount * 100))) : L("Tắt")
             cell.accessoryType = .disclosureIndicator
 
         case .language:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Ngôn ngữ")
             cell.detailTextLabel?.text = Lang.setting.title
             cell.accessoryType = .disclosureIndicator
 
         case .crossfade:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Chuyển bài mượt")
-            cell.detailTextLabel?.text = SettingsViewController.crossfadeTitle(CrossfadeSettings.seconds)
-            cell.accessoryType = .disclosureIndicator
+            let toggle = UISwitch()
+            toggle.isOn = CrossfadeSettings.enabled
+            toggle.addTarget(self, action: #selector(crossfadeChanged(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
 
         case .hidePast:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Ẩn lời đã hát")
             cell.detailTextLabel?.text = SettingsViewController.hidePastTitle(AppSettings.hidePastLyrics)
             cell.accessoryType = .disclosureIndicator
 
+        case .lyricGlow:
+            cell.textLabel?.text = L("Màu phát sáng lời bài hát")
+            cell.detailTextLabel?.text = LyricGlow.title
+            cell.accessoryType = .disclosureIndicator
+
+        case .lyricOffset:
+            cell.textLabel?.text = L("Chỉnh thời gian lời")
+            let offset = AppSettings.lyricOffset
+            cell.detailTextLabel?.text = offset == 0 ? L("Mặc định") : String(format: "%.1f giây", offset)
+            cell.accessoryType = .disclosureIndicator
+
         case .translateLang:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Dịch lời sang")
             cell.detailTextLabel?.text = TranslateSettings.targetName
             cell.accessoryType = .disclosureIndicator
 
         case .downloadsInfo:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Bài đã tải xuống")
             let size = ByteCountFormatter.string(fromByteCount: Library.shared.totalDownloadBytes(), countStyle: .file)
             cell.detailTextLabel?.text = Lf("%@ bài · %@", Library.shared.downloads.count, size)
             cell.selectionStyle = .none
 
         case .clearDownloads:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Xoá tất cả bài đã tải")
-            cell.textLabel?.textColor = Theme.accent
+            cell.textLabel?.textColor = .systemRed
 
         case .clearHistory:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Xoá lịch sử nghe")
-            cell.textLabel?.textColor = Theme.accent
+            cell.textLabel?.textColor = .systemRed
 
         case .backup:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Sao lưu dữ liệu ngay…")
             cell.textLabel?.textColor = Theme.accent
+            // Thêm liquid glass cho nút action
+            let glass = GlassBackdrop()
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(glass)
+            NSLayoutConstraint.activate([
+                glass.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+                glass.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+                glass.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 4),
+                glass.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -4)
+            ])
+            cell.contentView.sendSubviewToBack(glass)
 
         case .restore:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
+            let glass = GlassBackdrop()
+            glass.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(glass)
+            NSLayoutConstraint.activate([
+                glass.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+                glass.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
+                glass.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 4),
+                glass.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -4)
+            ])
+            cell.contentView.sendSubviewToBack(glass)
 
         case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             switch row {
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
@@ -256,63 +356,54 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryType = .disclosureIndicator
 
         case .credits:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Credit và giấy phép")
             cell.detailTextLabel?.text = "Mochy Music"
             cell.accessoryType = .disclosureIndicator
 
         case .version:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Phiên bản hiện tại")
             cell.detailTextLabel?.text = "\(AppInfo.version) (build \(AppInfo.build))"
             cell.selectionStyle = .none
 
         case .accentColor:
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = L("Màu nhấn")
             cell.detailTextLabel?.text = currentAccentName()
             cell.accessoryType = .disclosureIndicator
 
         case .dynamicAccent:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Màu nhấn theo bài hát")
-            let toggle = M3Switch()
+            let toggle = UISwitch()
             toggle.isOn = AppSettings.dynamicAccent
             toggle.addTarget(self, action: #selector(dynamicAccentChanged(_:)), for: .valueChanged)
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
         case .videoBackdrop:
-            cell = M3Cell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = L("Video làm nền khi phát (nếu có)")
-            let toggle = M3Switch()
+            let toggle = UISwitch()
             toggle.isOn = AppSettings.videoBackdrop
             toggle.addTarget(self, action: #selector(videoBackdropChanged(_:)), for: .valueChanged)
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
+        case .glassFX:
+            cell.textLabel?.text = L("Hiệu ứng kính")
+            cell.detailTextLabel?.text = GlassSettings.enabled
+                ? Lf("Bật · %@%%", Int(round(GlassSettings.intensity * 100))) : L("Tắt")
+            cell.accessoryType = .disclosureIndicator
+
         case .info(let title, let value):
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = title
             cell.detailTextLabel?.text = value
             cell.selectionStyle = .none
 
         case .link(let title, let value, _):
-            cell = M3Cell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = title
             cell.detailTextLabel?.text = value
             cell.accessoryType = .disclosureIndicator
         }
-        let keepColor = cell.textLabel?.textColor
-        Theme.style(cell: cell, grouped: true)
-        cell.backgroundColor = Theme.cellBackground
-        cell.detailTextLabel?.font = Theme.regular(14)
-        switch row {
-        case .clearDownloads, .clearHistory, .backup, .restore:
-            cell.textLabel?.textColor = keepColor
-        default:
-            break
-        }
+        // Dùng style mặc định của iOS, không custom màu nền
+        cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 14)
         return cell
     }
 
@@ -324,20 +415,32 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseQuality()
         case .musicSources:
             navigationController?.pushViewController(MusicSourcesViewController(), animated: true)
+        case .musicAccount(let service):
+            linkMusicAccount(service)
         case .accounts:
             AccountsSheetViewController.present(from: self)
         case .mochyAccount:
             navigationController?.pushViewController(MochyAccountViewController(), animated: true)
         case .reverb:
             ReverbPanelViewController.present(from: self)
+        case .equalizer:
+            navigationController?.pushViewController(EqualizerViewController(), animated: true)
+        case .musicHaptics:
+            chooseMusicHaptics()
         case .translateLang:
             chooseTranslateLanguage()
-        case .crossfade:
-            chooseCrossfade()
+        case .crossfade, .theme, .uiStyle, .dynamicAccent, .videoBackdrop:
+            break   // hàng có control (switch/segmented), không mở gì khi chạm
         case .hidePast:
             chooseHidePast()
+        case .lyricGlow:
+            chooseLyricGlow()
+        case .lyricOffset:
+            chooseLyricOffset()
         case .accentColor:
             chooseAccent()
+        case .glassFX:
+            GlassSettingsViewController.present(from: self)
         case .language:
             chooseLanguage()
         case .recap:
@@ -368,14 +471,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     // MARK: - Hành động
 
-    @objc private func themeChanged(_ sender: M3Segmented) {
+    @objc private func themeChanged(_ sender: UISegmentedControl) {
         guard let mode = ThemeMode(rawValue: sender.selectedSegmentIndex) else { return }
         Theme.mode = mode
         NotificationCenter.default.post(name: .themeChanged, object: nil)
     }
 
-    @objc private func uiStyleChanged(_ sender: M3Segmented) {
-        UIStyle.material = sender.selectedSegmentIndex == 1
+    @objc private func uiStyleChanged(_ sender: UISegmentedControl) {
+        // Chỉ còn 2 kiểu: Mochy (gốc) và Apple Music — Material 3 đã gỡ khỏi giao diện.
+        UIStyle.material = false
+        UIStyle.appleMusic = sender.selectedSegmentIndex == 1
         NotificationCenter.default.post(name: .themeChanged, object: nil)
     }
 
@@ -385,6 +490,24 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let title = (lang == Lang.setting ? "✓ " : "") + lang.title
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 Lang.setting = lang
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
+    private func chooseLyricOffset() {
+        let sheet = UIAlertController(title: L("Chỉnh thời gian lời"), message: L("Dùng khi lời không khớp nhạc (đặc biệt nhạc nước ngoài). Dương = lời chậm hơn, âm = lời nhanh hơn."), preferredStyle: .actionSheet)
+        let options: [(Double, String)] = [
+            (-2.0, "-2.0s"), (-1.0, "-1.0s"), (-0.5, "-0.5s"), (0, L("Mặc định")),
+            (0.5, "+0.5s"), (1.0, "+1.0s"), (2.0, "+2.0s")
+        ]
+        for (value, title) in options {
+            let mark = AppSettings.lyricOffset == value ? "✓ " : ""
+            sheet.addAction(UIAlertAction(title: mark + title, style: .default) { [weak self] _ in
+                AppSettings.lyricOffset = value
                 self?.tableView.reloadData()
             })
         }
@@ -421,6 +544,24 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Chọn màu vầng sáng của lời bài hát (và dòng đang hát, kể cả bản dịch).
+    private func chooseLyricGlow() {
+        let sheet = UIAlertController(title: L("Màu phát sáng lời bài hát"),
+                                      message: L("Áp dụng cho từ đang hát, vầng sáng và bản dịch."),
+                                      preferredStyle: .actionSheet)
+        for (i, option) in LyricGlow.options.enumerated() {
+            let title = (i == LyricGlow.index ? "✓ " : "") + option.0
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                LyricGlow.index = i
+                NotificationCenter.default.post(name: .lyricGlowChanged, object: nil)
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
     private func currentAccentName() -> String {
         let hex = AppSettings.customAccentHex
         if let i = Theme.accentPalette.firstIndex(where: { $0.hex == hex }) {
@@ -448,20 +589,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    private func chooseCrossfade() {
-        let sheet = UIAlertController(title: L("Chuyển bài mượt"),
-                                      message: L("Tải sẵn bài kế tiếp để không bị im giữa hai bài. \"Liền mạch\" nối ngay khi hết bài; số giây là thời gian hai bài hoà vào nhau."),
-                                      preferredStyle: .actionSheet)
-        for value in CrossfadeSettings.options {
-            let title = (value == CrossfadeSettings.seconds ? "✓ " : "") + SettingsViewController.crossfadeTitle(value)
-            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                CrossfadeSettings.seconds = value
-                self?.tableView.reloadData()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
-        present(sheet, animated: true, completion: nil)
+    @objc private func crossfadeChanged(_ sender: UISwitch) {
+        CrossfadeSettings.enabled = sender.isOn
+        tableView.reloadData()
     }
 
     private func chooseTranslateLanguage() {
@@ -492,6 +622,53 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Liên kết tài khoản nghe nhạc (Spotify, Apple Music, Tidal, Deezer).
+    private func linkMusicAccount(_ service: MusicAccountService) {
+        if MusicAccountManager.shared.isLinked(service) {
+            // Đã liên kết: hỏi có muốn huỷ liên kết không
+            let alert = UIAlertController(title: service.title, message: L("Đã liên kết tài khoản. Bạn có muốn huỷ liên kết?"), preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: L("Huỷ liên kết"), style: .destructive) { [weak self] _ in
+                MusicAccountManager.shared.unlink(service)
+                self?.tableView.reloadData()
+            })
+            alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel))
+            present(alert, animated: true)
+        } else {
+            // Chưa liên kết: mở web player để đăng nhập
+            MusicAccountManager.shared.linkAccount(service, from: self) { [weak self] result in
+                switch result {
+                case .success(let user):
+                    Toast.show(Lf("Đã liên kết %@ thành công", service.title))
+                    self?.tableView.reloadData()
+                case .failure(let error):
+                    Toast.show(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    /// Công tắc chung của cảm ứng nhạc (rung theo nhịp bài hát).
+    private func chooseMusicHaptics() {
+        guard MusicHapticsSettings.supported else {
+            showMessage(L("Cảm ứng nhạc"), L("Thiết bị này không hỗ trợ rung theo nhịp (cần iPhone 8 trở lên, iOS 13+)."))
+            return
+        }
+        let sheet = UIAlertController(title: L("Cảm ứng nhạc"),
+                                      message: L("Điện thoại sẽ rung nhẹ theo năng lượng và nhịp của bài hát. Có thể bật/tắt riêng cho từng bài trong menu ⋯ ở màn hình đang phát."),
+                                      preferredStyle: .actionSheet)
+        for (value, name) in [(false, L("Tắt")), (true, L("Bật"))] {
+            let title = (value == MusicHapticsSettings.enabled ? "✓ " : "") + name
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                MusicHapticsSettings.enabled = value
+                MusicHapticsSettings.refresh()
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
     private func musicSourcesSummary() -> String {
         var parts: [String] = []
         parts.append(DeezerProvider.shared.isLinked ? L("Deezer ✓") : L("Deezer chưa liên kết"))
@@ -506,12 +683,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(alert, animated: true, completion: nil)
     }
 
-    @objc private func dynamicAccentChanged(_ sender: M3Switch) {
+    @objc private func dynamicAccentChanged(_ sender: UISwitch) {
         AppSettings.dynamicAccent = sender.isOn
         NotificationCenter.default.post(name: .accentChanged, object: nil)
     }
 
-    @objc private func videoBackdropChanged(_ sender: M3Switch) {
+    @objc private func videoBackdropChanged(_ sender: UISwitch) {
         AppSettings.videoBackdrop = sender.isOn
     }
 

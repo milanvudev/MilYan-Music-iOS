@@ -1,9 +1,18 @@
 import UIKit
 
-/// Một dòng bài hát: ảnh bìa vuông bo góc + tên + nghệ sĩ + nút "…" (giống danh sách Apple Music).
+/// Nền chọn bo góc khớp thẻ kính (thay cho hình chữ nhật phủ kín của UITableView).
+final class RowSelectionView: UIView {
+    override func draw(_ rect: CGRect) {
+        Theme.chip.setFill()
+        UIBezierPath(roundedRect: rect.insetBy(dx: 12, dy: 3), cornerRadius: 16).fill()
+    }
+}
+
+/// Một dòng bài hát: thẻ kính nổi + ảnh bìa vuông bo góc + tên + nghệ sĩ + nút "…".
 final class SongCell: UITableViewCell {
     static let reuseId = "SongCell"
 
+    private let card = GlassPanel()
     private let thumb = UIImageView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
@@ -15,8 +24,14 @@ final class SongCell: UITableViewCell {
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .default
-        backgroundColor = Theme.background
-        selectedBackgroundView = Theme.selectionView()
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        selectedBackgroundView = RowSelectionView()
+
+        card.cornerRadius = 16
+        card.isUserInteractionEnabled = false
+        card.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(card)
 
         thumb.translatesAutoresizingMaskIntoConstraints = false
         thumb.contentMode = .scaleAspectFill
@@ -48,9 +63,14 @@ final class SongCell: UITableViewCell {
         moreButton.tintColor = Theme.secondaryText
         moreButton.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
         contentView.addSubview(moreButton)
+        contentView.sendSubviewToBack(card)
 
         NSLayoutConstraint.activate([
-            thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            card.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+            card.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 3),
+            card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -3),
+            thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 28),
             thumb.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             thumb.widthAnchor.constraint(equalToConstant: 50),
             thumb.heightAnchor.constraint(equalToConstant: 50),
@@ -61,7 +81,7 @@ final class SongCell: UITableViewCell {
             downloadedIcon.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             downloadedIcon.widthAnchor.constraint(equalToConstant: 16),
             downloadedIcon.heightAnchor.constraint(equalToConstant: 16),
-            moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
+            moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
             moreButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             moreButton.widthAnchor.constraint(equalToConstant: 40),
             moreButton.heightAnchor.constraint(equalToConstant: 44)

@@ -21,7 +21,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.rowHeight = 66
-        tableView.separatorColor = Theme.separator
+        tableView.separatorStyle = .none
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 78, bottom: 0, right: 0)
         tableView.tableFooterView = UIView()
         setupRepeatHeader()

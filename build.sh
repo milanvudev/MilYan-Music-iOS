@@ -32,9 +32,20 @@ echo "Version $VERSION, package version $PKG_VERSION, build $BUILD_NUMBER, chann
 rm -rf "$OUT" "$DIST"
 mkdir -p "$APPDIR" "$DIST"
 
-SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+# xcrun cần Xcode license đã được chấp nhận; nếu chưa thì gọi thẳng toolchain.
+DEVELOPER_DIR_PATH="$(xcode-select -p)"
+if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+  SWIFTC() { xcrun --sdk iphoneos swiftc "$@"; }
+  IBTOOL() { xcrun ibtool "$@"; }
+else
+  TOOLCHAIN="$DEVELOPER_DIR_PATH/Toolchains/XcodeDefault.xctoolchain/usr/bin"
+  SDK="$DEVELOPER_DIR_PATH/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+  SWIFTC() { "$TOOLCHAIN/swiftc" "$@"; }
+  IBTOOL() { "$TOOLCHAIN/ibtool" "$@"; }
+fi
 echo "SDK: $SDK"
-xcrun --sdk iphoneos swiftc --version
+SWIFTC --version
 
 echo "==> Building Rust core (aarch64-apple-ios)"
 rustup target add aarch64-apple-ios >/dev/null 2>&1 || true
@@ -42,15 +53,18 @@ cargo build --release --manifest-path "$ROOT/milyan-core/Cargo.toml" --target aa
 RUSTLIB="$ROOT/milyan-core/target/aarch64-apple-ios/release"
 
 echo "==> Compiling Swift (arm64, iOS 12.2+)"
-xcrun --sdk iphoneos swiftc \
+SWIFTC \
   -target arm64-apple-ios12.2 \
   -sdk "$SDK" \
   -swift-version 5 \
   -O -whole-module-optimization \
+  -enforce-exclusivity=unchecked \
   -parse-as-library \
   -module-name MilYan \
   -Xcc -fmodules -Xcc -fmodule-map-file="$ROOT/milyan-core/module.modulemap" \
   -L "$RUSTLIB" -l milyan_core \
+  -Xlinker -weak_framework -Xlinker CoreHaptics \
+  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   Sources/*.swift \
   "$RUSTLIB/libmilyan_core.a" \
   -o "$APPDIR/$APP"
@@ -60,6 +74,40 @@ file "$APPDIR/$APP" || true
 xcrun vtool -show-build "$APPDIR/$APP" 2>/dev/null | head -n 12 || true
 otool -L "$APPDIR/$APP" | head -n 30 || true
 otool -l "$APPDIR/$APP" | grep -A2 LC_RPATH || true
+
+# Nhúng toàn bộ Swift runtime vào .app/Frameworks: toolchain mới link các overlay
+# lib (/usr/lib/swift/libswift*.dylib) không có trên iOS cũ -> dyld kill app ngay khi mở.
+# Chép hết dylib từ toolchain, trỏ mọi tham chiếu /usr/lib/swift/* về @rpath/*.
+echo "==> Embedding Swift runtime"
+SWIFT_LIB_DIR="$DEVELOPER_DIR_PATH/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/iphoneos"
+APPBIN="$APPDIR/$APP"
+mkdir -p "$APPDIR/Frameworks"
+for f in "$SWIFT_LIB_DIR"/libswift*.dylib; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  cp "$f" "$APPDIR/Frameworks/$base"
+done
+# Chuẩn hoá install name của các dylib nhúng.
+for f in "$APPDIR/Frameworks"/*.dylib; do
+  base="$(basename "$f")"
+  install_name_tool -id "@rpath/$base" "$f" 2>/dev/null || true
+done
+# Trỏ mọi load command /usr/lib/swift/* (trong binary lẫn trong các dylib nhúng) về @rpath/*.
+rewrite_swift_refs() {
+  local target="$1"
+  otool -L "$target" | awk 'NR>1 {print $1}' | { grep '^/usr/lib/swift/.*\.dylib$' || true; } | sort -u | while read -r dep; do
+    base="$(basename "$dep")"
+    install_name_tool -change "$dep" "@rpath/$base" "$target" 2>/dev/null || true
+  done
+}
+rewrite_swift_refs "$APPBIN"
+for f in "$APPDIR/Frameworks"/*.dylib; do
+  rewrite_swift_refs "$f"
+done
+# Ký ad-hoc NGAY sau khi sửa load command (install_name_tool xoá chữ ký):
+# dylib không chữ ký trong gói sẽ khiến dyld/amfid kill app khi mở.
+find "$APPDIR/Frameworks" -name '*.dylib' -exec ldid -S {} + 2>/dev/null || true
+echo "Embedded $(ls "$APPDIR/Frameworks" | wc -l | tr -d ' ') dylibs"
 
 echo "==> Assembling bundle"
 cp app/Info.plist "$APPDIR/Info.plist"
@@ -72,7 +120,7 @@ cp -R app/Resources/. "$APPDIR/"
 printf 'APPL????' > "$APPDIR/PkgInfo"
 
 echo "==> Compiling launch screen"
-if xcrun ibtool --errors --warnings --notices \
+if IBTOOL --errors --warnings --notices \
      --minimum-deployment-target 12.0 --target-device iphone \
      --output-format human-readable-text \
      --compile "$APPDIR/LaunchScreen.storyboardc" app/LaunchScreen.storyboard; then
@@ -101,6 +149,9 @@ sed "s/@VERSION@/$PKG_VERSION/" deb/DEBIAN/control > "$OUT/pkg/DEBIAN/control"
 chmod 755 "$OUT/pkg/DEBIAN/postinst" "$OUT/pkg/DEBIAN/postrm"
 find "$OUT/pkg/Applications" -type d -exec chmod 755 {} +
 find "$OUT/pkg/Applications" -type f -exec chmod 644 {} +
+find "$APPDIR/Frameworks" -name '*.dylib' -exec chmod 755 {} +
+# Ký ad-hoc các dylib Swift nhúng cho bản jailbreak.
+find "$APPDIR/Frameworks" -name '*.dylib' -exec ldid -S {} + 2>/dev/null || true
 chmod 755 "$APPDIR/$APP"
 
 export COPYFILE_DISABLE=1

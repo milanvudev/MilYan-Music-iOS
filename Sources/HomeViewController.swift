@@ -144,6 +144,10 @@ final class HeroView: UIView {
     private let playButton = PressableButton(type: .custom)
     private var representedURL: URL?
     var onPlay: (() -> Void)?
+    var onTap: (() -> Void)?
+    /// Vuốt sang trái/phải để chuyển sang gợi ý khác (thẻ "Gợi ý hôm nay").
+    var onSwipeLeft: (() -> Void)?
+    var onSwipeRight: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -176,6 +180,15 @@ final class HeroView: UIView {
         playButton.layer.cornerRadius = 20
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(heroTapped))
+        addGestureRecognizer(tap)
+        let swipeL = UISwipeGestureRecognizer(target: self, action: #selector(swipedLeft))
+        swipeL.direction = .left
+        addGestureRecognizer(swipeL)
+        let swipeR = UISwipeGestureRecognizer(target: self, action: #selector(swipedRight))
+        swipeR.direction = .right
+        addGestureRecognizer(swipeR)
     }
 
     required init?(coder aDecoder: NSCoder) {
@@ -185,6 +198,21 @@ final class HeroView: UIView {
     @objc private func playTapped() {
         Haptics.tap()
         onPlay?()
+    }
+
+    @objc private func heroTapped() {
+        Haptics.tap()
+        onTap?()
+    }
+
+    @objc private func swipedLeft() {
+        Haptics.tap()
+        onSwipeLeft?()
+    }
+
+    @objc private func swipedRight() {
+        Haptics.tap()
+        onSwipeRight?()
     }
 
     override func layoutSubviews() {
@@ -226,10 +254,17 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let headerContainer = UIView()
     private let hero = HeroView()
+    private let searchBar = GlassPillButton(type: .custom)
+    private let categoryButton = GlassCircleButton(icon: Icons.grid(24))
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
-    private var heroSong: Song?
+    /// Kệ "Music Haptics": các bài trong thư viện/lịch sử có bản nhạc xúc giác của Apple.
+    private var hapticsSongs: [Song] = []
+    private var hapticsShelfRequested = false
+    /// Vòng gợi ý cho thẻ "Gợi ý hôm nay" — vuốt để chuyển bài.
+    private var heroPool: [(song: Song, kicker: String)] = []
+    private var heroIndex = 0
     private var didAnimate = false
 
     @objc private func openAccount() {
@@ -245,22 +280,37 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         dismiss(animated: true)
     }
 
+    /// Ô tìm kiếm to kiểu Spotify: mở màn tìm kiếm ngay trên trang chủ (không nhảy tab).
+    @objc private func searchBarTapped() {
+        Haptics.tap()
+        let vc = SearchViewController()
+        vc.title = L("Tìm kiếm")
+        let nav = GlassNavigationController(rootViewController: vc)
+        Theme.style(navigationBar: nav.navigationBar)
+        nav.view.backgroundColor = Theme.background
+        present(nav, animated: true)
+    }
+
+    /// Nút "Danh mục" ở góc trái sát mép: tấm kính liệt kê các danh sách đang có + thể loại nhạc.
+    @objc private func openCategories() {
+        Haptics.tap()
+        let items = shelves.map { CategoryShelfItem(title: $0.title, image: $0.songs.first?.thumbnailURL) }
+        CategorySheetViewController.present(from: self, shelfItems: items,
+            onShelf: { [weak self] title in
+                guard let self = self,
+                      let i = self.shelves.firstIndex(where: { $0.title == title }) else { return }
+                self.tableView.scrollToRow(at: IndexPath(row: 0, section: i), at: .top, animated: true)
+            })
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Trang chủ")
         let avatar = AccountAvatarButton()
         avatar.addTarget(self, action: #selector(openAccount), for: .touchUpInside)
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: avatar)
-        // Logo app ở góc trái: màn khởi động sẽ bay xuống đây.
-        let logo = UIImageView(image: SplashView.logoImage()?.withRenderingMode(.alwaysTemplate))
-        logo.contentMode = .scaleAspectFit
-        logo.tintColor = Theme.primaryText
-        logo.translatesAutoresizingMaskIntoConstraints = false
-        logo.widthAnchor.constraint(equalToConstant: 30).isActive = true
-        logo.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        logo.alpha = SplashView.landing ? 0 : 1
-        SplashView.targetView = logo
-        navigationItem.leftBarButtonItem = UIBarButtonItem(customView: logo)
+        // Nút "Danh mục" (4 ô) nằm sát mép trái màn hình, thay vị trí biểu tượng app cũ;
+        // logo khởi động sẽ bay xuống đúng nút này.
         view.backgroundColor = Theme.background
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -276,11 +326,73 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
         tableView.refreshControl = refresh
+        // Chân trang: thẻ giữa màn hình gồm nút "Làm mới" + dòng credit.
+        let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 96))
+        let card = UIView()
+        card.backgroundColor = Theme.chip
+        card.layer.cornerRadius = 22
+        card.frame = CGRect(x: 24, y: 6, width: 272, height: 84)
+        card.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin]
+        footer.addSubview(card)
+        let refreshBtn = UIButton(type: .system)
+        refreshBtn.setTitle(L("Làm mới"), for: .normal)
+        refreshBtn.setImage(Icons.sfsymbol("arrow.clockwise", size: 15), for: .normal)
+        refreshBtn.titleLabel?.font = Theme.bold(15)
+        refreshBtn.tintColor = Theme.accent
+        refreshBtn.setTitleColor(Theme.accent, for: .normal)
+        refreshBtn.backgroundColor = Theme.accent.withAlphaComponent(0.14)
+        refreshBtn.layer.cornerRadius = 17
+        refreshBtn.frame = CGRect(x: 16, y: 10, width: 240, height: 34)
+        refreshBtn.autoresizingMask = [.flexibleWidth]
+        refreshBtn.addTarget(self, action: #selector(footerRefreshTapped), for: .touchUpInside)
+        let credit = UILabel()
+        credit.text = "MilYan Music"
+        credit.font = Theme.bold(12)
+        credit.textColor = Theme.primaryText
+        credit.textAlignment = .center
+        credit.frame = CGRect(x: 16, y: 50, width: 240, height: 16)
+        credit.autoresizingMask = [.flexibleWidth]
+        let creditSub = UILabel()
+        creditSub.text = L("Dựa trên Mochy Music (GPL-3.0) · milanvudev")
+        creditSub.font = Theme.regular(11)
+        creditSub.textColor = Theme.secondaryText
+        creditSub.textAlignment = .center
+        creditSub.frame = CGRect(x: 16, y: 64, width: 240, height: 14)
+        creditSub.autoresizingMask = [.flexibleWidth]
+        card.addSubview(refreshBtn)
+        card.addSubview(credit)
+        card.addSubview(creditSub)
+        tableView.tableFooterView = footer
         view.addSubview(tableView)
 
         hero.onPlay = { [weak self] in self?.playHero() }
+        hero.onTap = { [weak self] in self?.openTodayList() }
+        hero.onSwipeLeft = { [weak self] in self?.heroStep(1) }
+        hero.onSwipeRight = { [weak self] in self?.heroStep(-1) }
         headerContainer.addSubview(hero)
         headerContainer.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
+
+        // Ô tìm kiếm to kiểu Spotify, nổi trên đầu trang chủ.
+        searchBar.setImage(Icons.search(20), for: .normal)
+        searchBar.setTitle("  " + L("Tìm kiếm bài hát, nghệ sĩ…"), for: .normal)
+        searchBar.tintColor = Theme.secondaryText
+        searchBar.setTitleColor(Theme.secondaryText, for: .normal)
+        searchBar.titleLabel?.font = Theme.regular(16)
+        searchBar.contentHorizontalAlignment = .left
+        searchBar.imageEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 0)
+        searchBar.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
+        searchBar.addTarget(self, action: #selector(searchBarTapped), for: .touchUpInside)
+        headerContainer.addSubview(searchBar)
+
+        // Nút "Danh mục" kính ở góc phải header, cạnh ô tìm kiếm.
+        categoryButton.translatesAutoresizingMaskIntoConstraints = false
+        categoryButton.addTarget(self, action: #selector(openCategories), for: .touchUpInside)
+        categoryButton.alpha = SplashView.landing ? 0 : 1
+        SplashView.targetView = categoryButton
+        headerContainer.addSubview(categoryButton)
+
+        // Chạm/kéo nhẹ trên nền như chạm mặt nước: toả các vòng gợn mờ.
+        WaterRippleFX.attach(to: view)
 
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.numberOfLines = 0
@@ -317,14 +429,17 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func layoutHeader() {
         let width = tableView.bounds.width
         guard width > 0 else { return }
-        let showHero = heroSong != nil
-        let height: CGFloat = showHero ? width * 0.95 + 8 : 1
+        let showHero = !heroPool.isEmpty
+        let heroHeight: CGFloat = showHero ? width * 0.95 : 0
+        let height: CGFloat = showHero ? 64 + heroHeight + 8 : 62
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != height {
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: height)
             tableView.tableHeaderView = headerContainer
         }
+        searchBar.frame = CGRect(x: 16, y: 5, width: width - 32 - 54, height: 52)
+        categoryButton.frame = CGRect(x: width - 16 - 46, y: 4, width: 46, height: 46)
         hero.isHidden = !showHero
-        hero.frame = CGRect(x: 16, y: 4, width: width - 32, height: height - 8)
+        hero.frame = CGRect(x: 16, y: 64, width: width - 32, height: heroHeight)
     }
 
     private func load(force: Bool) {
@@ -345,6 +460,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         load(force: true)
     }
 
+    @objc private func footerRefreshTapped() {
+        Haptics.tap()
+        load(force: true)
+    }
+
     @objc private func libraryChanged() {
         // Cập nhật hàng "Nghe gần đây" khi lịch sử đổi, nhưng không dựng lại cả trang khi đang cuộn.
         if !tableView.isDragging && !tableView.isDecelerating {
@@ -355,16 +475,36 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func reload(animated: Bool) {
         // Bỏ các hàng cá nhân hoá kiểu "Nghe gần đây", "Vì bạn nghe …", "Bạn đã nghe …".
         let hidden = ["vì bạn nghe", "bạn đã nghe", "nghe gần đây", "nghe lại", "because you", "listen again", "recently"]
-        let list = HomeFeed.shared.shelves.filter { shelf in
+        var list = HomeFeed.shared.shelves.filter { shelf in
             let t = shelf.title.lowercased()
             return !hidden.contains { t.contains($0) }
         }
+        // "Bài hát đã nghe": luôn dựng mới từ lịch sử nghe — bài vừa phát xong hiện ngay đầu trang.
+        let resumeTitle = L("Bài hát đã nghe")
+        list.removeAll { $0.title == resumeTitle }
+        var seenResume = Set<String>()
+        var resumeSongs: [Song] = []
+        for entry in Library.shared.history {
+            if seenResume.insert(entry.song.videoId).inserted { resumeSongs.append(entry.song) }
+            if resumeSongs.count >= 15 { break }
+        }
+        if resumeSongs.count >= 3 { list.insert(Shelf(title: resumeTitle, songs: resumeSongs), at: 0) }
+        // Kệ Music Haptics: ngay sau "Đang nghe dở" khi đã lọc xong.
+        if hapticsSongs.count >= 3 {
+            list.insert(Shelf(title: L("Music Haptics"), songs: hapticsSongs), at: min(1, list.count))
+        }
         shelves = list
-        if let hero = HomeFeed.shared.heroSong() {
-            heroSong = hero.song
-            self.hero.configure(song: hero.song, kicker: hero.kicker)
-        } else {
-            heroSong = nil
+        requestHapticsShelf()
+        let pool = HomeFeed.shared.heroPool()
+        let same = pool.count == heroPool.count && zip(pool, heroPool).allSatisfy { $0.song.videoId == $1.song.videoId }
+        if !same {
+            heroPool = pool
+            heroIndex = 0
+        }
+        if !heroPool.isEmpty {
+            heroIndex = min(heroIndex, heroPool.count - 1)
+            let cur = heroPool[heroIndex]
+            hero.configure(song: cur.song, kicker: cur.kicker)
         }
         if shelves.isEmpty {
             statusLabel.text = HomeFeed.shared.lastError ?? (HomeFeed.shared.isLoading ? L("Đang tìm nhạc mới cho bạn…") : L("Chưa có gợi ý. Kéo xuống để tải."))
@@ -379,11 +519,83 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
     }
 
+    /// Lọc nền một lần mỗi phiên: gộp lịch sử + yêu thích + đã tải + playlist làm ứng viên,
+    /// hỏi Apple bài nào có bản nhạc xúc giác rồi hiện thành kệ riêng.
+    private func requestHapticsShelf() {
+        guard !hapticsShelfRequested, AppleHaptics.managerAvailable else { return }
+        hapticsShelfRequested = true
+        var candidates: [Song] = []
+        var seen = Set<String>()
+        for entry in Library.shared.history where seen.insert(entry.song.videoId).inserted {
+            candidates.append(entry.song)
+        }
+        for song in Library.shared.liked + Library.shared.downloads
+        where seen.insert(song.videoId).inserted {
+            candidates.append(song)
+        }
+        for playlist in Library.shared.playlists {
+            for song in playlist.songs where seen.insert(song.videoId).inserted {
+                candidates.append(song)
+            }
+        }
+        guard !candidates.isEmpty else { return }
+        AppleHaptics.supportedSongs(from: candidates, limit: 80) { [weak self] found in
+            guard let self = self else { return }
+            self.hapticsSongs = Array(found.prefix(30))
+            if !self.tableView.isDragging && !self.tableView.isDecelerating {
+                self.reload(animated: false)
+            }
+        }
+    }
+
+    /// Vuốt thẻ gợi ý: chuyển sang bài kế/trước trong pool, có animation trượt+mờ.
+    private func heroStep(_ delta: Int) {
+        guard heroPool.count > 1 else { return }
+        heroIndex = (heroIndex + delta + heroPool.count) % heroPool.count
+        let cur = heroPool[heroIndex]
+        let forward = delta > 0
+        // Bài cũ trượt ra theo hướng vuốt, bài mới trượt vào từ phía đối diện.
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseIn], animations: {
+            self.hero.transform = CGAffineTransform(translationX: (forward ? -1 : 1) * 40, y: 0)
+            self.hero.alpha = 0
+        }, completion: { _ in
+            self.hero.configure(song: cur.song, kicker: cur.kicker)
+            self.hero.transform = CGAffineTransform(translationX: (forward ? 1 : -1) * 40, y: 0)
+            UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [], animations: {
+                self.hero.transform = .identity
+                self.hero.alpha = 1
+            }, completion: nil)
+        })
+    }
+
     private func playHero() {
-        guard let song = heroSong else { return }
-        let pool = HomeFeed.shared.shelves.first(where: { $0.songs.contains(song) })?.songs ?? [song]
-        let index = pool.firstIndex(of: song) ?? 0
-        PlayerEngine.shared.play(queue: pool, index: index)
+        guard !heroPool.isEmpty else { return }
+        let cur = heroPool[heroIndex]
+        // Phát cả pool gợi ý, bắt đầu từ bài đang hiện trên thẻ.
+        let songs = heroPool.map { $0.song }
+        let index = songs.firstIndex { $0.videoId == cur.song.videoId } ?? 0
+        PlayerEngine.shared.play(queue: songs, index: index)
+    }
+
+    /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
+    private func openTodayList() {
+        guard let hero = HomeFeed.shared.heroSong() else { return }
+        Haptics.tap()
+        var songs: [Song] = []
+        var artists: [String] = []
+        // Gộp từ tất cả shelves để có list đầy đủ.
+        for shelf in HomeFeed.shared.shelves {
+            for song in shelf.songs {
+                if !songs.contains(where: { $0.videoId == song.videoId }) {
+                    songs.append(song)
+                }
+                if !artists.contains(song.artist) {
+                    artists.append(song.artist)
+                }
+            }
+        }
+        let vc = SongListViewController(title: L("Gợi ý hôm nay"), songs: songs, artists: artists)
+        navigationController?.pushViewController(vc, animated: true)
     }
 
     // MARK: - Bảng

@@ -51,7 +51,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
-        tableView.separatorColor = Theme.separator
+        tableView.separatorStyle = .none
         tableView.dataSource = self
         tableView.delegate = self
         tableView.rowHeight = 66

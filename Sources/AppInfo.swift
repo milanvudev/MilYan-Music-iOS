@@ -50,7 +50,17 @@ enum AppSettings {
     private static let defaults = UserDefaults.standard
 
     static var audioQuality: AudioQuality {
-        get { return AudioQuality(rawValue: defaults.integer(forKey: "audio.quality")) ?? .best }
+        get {
+            // Migrate khoá v2 của bản 3 mức cũ (0=cao nhất, 1=trung bình, 2=tiết kiệm).
+            if defaults.object(forKey: "audio.quality.v2") != nil {
+                let old = defaults.integer(forKey: "audio.quality.v2")
+                let migrated: AudioQuality = old == 2 ? .saver : (old == 1 ? .mp3 : .best)
+                defaults.removeObject(forKey: "audio.quality.v2")
+                defaults.set(migrated.rawValue, forKey: "audio.quality")
+                return migrated
+            }
+            return AudioQuality(rawValue: defaults.integer(forKey: "audio.quality")) ?? .best
+        }
         set { defaults.set(newValue.rawValue, forKey: "audio.quality") }
     }
 
@@ -108,8 +118,50 @@ enum AppSettings {
         set { defaults.set(min(max(newValue, 0), 2), forKey: "lyrics.hidePast") }
     }
 
+    /// Offset lời bài hát (giây): dương = lời chậm hơn nhạc, âm = lời nhanh hơn nhạc.
+    /// Dùng để chỉnh khi lời không khớp thời gian thực tế (đặc biệt nhạc nước ngoài).
+    static var lyricOffset: Double {
+        get { return defaults.double(forKey: "lyrics.offset") }
+        set { defaults.set(newValue, forKey: "lyrics.offset") }
+    }
+
+    /// Tìm kiếm gần đây: lưu trong Keychain nên **không mất khi xoá app cài lại**
+    /// (UserDefaults bị xoá cùng app, Keychain thì sống sót trên cùng máy).
     static var recentSearches: [String] {
-        get { return defaults.stringArray(forKey: "search.recent") ?? [] }
-        set { defaults.set(Array(newValue.prefix(12)), forKey: "search.recent") }
+        get {
+            guard let raw = keychainRead("search.recent"), !raw.isEmpty else { return [] }
+            return raw.components(separatedBy: "\n").filter { !$0.isEmpty }
+        }
+        set {
+            keychainWrite(Array(newValue.prefix(12)).joined(separator: "\n"), account: "search.recent")
+        }
+    }
+
+    // MARK: - Keychain tối giản (lưu được cả sau khi gỡ app)
+
+    private static func keychainQuery(_ account: String) -> [String: Any] {
+        return [kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "com.milyan.music",
+                kSecAttrAccount as String: account]
+    }
+
+    static func keychainRead(_ account: String) -> String? {
+        var q = keychainQuery(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func keychainWrite(_ value: String, account: String) {
+        let q = keychainQuery(account)
+        SecItemDelete(q as CFDictionary)
+        guard !value.isEmpty, let data = value.data(using: .utf8) else { return }
+        var item = q
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(item as CFDictionary, nil)
     }
 }

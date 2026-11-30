@@ -185,7 +185,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         }
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
-        tableView.separatorColor = Theme.separator
+        tableView.separatorStyle = .none
         tableView.dataSource = self
         tableView.delegate = self
         tableView.contentInsetAdjustmentBehavior = .never

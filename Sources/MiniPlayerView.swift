@@ -201,9 +201,9 @@ final class MiniPlayerView: UIView {
 
     func setLook(light: Bool) {
         guard !Mat.active else { return }
-        blur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        preBlur.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        preBlur2.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        blur.effect = GlassFX.effect(light: light)
+        preBlur.effect = GlassFX.effect(light: light)
+        preBlur2.effect = GlassFX.effect(light: light)
         for b in [preBlur, preBlur2, blur] { b.stripTint() }
         GlassRim.apply(rim: rim, edge: edge, light: light)
         glassTint.backgroundColor = light ? UIColor(white: 1, alpha: 0.22) : UIColor(white: 0.04, alpha: 0.22)

@@ -22,7 +22,7 @@ final class ProgressiveBlurView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         for i in 0..<count {
-            let v = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+            let v = UIVisualEffectView(effect: GlassFX.effect(light: false))
             v.isUserInteractionEnabled = false
             let m = CAGradientLayer()
             m.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
@@ -81,7 +81,7 @@ final class ProgressiveBlurView: UIView {
 final class WeightPanel: UIView {
     var onChange: ((Int) -> Void)?
     var onClose: (() -> Void)?
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let blur = UIVisualEffectView(effect: GlassFX.effect(light: false))
     private let titleLabel = UILabel()
     private let valueLabel = UILabel()
     private let slider = UISlider()
@@ -157,7 +157,7 @@ final class WeightPanel: UIView {
 
 /// Nút/nhãn kính mờ (nền làm mờ + viền sáng mảnh), bo tròn theo chiều cao.
 final class GlassView: UIView {
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let blur = UIVisualEffectView(effect: GlassFX.effect(light: false))
     private let tintLayer = UIView()
     let iconView = UIImageView()
     let titleLabel = UILabel()
@@ -211,6 +211,10 @@ final class GlassView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
+        // Tôn trọng cài đặt kính toàn app.
+        blur.effect = GlassSettings.enabled ? GlassFX.effect(light: !Theme.isDark) : nil
+        tintLayer.alpha = CGFloat(GlassSettings.intensity)
+        layer.borderColor = UIColor(white: 1, alpha: 0.28 * CGFloat(GlassSettings.intensity)).cgColor
     }
 
     func setTint(_ color: UIColor) {
@@ -386,6 +390,8 @@ final class InfoRow: UIView {
     }
     let checkButton = UIButton(type: .custom)
     let translateButton = UIButton(type: .custom)
+    /// Chạm vào tên nghệ sĩ → mở trang nghệ sĩ.
+    var onArtistTap: (() -> Void)?
     private let textColumn = UIView()
     private var artistLeading: NSLayoutConstraint?
 
@@ -419,6 +425,9 @@ final class InfoRow: UIView {
         artistLabel.translatesAutoresizingMaskIntoConstraints = false
         artistLabel.font = RoundedFont.font(compact ? 15 : 20, index: 4)
         artistLabel.textColor = UIColor(white: 1, alpha: 0.6)
+        artistLabel.isUserInteractionEnabled = true
+        let artistTap = UITapGestureRecognizer(target: self, action: #selector(artistLabelTapped))
+        artistLabel.addGestureRecognizer(artistTap)
         textColumn.addSubview(artistLabel)
 
         checkButton.translatesAutoresizingMaskIntoConstraints = false
@@ -474,6 +483,8 @@ final class InfoRow: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    @objc private func artistLabelTapped() { onArtistTap?() }
 
     /// Nút dịch: vòng tròn mờ chứa "文A"; đang bật thì đặc, chữ tối.
     static func translateImage(on: Bool) -> UIImage {

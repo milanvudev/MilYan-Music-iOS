@@ -18,6 +18,7 @@ enum ThemeMode: Int {
 extension Notification.Name {
     static let themeChanged = Notification.Name("MochyiOSThemeChanged")
     static let accentChanged = Notification.Name("MochyiOSAccentChanged")
+    static let lyricGlowChanged = Notification.Name("MochyiOSLyricGlowChanged")
 }
 
 /// Màu sắc và kiểu chữ. Màu đổi theo chế độ sáng/tối; khi đổi chế độ cả app được dựng lại (xem AppDelegate).
@@ -47,8 +48,11 @@ enum Theme {
                        blue: CGFloat(v & 0xFF) / 255.0, alpha: 1)
     }
 
-    /// Màu nhấn nền: màu tự chọn trong Cài đặt, không thì đỏ mặc định.
+    /// Màu nhấn nền: kiểu Apple Music thì đỏ-hồng Apple, không thì màu tự chọn trong Cài đặt/mặc định.
     static var defaultAccent: UIColor {
+        if UIStyle.appleMusic {
+            return UIColor(red: 0.99, green: 0.26, blue: 0.30, alpha: 1)   // đỏ Apple Music
+        }
         let hex = AppSettings.customAccentHex
         if !hex.isEmpty, let c = color(hex: hex) { return c }
         return fallbackAccent

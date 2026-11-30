@@ -11,6 +11,12 @@ enum UIStyle {
         get { return UserDefaults.standard.bool(forKey: "ui.material") }
         set { UserDefaults.standard.set(newValue, forKey: "ui.material") }
     }
+
+    /// Kiểu "Apple Music": tắt Material, ép màu nhấn đỏ-hồng đặc trưng của Apple Music.
+    static var appleMusic: Bool {
+        get { return UserDefaults.standard.bool(forKey: "ui.applemusic") }
+        set { UserDefaults.standard.set(newValue, forKey: "ui.applemusic") }
+    }
 }
 
 enum MatSpeed { case fast, normal, slow }

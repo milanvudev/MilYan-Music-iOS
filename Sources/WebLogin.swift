@@ -38,7 +38,7 @@ final class WebLoginViewController: UIViewController, WKNavigationDelegate {
     static func present(from presenter: UIViewController, service: MusicService, startURL: URL, required: [String],
                         domains: [String], completion: @escaping (String?, [String: String]) -> Void) {
         let vc = WebLoginViewController(service: service, startURL: startURL, required: required, domains: domains, completion: completion)
-        let nav = UINavigationController(rootViewController: vc)
+        let nav = GlassNavigationController(rootViewController: vc)
         Theme.style(navigationBar: nav.navigationBar)
         nav.navigationBar.setBackgroundImage(nil, for: .default)
         nav.navigationBar.barTintColor = Theme.background
