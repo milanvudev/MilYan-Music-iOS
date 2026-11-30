@@ -650,7 +650,12 @@ final class SpotifyProvider {
         set { defaults.set(newValue, forKey: "spotify.clientId") }
     }
 
-    var isConfigured: Bool { return !clientId.isEmpty }
+    var clientSecret: String {
+        get { return (defaults.string(forKey: "spotify.clientSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        set { defaults.set(newValue, forKey: "spotify.clientSecret") }
+    }
+
+    var isConfigured: Bool { return !clientId.isEmpty && !clientSecret.isEmpty }
 
     // MARK: Token (client credentials)
 
@@ -665,7 +670,7 @@ final class SpotifyProvider {
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        let basic = Data("\(clientId):".utf8).base64EncodedString()
+        let basic = Data("\(clientId):\(clientSecret)".utf8).base64EncodedString()
         request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = "grant_type=client_credentials".data(using: .utf8)
@@ -689,11 +694,25 @@ final class SpotifyProvider {
         }.resume()
     }
 
+    /// Kiểm tra Client ID/Secret có lấy được token không (dùng trong màn Cài đặt → Nguồn nhạc).
+    func validate(completion: @escaping (Result<Void, Error>) -> Void) {
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Nhập Spotify Client ID và Secret trước."))))
+            return
+        }
+        accessToken { result in
+            switch result {
+            case .success: completion(.success(()))
+            case .failure(let error): completion(.failure(error))
+            }
+        }
+    }
+
     // MARK: Tìm kiếm (catalog công khai, không cần tài khoản nghe)
 
     func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
         guard isConfigured else {
-            completion(.failure(UpdateError(L("Nhập Spotify Client ID trong Cài đặt → Nguồn nhạc."))))
+            completion(.failure(UpdateError(L("Nhập Spotify Client ID và Secret trong Cài đặt → Nguồn nhạc."))))
             return
         }
         accessToken { [weak self] result in

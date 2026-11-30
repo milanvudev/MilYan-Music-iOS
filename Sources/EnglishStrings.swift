@@ -544,7 +544,7 @@ enum EnglishStrings {
 "Chàm": "Indigo",
 "Màu nhấn cố định của app. Nếu bật \"Màu nhấn theo bài hát\" thì màu lấy từ ảnh bìa vẫn được ưu tiên.": "The app's fixed accent color. If \"Accent follows the song\" is on, the color from the album art still takes priority.",
 "Nguồn tìm kiếm": "Search source",
-"Spotify chỉ làm catalog (tìm kiếm/metadata): khi phát, app tự ghép bài sang audio Deezer (ưu tiên, có thể lossless) rồi YouTube Music. Deezer phát không cần đăng nhập; tài khoản HiFi liên kết thêm cho FLAC lossless. Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.": "Spotify is catalog only (search/metadata): on playback the app matches audio from Deezer first (possibly lossless), then YouTube Music. Deezer plays without sign-in; a linked HiFi account adds FLAC lossless. Tidal needs a free Client ID/Secret from developer.tidal.com.",
+"Spotify cần Client ID + Client Secret (tạo miễn phí tại developer.spotify.com/dashboard); nếu tài khoản Spotify của bạn không có Premium, Spotify có thể chặn Web API — khi đó dùng nguồn YouTube Music/Deezer/Tidal. Khi phát, app tự ghép bài Spotify sang audio Deezer (ưu tiên, có thể lossless) rồi YouTube Music. Deezer phát không cần đăng nhập; tài khoản HiFi liên kết thêm cho FLAC lossless. Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.": "Spotify needs a Client ID + Client Secret (free at developer.spotify.com/dashboard); if your Spotify account has no Premium, Spotify may block the Web API — use YouTube Music/Deezer/Tidal sources then. On playback the app matches Spotify songs to Deezer audio first (possibly lossless), then YouTube Music. Deezer plays without sign-in; a linked HiFi account adds FLAC lossless. Tidal needs a free Client ID/Secret from developer.tidal.com.",
 "Không cần đăng nhập — phát MP3. Liên kết tài khoản HiFi để mở khoá FLAC lossless.": "No sign-in needed — plays MP3. Link a HiFi account to unlock FLAC lossless.",
 "Đã liên kết: %@ (có FLAC lossless nếu gói HiFi)": "Linked: %@ (FLAC lossless if on HiFi)",
 "Đã liên kết (có FLAC lossless nếu gói HiFi)": "Linked (FLAC lossless if on HiFi)",
@@ -556,7 +556,13 @@ enum EnglishStrings {
 "Spotify không cấp token — kiểm tra lại Client ID.": "Spotify didn't issue a token — check the Client ID.",
 "Spotify trả về dữ liệu không đọc được.": "Spotify returned unreadable data.",
 "Nhập Spotify Client ID trong Cài đặt → Nguồn nhạc.": "Enter a Spotify Client ID in Settings → Music sources.",
-"Deezer HiFi ✓": "Deezer HiFi ✓"
+"Deezer HiFi ✓": "Deezer HiFi ✓",
+"Đang kiểm tra Tidal & Spotify…": "Checking Tidal & Spotify…",
+"Tidal OK": "Tidal OK",
+"Spotify OK": "Spotify OK",
+"Spotify lỗi: %@": "Spotify error: %@",
+"Nhập Spotify Client ID và Secret trong Cài đặt → Nguồn nhạc.": "Enter a Spotify Client ID and Secret in Settings → Music sources.",
+"Nhập Spotify Client ID và Secret trước.": "Enter the Spotify Client ID and Secret first."
 }
 """#
 }
