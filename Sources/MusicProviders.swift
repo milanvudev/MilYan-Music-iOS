@@ -644,7 +644,7 @@ final class SpotifyProvider {
 
     var clientId: String {
         get {
-            let v = defaults.string(forKey: "spotify.clientId") ?? ""
+            let v = (defaults.string(forKey: "spotify.clientId") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return v.isEmpty ? SpotifyProvider.fallbackClientId : v
         }
         set { defaults.set(newValue, forKey: "spotify.clientId") }
@@ -673,10 +673,14 @@ final class SpotifyProvider {
         session.dataTask(with: request) { [weak self] data, _, error in
             guard let self = self else { return }
             if let error = error { completion(.failure(error)); return }
-            guard let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
-                  let token = json["access_token"] as? String else {
-                completion(.failure(UpdateError(L("Spotify không cấp token — kiểm tra lại Client ID."))))
+            var json: [String: Any]?
+            if let data = data {
+                json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any]
+            }
+            guard let token = json?["access_token"] as? String else {
+                let detail = (json?["error_description"] as? String) ?? (json?["error"] as? String)
+                let msg = detail.map { "Spotify: \($0)" } ?? L("Spotify không cấp token — kiểm tra lại Client ID.")
+                completion(.failure(UpdateError(msg)))
                 return
             }
             let expires = (json["expires_in"] as? Int) ?? 3600
