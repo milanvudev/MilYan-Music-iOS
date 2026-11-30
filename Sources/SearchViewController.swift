@@ -264,15 +264,18 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.messageLabel.text = Lf("Lỗi tìm kiếm:\n%@", error.localizedDescription)
             }
         }
+        let rawCompletion: (Result<[Song], Error>) -> Void = { result in
+            DispatchQueue.main.async { completion(result) }
+        }
         switch AppSettings.searchSource {
         case .youtube:
-            InnerTube.shared.search(query, completion: completion)
+            InnerTube.shared.search(query, completion: rawCompletion)
         case .spotify:
-            SpotifyProvider.shared.search(query, completion: completion)
+            SpotifyProvider.shared.search(query, completion: rawCompletion)
         case .deezer:
-            DeezerProvider.shared.search(query, completion: completion)
+            DeezerProvider.shared.search(query, completion: rawCompletion)
         case .tidal:
-            TidalProvider.shared.search(query, completion: completion)
+            TidalProvider.shared.search(query, completion: rawCompletion)
         }
     }
 
