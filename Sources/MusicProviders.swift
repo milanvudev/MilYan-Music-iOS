@@ -5,12 +5,14 @@ import UIKit
 /// `Song.videoId` mang tiền tố nguồn: "dz:{id Deezer}", "tidal:{id Tidal}"; không tiền tố = YouTube Music.
 enum MusicSourceKind: String, CaseIterable {
     case youtube = ""
+    case spotify = "sp"
     case deezer = "dz"
     case tidal = "tidal"
 
     var title: String {
         switch self {
         case .youtube: return "YouTube Music"
+        case .spotify: return "Spotify"
         case .deezer: return "Deezer"
         case .tidal: return "Tidal"
         }
@@ -19,6 +21,7 @@ enum MusicSourceKind: String, CaseIterable {
 
 extension Song {
     var musicSource: MusicSourceKind {
+        if videoId.hasPrefix("sp:") { return .spotify }
         if videoId.hasPrefix("dz:") { return .deezer }
         if videoId.hasPrefix("tidal:") { return .tidal }
         return .youtube
@@ -36,6 +39,8 @@ enum StreamResolver {
     static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         let quality = AppSettings.audioQuality
         switch song.musicSource {
+        case .spotify:
+            SpotifyProvider.shared.resolve(song, quality: quality, completion: completion)
         case .deezer:
             DeezerProvider.shared.resolve(song, quality: quality, completion: completion)
         case .tidal:
@@ -62,10 +67,6 @@ final class DeezerProvider {
     // MARK: Tìm kiếm (api.deezer.com công khai, không cần đăng nhập)
 
     func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
-        guard isLinked else {
-            completion(.failure(UpdateError(L("Liên kết tài khoản Deezer trong Cài đặt → Tài khoản nhạc để tìm và phát nhạc Deezer."))))
-            return
-        }
         guard let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
               let url = URL(string: "https://api.deezer.com/search?q=\(q)&limit=25") else {
             completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
@@ -112,40 +113,44 @@ final class DeezerProvider {
     // MARK: Giải luồng phát
 
     /// Luồng phát: pageTrack (gw-light) lấy TRACK_TOKEN → media.deezer.com trả danh sách URL theo định dạng.
+    /// Không cần đăng nhập: bản ẩn danh chỉ có MP3 nén; có cookie `arl` (Cài đặt → Tài khoản nhạc) mới mở FLAC HiFi.
     /// Chất lượng theo cài đặt: MP3 chọn bản nén, Lossless/Hi-Res/Tự động chọn FLAC nếu tài khoản có.
     func resolve(_ song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
-        guard isLinked, let arl = Keychain.get("deezer.arl") else {
-            completion(.failure(UpdateError(L("Chưa liên kết tài khoản Deezer."))))
-            return
-        }
+        let arl = Keychain.get("deezer.arl") ?? ""
         let trackId = song.providerTrackId
-        apiToken(arl: arl) { [weak self] tokenResult in
+        let finish: (String) -> Void = { [weak self] apiToken in
             guard let self = self else { return }
-            switch tokenResult {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let apiToken):
-                self.trackToken(arl: arl, apiToken: apiToken, trackId: trackId) { result in
-                    switch result {
-                    case .failure(let error):
-                        completion(.failure(error))
-                    case .success(let trackToken):
-                        self.streamURL(arl: arl, trackId: trackId, trackToken: trackToken, quality: quality) { urlResult in
-                            switch urlResult {
-                            case .failure(let error):
-                                completion(.failure(error))
-                            case .success(let picked):
-                                var info = StreamInfo(url: picked.url,
-                                                      userAgent: Web.desktopUA,
-                                                      mimeType: picked.flac ? "audio/flac" : "audio/mpeg",
-                                                      clientName: "Deezer \(picked.format)",
-                                                      bitrate: picked.flac ? 1411 : (picked.kbps > 0 ? picked.kbps * 1000 : 128000),
-                                                      sampleRate: 44100)
-                                info.durationSeconds = LyricsService.seconds(song.duration)
-                                self.probeLength(info) { completion(.success($0)) }
-                            }
+            self.trackToken(arl: arl, apiToken: apiToken, trackId: trackId) { result in
+                switch result {
+                case .failure(let error):
+                    completion(.failure(error))
+                case .success(let trackToken):
+                    self.streamURL(arl: arl, trackId: trackId, trackToken: trackToken, quality: quality) { urlResult in
+                        switch urlResult {
+                        case .failure(let error):
+                            completion(.failure(error))
+                        case .success(let picked):
+                            var info = StreamInfo(url: picked.url,
+                                                  userAgent: Web.desktopUA,
+                                                  mimeType: picked.flac ? "audio/flac" : "audio/mpeg",
+                                                  clientName: "Deezer \(picked.format)",
+                                                  bitrate: picked.flac ? 1411 : (picked.kbps > 0 ? picked.kbps * 1000 : 128000),
+                                                  sampleRate: 44100)
+                            info.durationSeconds = LyricsService.seconds(song.duration)
+                            self.probeLength(info) { completion(.success($0)) }
                         }
                     }
+                }
+            }
+        }
+        if arl.isEmpty {
+            // Ẩn danh: gw-light chấp nhận api_token rỗng, chỉ trả định dạng miễn phí.
+            finish("")
+        } else {
+            apiToken(arl: arl) { result in
+                switch result {
+                case .failure(let error): completion(.failure(error))
+                case .success(let token): finish(token)
                 }
             }
         }
@@ -192,7 +197,7 @@ final class DeezerProvider {
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie")
+        if !arl.isEmpty { request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie") }
         request.setValue("text/plain;charset=UTF-8", forHTTPHeaderField: "Content-Type")
         request.setValue(Web.desktopUA, forHTTPHeaderField: "User-Agent")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [])
@@ -223,7 +228,7 @@ final class DeezerProvider {
             return
         }
         var request = URLRequest(url: url)
-        request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie")
+        if !arl.isEmpty { request.setValue("arl=\(arl)", forHTTPHeaderField: "Cookie") }
         request.setValue(Web.desktopUA, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
         session.dataTask(with: request) { data, _, error in
@@ -618,5 +623,187 @@ final class TidalProvider {
             }
             DispatchQueue.main.async { completion(copy) }
         }.resume()
+    }
+}
+
+// MARK: - Spotify
+
+/// Spotify chỉ làm catalog (tìm kiếm + metadata): API không cấp link audio nên khi phát,
+/// bài "sp:" được ghép sang nguồn audio khác — thử Deezer trước (có thể lossless),
+/// không khớp thì tìm bài tương ứng trên YouTube Music.
+final class SpotifyProvider {
+    static let shared = SpotifyProvider()
+    private init() {}
+
+    private let session = URLSession(configuration: .ephemeral)
+    private var tokenCache: (token: String, expiry: Date)?
+    private let defaults = UserDefaults.standard
+
+    /// Client ID đi kèm app; có thể ghi đè trong Cài đặt → Nguồn nhạc.
+    static let fallbackClientId = "bc1ce52a11864e8bbb7e728965433b8b"
+
+    var clientId: String {
+        get {
+            let v = defaults.string(forKey: "spotify.clientId") ?? ""
+            return v.isEmpty ? SpotifyProvider.fallbackClientId : v
+        }
+        set { defaults.set(newValue, forKey: "spotify.clientId") }
+    }
+
+    var isConfigured: Bool { return !clientId.isEmpty }
+
+    // MARK: Token (client credentials)
+
+    private func accessToken(completion: @escaping (Result<String, Error>) -> Void) {
+        if let cache = tokenCache, cache.expiry > Date().addingTimeInterval(120) {
+            completion(.success(cache.token))
+            return
+        }
+        guard let url = URL(string: "https://accounts.spotify.com/api/token") else {
+            completion(.failure(UpdateError(L("Địa chỉ Spotify không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        let basic = Data("\(clientId):".utf8).base64EncodedString()
+        request.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = "grant_type=client_credentials".data(using: .utf8)
+        request.timeoutInterval = 20
+        session.dataTask(with: request) { [weak self] data, _, error in
+            guard let self = self else { return }
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  let token = json["access_token"] as? String else {
+                completion(.failure(UpdateError(L("Spotify không cấp token — kiểm tra lại Client ID."))))
+                return
+            }
+            let expires = (json["expires_in"] as? Int) ?? 3600
+            self.tokenCache = (token, Date().addingTimeInterval(TimeInterval(expires)))
+            completion(.success(token))
+        }.resume()
+    }
+
+    // MARK: Tìm kiếm (catalog công khai, không cần tài khoản nghe)
+
+    func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Nhập Spotify Client ID trong Cài đặt → Nguồn nhạc."))))
+            return
+        }
+        accessToken { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let token):
+                var c = URLComponents(string: "https://api.spotify.com/v1/search")
+                c?.queryItems = [
+                    URLQueryItem(name: "q", value: query),
+                    URLQueryItem(name: "type", value: "track"),
+                    URLQueryItem(name: "limit", value: "25"),
+                    URLQueryItem(name: "market", value: "VN")
+                ]
+                guard let url = c?.url else {
+                    completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
+                    return
+                }
+                var request = URLRequest(url: url)
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("MilYan/0.18", forHTTPHeaderField: "User-Agent")
+                self.session.dataTask(with: request) { data, _, error in
+                    if let error = error { completion(.failure(error)); return }
+                    guard let data = data,
+                          let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                          let tracks = ((json["tracks"] as? [String: Any])?["items"] as? [[String: Any]]) else {
+                        completion(.failure(UpdateError(L("Spotify trả về dữ liệu không đọc được."))))
+                        return
+                    }
+                    let songs = tracks.compactMap { self.song(from: $0) }
+                    completion(.success(songs))
+                }.resume()
+            }
+        }
+    }
+
+    private func song(from item: [String: Any]) -> Song? {
+        guard let id = item["id"] as? String, !id.isEmpty else { return nil }
+        let title = (item["name"] as? String) ?? ""
+        let artists = (item["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
+        let artist = artists.joined(separator: ", ")
+        let album = item["album"] as? [String: Any]
+        let albumTitle = album?["name"] as? String ?? ""
+        // Spotify trả nhiều kích thước ảnh, lấy ảnh nhỏ nhất đủ nét (~64px) cho thumbnail.
+        var thumb: URL?
+        if let images = album?["images"] as? [[String: Any]],
+           let smallest = images.min(by: { (($0["width"] as? Int) ?? 0) < (($1["width"] as? Int) ?? 0) }),
+           let u = smallest["url"] as? String {
+            thumb = URL(string: u)
+        }
+        let ms = (item["duration_ms"] as? Int) ?? 0
+        let seconds = ms / 1000
+        var parts = [artist]
+        if !albumTitle.isEmpty { parts.append(albumTitle) }
+        if seconds > 0 { parts.append(DeezerProvider.mmss(seconds)) }
+        return Song(videoId: "sp:\(id)", title: title, artist: artist,
+                    subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "),
+                    duration: seconds > 0 ? DeezerProvider.mmss(seconds) : nil,
+                    thumbnailURL: thumb,
+                    explicit: nil,
+                    artistId: nil)
+    }
+
+    // MARK: Giải luồng phát — ghép sang nguồn audio khác
+
+    /// Spotify không có link audio: ưu tiên bản Deezer khớp nhất (có thể FLAC lossless),
+    /// không khớp thì tìm bài tương ứng trên YouTube Music.
+    func resolve(_ song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        deezerMatch(song: song, quality: quality) { [weak self] result in
+            switch result {
+            case .success(let info):
+                completion(.success(info))
+            case .failure:
+                self?.youtubeMatch(song: song, completion: completion)
+            }
+        }
+    }
+
+    /// Tìm bài Deezer cùng tên/nghệ sĩ, độ dài lệch ≤ 12 giây.
+    private func deezerMatch(song: Song, quality: AudioQuality,
+                             completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        let want = LyricsService.seconds(song.duration)
+        DeezerProvider.shared.search("\(song.artist) \(song.title)") { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let candidates):
+                let best = candidates
+                    .filter { LyricsService.seconds($0.duration) > 0 }
+                    .min { abs(LyricsService.seconds($0.duration) - want) < abs(LyricsService.seconds($1.duration) - want) }
+                guard let match = best,
+                      want <= 0 || abs(LyricsService.seconds(match.duration) - want) <= 12 else {
+                    completion(.failure(UpdateError(L("Không tìm thấy bản Deezer khớp."))))
+                    return
+                }
+                DeezerProvider.shared.resolve(match, quality: quality, completion: completion)
+            }
+        }
+    }
+
+    /// Tìm bài YouTube Music tương ứng rồi giải luồng như bài YouTube thường.
+    private func youtubeMatch(song: Song, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        InnerTube.shared.search("\(song.title) \(song.artist)") { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let found):
+                guard let first = found.first else {
+                    completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
+                    return
+                }
+                InnerTube.shared.resolveStream(videoId: first.videoId, completion: completion)
+            }
+        }
     }
 }

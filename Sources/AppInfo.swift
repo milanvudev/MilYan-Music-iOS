@@ -64,11 +64,11 @@ enum AppSettings {
         set { defaults.set(newValue.rawValue, forKey: "audio.quality") }
     }
 
-    /// Nguồn tìm kiếm/phát đang chọn trong tab Tìm kiếm.
+    /// Nguồn tìm kiếm/phát đang chọn trong tab Tìm kiếm (mặc định Spotify — catalog, audio ghép sang nguồn khác).
     static var searchSource: MusicSourceKind {
         get {
-            let raw = defaults.string(forKey: "search.source") ?? MusicSourceKind.youtube.rawValue
-            return MusicSourceKind(rawValue: raw) ?? .youtube
+            let raw = defaults.string(forKey: "search.source") ?? MusicSourceKind.spotify.rawValue
+            return MusicSourceKind(rawValue: raw) ?? .spotify
         }
         set { defaults.set(newValue.rawValue, forKey: "search.source") }
     }

@@ -267,6 +267,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         switch AppSettings.searchSource {
         case .youtube:
             InnerTube.shared.search(query, completion: completion)
+        case .spotify:
+            SpotifyProvider.shared.search(query, completion: completion)
         case .deezer:
             DeezerProvider.shared.search(query, completion: completion)
         case .tidal:

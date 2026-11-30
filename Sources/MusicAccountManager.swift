@@ -201,7 +201,7 @@ struct RemotePlaylist {
 }
 
 /// WebView controller để capture token.
-private final class WKWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+private final class WKWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let url: URL
     let service: MusicAccountService
     var onTokenCaptured: ((String, String) -> Void)?
@@ -227,6 +227,7 @@ private final class WKWebViewController: UIViewController, WKNavigationDelegate,
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        webView.configuration.userContentController.add(self, name: "tokenHandler")
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(webView)
         
@@ -246,6 +247,7 @@ private final class WKWebViewController: UIViewController, WKNavigationDelegate,
     }
     
     @objc private func closeTapped() {
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "tokenHandler")
         onCancel?()
     }
     
@@ -261,7 +263,7 @@ private final class WKWebViewController: UIViewController, WKNavigationDelegate,
                 const [url, options] = args;
                 if (options && options.headers) {
                     const auth = options.headers['Authorization'] || options.headers['authorization'];
-                    if (auth && auth.startsWith('Bearer ')) {
+                    if (auth && auth.startsWith('Bearer ') && window.webkit.messageHandlers.tokenHandler) {
                         window.webkit.messageHandlers.tokenHandler.postMessage({
                             type: 'token',
                             token: auth.substring(7),
@@ -280,7 +282,7 @@ private final class WKWebViewController: UIViewController, WKNavigationDelegate,
                 return originalOpen.apply(this, arguments);
             };
             XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
-                if (name.toLowerCase() === 'authorization' && value.startsWith('Bearer ')) {
+                if (name.toLowerCase() === 'authorization' && value.startsWith('Bearer ') && window.webkit.messageHandlers.tokenHandler) {
                     window.webkit.messageHandlers.tokenHandler.postMessage({
                         type: 'token',
                         token: value.substring(7),

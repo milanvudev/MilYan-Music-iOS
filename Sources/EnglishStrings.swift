@@ -542,7 +542,21 @@ enum EnglishStrings {
 "Vàng": "Yellow",
 "Ngọc lam": "Teal",
 "Chàm": "Indigo",
-"Màu nhấn cố định của app. Nếu bật \"Màu nhấn theo bài hát\" thì màu lấy từ ảnh bìa vẫn được ưu tiên.": "The app's fixed accent color. If \"Accent follows the song\" is on, the color from the album art still takes priority."
+"Màu nhấn cố định của app. Nếu bật \"Màu nhấn theo bài hát\" thì màu lấy từ ảnh bìa vẫn được ưu tiên.": "The app's fixed accent color. If \"Accent follows the song\" is on, the color from the album art still takes priority.",
+"Nguồn tìm kiếm": "Search source",
+"Spotify chỉ làm catalog (tìm kiếm/metadata): khi phát, app tự ghép bài sang audio Deezer (ưu tiên, có thể lossless) rồi YouTube Music. Deezer phát không cần đăng nhập; tài khoản HiFi liên kết thêm cho FLAC lossless. Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.": "Spotify is catalog only (search/metadata): on playback the app matches audio from Deezer first (possibly lossless), then YouTube Music. Deezer plays without sign-in; a linked HiFi account adds FLAC lossless. Tidal needs a free Client ID/Secret from developer.tidal.com.",
+"Không cần đăng nhập — phát MP3. Liên kết tài khoản HiFi để mở khoá FLAC lossless.": "No sign-in needed — plays MP3. Link a HiFi account to unlock FLAC lossless.",
+"Đã liên kết: %@ (có FLAC lossless nếu gói HiFi)": "Linked: %@ (FLAC lossless if on HiFi)",
+"Đã liên kết (có FLAC lossless nếu gói HiFi)": "Linked (FLAC lossless if on HiFi)",
+"Liên kết tài khoản Deezer (HiFi)": "Link Deezer account (HiFi)",
+"Chất lượng MP3/Lossless/Hi-Res chọn ở Cài đặt → Âm thanh. Spotify/YouTube Music audio qua nguồn ghép; Deezer: không đăng nhập cho MP3, tài khoản HiFi cho FLAC lossless; Tidal: tuỳ gói có thể tới Hi-Res 24-bit/192 kHz, mức MP3 dùng AAC nén.": "Choose MP3/Lossless/Hi-Res in Settings → Audio. Spotify/YouTube Music audio comes from a matched source; Deezer: MP3 without sign-in, HiFi account for FLAC lossless; Tidal: up to 24-bit/192 kHz Hi-Res depending on plan, MP3 level uses compressed AAC.",
+"Không tìm thấy bản Deezer khớp.": "No matching Deezer version found.",
+"Không tìm thấy bản audio cho bài này.": "No audio version found for this song.",
+"Địa chỉ Spotify không hợp lệ.": "Invalid Spotify address.",
+"Spotify không cấp token — kiểm tra lại Client ID.": "Spotify didn't issue a token — check the Client ID.",
+"Spotify trả về dữ liệu không đọc được.": "Spotify returned unreadable data.",
+"Nhập Spotify Client ID trong Cài đặt → Nguồn nhạc.": "Enter a Spotify Client ID in Settings → Music sources.",
+"Deezer HiFi ✓": "Deezer HiFi ✓"
 }
 """#
 }
