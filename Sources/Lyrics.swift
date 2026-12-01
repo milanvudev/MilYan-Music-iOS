@@ -304,6 +304,12 @@ final class LyricsService {
         }
         guard let item = pick else { return nil }
         if duration > 0, let d = item["duration"] as? Double, abs(d - duration) > 15 { return nil }
+        // Ưu tiên lyricsfile (YAML của tranxuanthang/lyricsfile, có timing từng từ) trước LRC.
+        if let yaml = item["lyricsfile"] as? String, !yaml.isEmpty {
+            let parsed = LyricsFileParser.parse(yaml)
+            if let r = LyricsService.build(parsed.lines, plain: parsed.plain ?? item["plainLyrics"] as? String,
+                                           source: "LRCLIB", duration: duration) { return r }
+        }
         if let lrc = item["syncedLyrics"] as? String {
             let lines = LyricsService.parseLRC(lrc)
             if !lines.isEmpty { return LyricsResult(synced: lines, plain: item["plainLyrics"] as? String, source: "LRCLIB") }

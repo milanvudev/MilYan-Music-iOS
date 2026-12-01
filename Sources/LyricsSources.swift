@@ -545,3 +545,170 @@ extension LyricsService {
         return text.isEmpty ? nil : text
     }
 }
+
+/// Parser tối giản cho Lyricsfile (.lyricsfile.yaml, github.com/tranxuanthang/lyricsfile)
+/// — chỉ đọc cấu trúc `lines:` / `plain:` mà LRCLIB trả về, không phải YAML parser đầy đủ.
+enum LyricsFileParser {
+    static func parse(_ yaml: String) -> (lines: [LyricLine], plain: String?) {
+        let raw = yaml.components(separatedBy: .newlines)
+        var lines: [LyricLine] = []
+        var plain: String?
+        var i = 0
+        while i < raw.count {
+            if isKey(raw[i], "lines") {
+                i = parseLines(raw, from: i + 1, into: &lines)
+            } else if isKey(raw[i], "plain") {
+                let r = parsePlain(raw, from: i)
+                plain = r.text
+                i = r.next
+            } else {
+                i += 1
+            }
+        }
+        return (lines.sorted { $0.time < $1.time }, plain)
+    }
+
+    private static func indent(_ s: String) -> Int {
+        var n = 0
+        for c in s { if c == " " { n += 1 } else { break } }
+        return n
+    }
+    private static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
+    private static func isKey(_ s: String, _ key: String) -> Bool {
+        indent(s) == 0 && s.hasPrefix(key + ":")
+    }
+    private static func isDash(_ s: String) -> Bool {
+        let t = trimmed(s)
+        return t.hasPrefix("- ") || t == "-"
+    }
+    private static func unquote(_ v: String) -> String {
+        var s = v.trimmingCharacters(in: .whitespaces)
+        if s.count >= 2, s.hasPrefix("'"), s.hasSuffix("'") {
+            s = String(s.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
+        } else if s.count >= 2, s.hasPrefix("\""), s.hasSuffix("\"") {
+            s = String(s.dropFirst().dropLast())
+        }
+        return s
+    }
+    /// Tách "key: value" đầu tiên; value được phép chứa ":".
+    private static func field(_ s: String) -> (key: String, value: String)? {
+        guard let c = s.firstIndex(of: ":") else { return nil }
+        let key = trimmed(String(s[..<c]))
+        guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0 == "_" || $0.isNumber }) else { return nil }
+        return (key, unquote(String(s[s.index(after: c)...])))
+    }
+
+    private static func parseLines(_ raw: [String], from start: Int, into lines: inout [LyricLine]) -> Int {
+        var out: [LyricLine] = []
+        var i = start
+        var base = -1
+        var cur = LyricLine(time: 0, text: "")
+        var started = false
+        var lineEnd = 0.0
+        var words: [LyricWord] = []
+        var word: LyricWord?
+        var inWords = false
+
+        func flushWord() {
+            guard let w = word else { return }
+            words.append(w)
+            word = nil
+        }
+        func flushLine() {
+            flushWord()
+            defer {
+                started = false
+                words = []
+                cur = LyricLine(time: 0, text: "")
+                lineEnd = 0
+                inWords = false
+            }
+            guard started, !cur.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            var l = cur
+            let joined = words.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
+            if !words.isEmpty, !joined.isEmpty, joined == l.text.trimmingCharacters(in: .whitespaces) {
+                // Từ thiếu end_ms lấy mốc bắt đầu của từ kế, từ cuối lấy cuối dòng.
+                l.words = words.enumerated().map { idx, w in
+                    var ww = w
+                    if ww.end <= ww.start {
+                        let next = idx + 1 < words.count ? words[idx + 1].start : lineEnd
+                        ww.end = max(next > ww.start ? next : ww.start + 0.05, ww.start + 0.05)
+                    }
+                    return ww
+                }
+            }
+            out.append(l)
+        }
+        func apply(_ key: String, _ value: String) {
+            switch key {
+            case "text":
+                if inWords { word?.text = value } else { cur.text = value }
+            case "start_ms":
+                let ms = LyricsHTTP.number(value)
+                if inWords { word?.start = ms / 1000 } else { cur.time = ms / 1000 }
+            case "end_ms":
+                let ms = LyricsHTTP.number(value)
+                if inWords { word?.end = ms / 1000 } else { lineEnd = ms / 1000 }
+            case "words":
+                inWords = true
+            default:
+                break
+            }
+        }
+
+        while i < raw.count {
+            let l = raw[i]
+            // Kết thúc section khi gặp key top-level khác (plain:, metadata:...).
+            if indent(l) == 0 && !isDash(l) && l.contains(":") { break }
+            if isDash(l) {
+                let ind = indent(l)
+                if base == -1 { base = ind }
+                let content = trimmed(String(l.dropFirst(ind)).dropFirst(1))
+                if ind == base {
+                    flushLine()
+                    started = true
+                    cur = LyricLine(time: 0, text: "")
+                    if let f = field(content) { apply(f.key, f.value) }
+                } else if inWords {
+                    // Dash sâu hơn = một phần tử trong `words:`.
+                    flushWord()
+                    word = LyricWord(text: "", start: 0, end: 0)
+                    if let f = field(content) { apply(f.key, f.value) }
+                }
+            } else if !trimmed(l).isEmpty, let f = field(l), started {
+                apply(f.key, f.value)
+            }
+            i += 1
+        }
+        flushLine()
+        lines.append(contentsOf: out)
+        return i
+    }
+
+    private static func parsePlain(_ raw: [String], from i: Int) -> (text: String?, next: Int) {
+        let rest = trimmed(String(raw[i].dropFirst(6))) // bỏ "plain:"
+        var j = i + 1
+        var body: String?
+        if rest == "|" || rest == "|-" || rest == "|+" || rest == ">" || rest == ">-" || rest == ">+" || rest.isEmpty {
+            var buf: [String] = []
+            while j < raw.count {
+                let s = raw[j]
+                if indent(s) == 0 && !trimmed(s).isEmpty { break }
+                buf.append(s)
+                j += 1
+            }
+            let nonEmpty = buf.filter { !trimmed($0).isEmpty }
+            let minInd = nonEmpty.map { indent($0) }.min() ?? 0
+            let joined = buf.map { String($0.dropFirst(min(minInd, $0.count))) }
+            let sep = rest.hasPrefix(">") ? " " : "\n"
+            body = joined.joined(separator: sep)
+        } else {
+            body = unquote(rest)
+        }
+        if let b = body {
+            let t = b.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (t.isEmpty ? nil : t, j)
+        }
+        return (nil, j)
+    }
+}
