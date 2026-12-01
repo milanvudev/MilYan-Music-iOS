@@ -92,7 +92,7 @@ final class DeezerProvider {
 
     func search(_ query: String, completion: @escaping (Result<[Song], Error>) -> Void) {
         guard let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://api.deezer.com/search?q=\(q)&limit=25") else {
+              let url = URL(string: "https://api.deezer.com/search?q=\(q)&limit=100") else {
             completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
             return
         }
@@ -361,7 +361,7 @@ final class TidalProvider {
                 completion(.failure(error))
             case .success(let token):
                 guard let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                      let url = URL(string: "https://openapi.tidal.com/v2/search?query=\(q)&types=TRACKS&limit=25&offset=0") else {
+                      let url = URL(string: "https://openapi.tidal.com/v2/search?query=\(q)&types=TRACKS&limit=100&offset=0") else {
                     completion(.failure(UpdateError(L("Từ khoá tìm kiếm không hợp lệ."))))
                     return
                 }
@@ -753,7 +753,7 @@ final class SpotifyProvider {
                 c?.queryItems = [
                     URLQueryItem(name: "q", value: query),
                     URLQueryItem(name: "type", value: "track"),
-                    URLQueryItem(name: "limit", value: "25"),
+                    URLQueryItem(name: "limit", value: "50"),
                     URLQueryItem(name: "market", value: "VN")
                 ]
                 guard let url = c?.url else {

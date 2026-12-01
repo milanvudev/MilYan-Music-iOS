@@ -197,7 +197,24 @@ final class InnerTube {
                 case .failure(let error):
                     completion(.failure(error))
                 case .success(let json):
-                    completion(.success(InnerTube.parseSongs(json)))
+                    let first = InnerTube.parseSongs(json)
+                    guard let token = InnerTube.findToken(json) else {
+                        completion(.success(first))
+                        return
+                    }
+                    // Trang 2: search continuation đi qua endpoint "next".
+                    self.music("next", extra: ["continuation": token]) { r2 in
+                        DispatchQueue.main.async {
+                            guard case .success(let j2) = r2 else {
+                                completion(.success(first))
+                                return
+                            }
+                            var all = first
+                            var seen = Set(first.map { $0.videoId })
+                            for s in InnerTube.parseSongs(j2) where seen.insert(s.videoId).inserted { all.append(s) }
+                            completion(.success(all))
+                        }
+                    }
                 }
             }
         }
