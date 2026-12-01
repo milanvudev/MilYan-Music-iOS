@@ -120,6 +120,10 @@ final class LyricsService {
             self.lock.lock()
             if let best = best { self.cache[song.videoId] = best } else { self.missed.insert(song.videoId) }
             self.lock.unlock()
+            // Lời đồng bộ: xếp hàng để LyricsAlign tự căn giờ theo năng lượng âm thanh khi phát đủ lâu.
+            if let best = best, !best.synced.isEmpty {
+                LyricsAlign.queue(song: song, lines: best.synced)
+            }
             // Bài đã tải mà chưa có lời lưu sẵn (tải từ bản cũ) thì lưu luôn lần đầu lấy được.
             if let best = best, Library.shared.localURL(for: song.videoId) != nil {
                 DownloadStore.update(song.videoId) { if $0.lyrics == nil { $0.lyrics = best.stored } }
@@ -970,7 +974,9 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     @objc private func displayTick() {
-        update(time: PlayerEngine.shared.livePosition)
+        LyricsAlign.maybeAnalyze()
+        update(time: PlayerEngine.shared.livePosition,
+               offset: LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId))
     }
 
     var lineTexts: [String] { return lines.map { $0.text } }
@@ -1061,13 +1067,13 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             if lines[mid].time <= adjustedTime + 0.03 { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         if idx != current {
-            changeCurrent(to: idx, time: time)
+            changeCurrent(to: idx, time: adjustedTime)
         }
         if dotsShown {
             if idx < 0 {
                 dotsView.isHidden = false
                 dotsView.alpha = 1
-                dotsView.update(progress: time / max(0.5, lines[0].time), time: time)
+                dotsView.update(progress: adjustedTime / max(0.5, lines[0].time), time: adjustedTime)
             } else {
                 dotsView.dismiss()
             }
@@ -1085,7 +1091,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         if current >= 0, let cell = table.cellForRow(at: IndexPath(row: current, section: 0)) as? LyricCell {
-            cell.showActive(time: time)
+            cell.showActive(time: adjustedTime)
         }
     }
 

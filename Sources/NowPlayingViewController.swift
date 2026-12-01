@@ -1080,7 +1080,7 @@ final class NowPlayingViewController: UIViewController {
     private func loadLyrics() {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong, lyricsVideoId != song.videoId else {
-            lyricsView.update(time: engine.livePosition, offset: AppSettings.lyricOffset)
+            lyricsView.update(time: engine.livePosition, offset: LyricsAlign.totalOffset(for: engine.currentSong?.videoId))
             applyTranslation(manual: false)
             return
         }
@@ -1089,7 +1089,7 @@ final class NowPlayingViewController: UIViewController {
         LyricsService.shared.lyrics(for: song, durationHint: engine.duration) { [weak self] result in
             guard let self = self, self.lyricsVideoId == song.videoId else { return }
             self.lyricsView.show(result)
-            self.lyricsView.update(time: PlayerEngine.shared.livePosition, offset: AppSettings.lyricOffset)
+            self.lyricsView.update(time: PlayerEngine.shared.livePosition, offset: LyricsAlign.totalOffset(for: song.videoId))
             self.applyTranslation(manual: false)
         }
     }

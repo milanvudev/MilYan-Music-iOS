@@ -123,6 +123,7 @@ final class ReverbDSP {
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
+        AudioEnergy.shared.prepare(sampleRate: asbd.mSampleRate)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
@@ -144,7 +145,11 @@ final class ReverbDSP {
                 i += stride
             }
         }
-        if n > 0 { ReverbParams.shared.level = sqrt(sum / Float(n)) }
+        if n > 0 {
+            let rms = sqrt(sum / Float(n))
+            ReverbParams.shared.level = rms
+            AudioEnergy.shared.record(rms: rms, frames: frames)
+        }
     }
 
     /// Giảm giọng hát bằng mid/side: giọng thường ở kênh giữa, nhạc cụ ở hai bên.

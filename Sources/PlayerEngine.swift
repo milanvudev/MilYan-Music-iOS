@@ -513,7 +513,8 @@ final class PlayerEngine: NSObject {
         }
         guard let item = player?.currentItem else { return }
         let wantReverb = ReverbSettings.enabled
-        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled
+        // Tap luôn gắn: ngoài reverb/EQ/cảm ứng nhạc, nó còn nuôi AudioEnergy để tự căn giờ lời.
+        let wantTap = true
         // Đảm bảo reverb thật sự tắt khi tap chỉ gắn để đo mức.
         ReverbParams.shared.wet = wantReverb ? ReverbSettings.amount : 0
         guard wantReverb || wantTap else {
@@ -521,13 +522,12 @@ final class PlayerEngine: NSObject {
             reverbItem = nil
             return
         }
-        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức (cảm ứng nhạc)")
+        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức âm thanh")
         if reverbItem === item { return }
         let asset = item.asset
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
             DispatchQueue.main.async {
-                guard let self = self, item === self.player?.currentItem,
-                      (ReverbSettings.enabled || MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled), self.reverbItem !== item else { return }
+                guard let self = self, item === self.player?.currentItem, self.reverbItem !== item else { return }
                 guard asset.statusOfValue(forKey: "tracks", error: nil) == .loaded,
                       let track = asset.tracks(withMediaType: .audio).first else {
                     ReverbParams.shared.status = L("Không áp dụng được: không đọc được rãnh âm thanh của bài")
@@ -568,6 +568,7 @@ final class PlayerEngine: NSObject {
             }
             isLoading = false
             isPlaying = !restoreOnReady
+            AudioEnergy.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
