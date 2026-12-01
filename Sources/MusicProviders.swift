@@ -35,18 +35,42 @@ extension Song {
 }
 
 /// Điều phối giải luồng phát theo nguồn của bài hát.
+/// Nguồn ngoài (Deezer/Tidal/Spotify) phát trực tiếp khi được; thất bại thì
+/// tự fallback sang bản YouTube Music tương ứng — đường phát đã kiểm chứng ổn định.
 enum StreamResolver {
     static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         let quality = AppSettings.audioQuality
         switch song.musicSource {
         case .spotify:
-            SpotifyProvider.shared.resolve(song, quality: quality, completion: completion)
+            SpotifyProvider.shared.resolve(song, quality: quality) { result in
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+            }
         case .deezer:
-            DeezerProvider.shared.resolve(song, quality: quality, completion: completion)
+            DeezerProvider.shared.resolve(song, quality: quality) { result in
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+            }
         case .tidal:
-            TidalProvider.shared.resolve(song, quality: quality, completion: completion)
+            TidalProvider.shared.resolve(song, quality: quality) { result in
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+            }
         case .youtube:
             InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate, completion: completion)
+        }
+    }
+
+    /// Tìm bài YouTube Music tương ứng theo tên + nghệ sĩ rồi giải luồng.
+    private static func youtubeMatch(_ song: Song, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        InnerTube.shared.search("\(song.title) \(song.artist)") { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let found):
+                guard let first = found.first else {
+                    completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
+                    return
+                }
+                InnerTube.shared.resolveStream(videoId: first.videoId, completion: completion)
+            }
         }
     }
 }

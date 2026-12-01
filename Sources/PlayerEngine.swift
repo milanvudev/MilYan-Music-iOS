@@ -99,8 +99,8 @@ final class PlayerEngine: NSObject {
               saved.index >= 0, saved.index < saved.songs.count else { return }
         queue = saved.songs
         index = saved.index
-        restoreOnReady = true
-        startCurrent()
+        // Không tự phát lại: chỉ khôi phục hàng đợi ở trạng thái tạm dừng.
+        // Tránh crash-loop khi mở app nếu bài đang nghe gây lỗi khi tải/phát.
         pendingSeek = max(0, saved.position)
         postState()
     }
@@ -244,9 +244,14 @@ final class PlayerEngine: NSObject {
     }
 
     func resume() {
-        guard let player = player, !isLoading else { return }
+        // Hàng đợi khôi phục chưa từng start: bấm play lần đầu thì tải bài hiện tại.
+        if player == nil {
+            if currentSong != nil { startCurrent() }
+            return
+        }
+        guard !isLoading else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
-        player.play()
+        player?.play()
         isPlaying = true
         postState()
         updateNowPlayingInfo()
