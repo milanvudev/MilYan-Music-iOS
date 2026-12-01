@@ -43,15 +43,15 @@ enum StreamResolver {
         switch song.musicSource {
         case .spotify:
             SpotifyProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
             }
         case .deezer:
             DeezerProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
             }
         case .tidal:
             TidalProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion) }
+                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
             }
         case .youtube:
             InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate, completion: completion)
