@@ -273,10 +273,37 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         case .spotify:
             SpotifyProvider.shared.search(query, completion: rawCompletion)
         case .deezer:
-            DeezerProvider.shared.search(query, completion: rawCompletion)
+            searchDeezerWithYouTube(query, completion: rawCompletion)
         case .tidal:
             TidalProvider.shared.search(query, completion: rawCompletion)
         }
+    }
+
+    /// Deezer làm nguồn chính nhưng catalog thiếu nhạc Việt/remix → gộp thêm kết quả
+    /// YouTube Music (chạy song song), khử trùng theo tên bài + nghệ sĩ.
+    private func searchDeezerWithYouTube(_ query: String,
+                                         completion: @escaping (Result<[Song], Error>) -> Void) {
+        DeezerProvider.shared.search(query) { [weak self] dzResult in
+            InnerTube.shared.search(query) { ytResult in
+                switch (dzResult, ytResult) {
+                case (.failure(let e), .failure):
+                    completion(.failure(e))
+                case (.success(let dz), .failure):
+                    completion(.success(dz))
+                case (.failure, .success(let yt)):
+                    completion(.success(yt))
+                case (.success(let dz), .success(let yt)):
+                    var seen = Set(dz.map { Self.dedupKey($0) })
+                    var all = dz
+                    for s in yt where seen.insert(Self.dedupKey(s)).inserted { all.append(s) }
+                    completion(.success(all))
+                }
+            }
+        }
+    }
+
+    private static func dedupKey(_ s: Song) -> String {
+        (s.title + "|" + s.artist).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
     }
 
     /// Gõ tên bài tiếng Việt → dịch sang tiếng Trung rồi tìm bản gốc (vd "biển hoa" → 《》 của Jay Chou).
