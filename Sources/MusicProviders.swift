@@ -639,8 +639,9 @@ final class SpotifyProvider {
     private var tokenCache: (token: String, expiry: Date)?
     private let defaults = UserDefaults.standard
 
-    /// Client ID đi kèm app; có thể ghi đè trong Cài đặt → Nguồn nhạc.
+    /// Client ID/Secret đi kèm app; có thể ghi đè trong Cài đặt → Nguồn nhạc.
     static let fallbackClientId = "bc1ce52a11864e8bbb7e728965433b8b"
+    static let fallbackClientSecret = "79ed682c167f48d48811d19398c4b1fd"
 
     var clientId: String {
         get {
@@ -651,7 +652,10 @@ final class SpotifyProvider {
     }
 
     var clientSecret: String {
-        get { return (defaults.string(forKey: "spotify.clientSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        get {
+            let v = (defaults.string(forKey: "spotify.clientSecret") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return v.isEmpty ? SpotifyProvider.fallbackClientSecret : v
+        }
         set { defaults.set(newValue, forKey: "spotify.clientSecret") }
     }
 
