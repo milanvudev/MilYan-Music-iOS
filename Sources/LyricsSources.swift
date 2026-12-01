@@ -204,7 +204,7 @@ extension LyricsService {
         return out
     }
 
-    private static func build(_ lines: [LyricLine], plain: String? = nil, source: String, duration: Double) -> LyricsResult? {
+    static func build(_ lines: [LyricLine], plain: String? = nil, source: String, duration: Double) -> LyricsResult? {
         let sorted = lines.sorted { $0.time < $1.time }
         if !sorted.isEmpty && fits(sorted, duration: duration) {
             return LyricsResult(synced: sorted, plain: plain, source: source)
@@ -602,31 +602,35 @@ enum LyricsFileParser {
         var out: [LyricLine] = []
         var i = start
         var base = -1
-        var cur = LyricLine(time: 0, text: "")
-        var started = false
+        var lineText = ""
+        var lineTime = 0.0
         var lineEnd = 0.0
+        var started = false
         var words: [LyricWord] = []
-        var word: LyricWord?
+        var wText = ""
+        var wStart = 0.0
+        var wEnd = 0.0
+        var hasWord = false
         var inWords = false
 
         func flushWord() {
-            guard let w = word else { return }
-            words.append(w)
-            word = nil
+            guard hasWord else { return }
+            words.append(LyricWord(text: wText, start: wStart, end: wEnd))
+            hasWord = false
+            wText = ""; wStart = 0; wEnd = 0
         }
         func flushLine() {
             flushWord()
             defer {
                 started = false
                 words = []
-                cur = LyricLine(time: 0, text: "")
-                lineEnd = 0
+                lineText = ""; lineTime = 0; lineEnd = 0
                 inWords = false
             }
-            guard started, !cur.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-            var l = cur
+            guard started, !lineText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            var l = LyricLine(time: lineTime, text: lineText)
             let joined = words.map { $0.text }.joined().trimmingCharacters(in: .whitespaces)
-            if !words.isEmpty, !joined.isEmpty, joined == l.text.trimmingCharacters(in: .whitespaces) {
+            if !words.isEmpty, !joined.isEmpty, joined == lineText.trimmingCharacters(in: .whitespaces) {
                 // Từ thiếu end_ms lấy mốc bắt đầu của từ kế, từ cuối lấy cuối dòng.
                 l.words = words.enumerated().map { idx, w in
                     var ww = w
@@ -642,13 +646,13 @@ enum LyricsFileParser {
         func apply(_ key: String, _ value: String) {
             switch key {
             case "text":
-                if inWords { word?.text = value } else { cur.text = value }
+                if inWords { wText = value } else { lineText = value }
             case "start_ms":
-                let ms = LyricsHTTP.number(value)
-                if inWords { word?.start = ms / 1000 } else { cur.time = ms / 1000 }
+                let ms = LyricsHTTP.number(value) / 1000
+                if inWords { wStart = ms } else { lineTime = ms }
             case "end_ms":
-                let ms = LyricsHTTP.number(value)
-                if inWords { word?.end = ms / 1000 } else { lineEnd = ms / 1000 }
+                let ms = LyricsHTTP.number(value) / 1000
+                if inWords { wEnd = ms } else { lineEnd = ms }
             case "words":
                 inWords = true
             default:
@@ -663,16 +667,16 @@ enum LyricsFileParser {
             if isDash(l) {
                 let ind = indent(l)
                 if base == -1 { base = ind }
-                let content = trimmed(String(l.dropFirst(ind)).dropFirst(1))
+                let content = trimmed(String(String(l.dropFirst(ind)).dropFirst(1)))
                 if ind == base {
                     flushLine()
                     started = true
-                    cur = LyricLine(time: 0, text: "")
+                    lineText = ""; lineTime = 0; lineEnd = 0
                     if let f = field(content) { apply(f.key, f.value) }
                 } else if inWords {
                     // Dash sâu hơn = một phần tử trong `words:`.
                     flushWord()
-                    word = LyricWord(text: "", start: 0, end: 0)
+                    hasWord = true
                     if let f = field(content) { apply(f.key, f.value) }
                 }
             } else if !trimmed(l).isEmpty, let f = field(l), started {
