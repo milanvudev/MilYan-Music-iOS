@@ -180,6 +180,71 @@ final class TTMLParser: NSObject, XMLParserDelegate {
 }
 
 extension LyricsService {
+    // MARK: - 0. Apple Music (amp-api, ưu tiên chính)
+
+    /// Developer token của music.apple.com — cùng cách AccountSync lấy, cache chung key.
+    private static func appleDevToken() -> String? {
+        let d = UserDefaults.standard
+        if let t = d.string(forKey: "acct.apple.dev"), !t.isEmpty { return t }
+        guard let home = Web.string(URL(string: "https://music.apple.com/vn/browse")!) else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: "(/assets/[A-Za-z0-9_\\-\\.]+\\.js)", options: []) else { return nil }
+        let ns = home.text as NSString
+        let paths = regex.matches(in: home.text, options: [], range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+        for path in paths {
+            guard let url = URL(string: "https://music.apple.com" + path), let js = Web.string(url) else { continue }
+            if let token = Web.firstMatch("(eyJh[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+)", in: js.text) {
+                d.set(token, forKey: "acct.apple.dev")
+                return token
+            }
+        }
+        return nil
+    }
+
+    private static func appleHeaders(_ dev: String) -> [String: String] {
+        var h = ["Authorization": "Bearer \(dev)",
+                 "Origin": "https://music.apple.com",
+                 "Referer": "https://music.apple.com/"]
+        if let mut = Keychain.get("apple.mut") { h["media-user-token"] = mut }
+        return h
+    }
+
+    /// Lời Apple Music: tìm bài trong catalog → lấy TTML (syllable-lyrics có timing từng từ,
+    /// fallback lyrics từng dòng). Cần developer token scrape từ music.apple.com, không cần tài khoản.
+    func fromAppleMusic(_ song: Song, duration: Double) -> LyricsResult? {
+        guard let dev = LyricsService.appleDevToken() else { return nil }
+        let title = LyricsService.cleanTitle(song.title)
+        let artist = LyricsService.cleanArtist(song.artist)
+        let storefront = "vn"
+        guard let searchURL = LyricsHTTP.url("https://amp-api.music.apple.com/v1/catalog/\(storefront)/search",
+                                             [("term", "\(title) \(artist)"), ("types", "songs"), ("limit", "6")]),
+              let json = LyricsHTTP.json(searchURL, headers: LyricsService.appleHeaders(dev)) as? [String: Any],
+              let songsObj = (json["results"] as? [String: Any])?["songs"] as? [String: Any],
+              let items = songsObj["data"] as? [[String: Any]] else { return nil }
+        for item in items {
+            guard let songId = item["id"] as? String,
+                  let attrs = item["attributes"] as? [String: Any],
+                  let name = attrs["name"] as? String, LyricsService.titleLike(name, title) else { continue }
+            let ms = LyricsHTTP.number(attrs["durationInMillis"]) / 1000
+            if duration > 0 && ms > 0 && abs(ms - duration) > 10 { continue }
+            for lrcType in ["syllable-lyrics", "lyrics"] {
+                guard let lurl = URL(string: "https://amp-api.music.apple.com/v1/catalog/\(storefront)/songs/\(songId)/\(lrcType)?l=vi&extend=ttmlLocalizations"),
+                      let lj = LyricsHTTP.json(lurl, headers: LyricsService.appleHeaders(dev)) as? [String: Any],
+                      let data = lj["data"] as? [[String: Any]], let first = data.first,
+                      let a = first["attributes"] as? [String: Any] else { continue }
+                var ttml = a["ttml"] as? String
+                if ttml == nil, let loc = a["ttmlLocalizations"] as? String,
+                   let locData = loc.data(using: .utf8),
+                   let locObj = try? JSONSerialization.jsonObject(with: locData) as? [String: Any] {
+                    ttml = (locObj["vi"] as? String) ?? locObj.values.compactMap { $0 as? String }.first
+                }
+                guard let xml = ttml, !xml.isEmpty else { continue }
+                let lines = TTMLParser.parse(xml)
+                if let r = LyricsService.build(lines, source: "Apple Music", duration: duration) { return r }
+            }
+        }
+        return nil
+    }
+
     // MARK: - Tiện ích chung
 
     fileprivate static func titleLike(_ a: String, _ b: String) -> Bool {

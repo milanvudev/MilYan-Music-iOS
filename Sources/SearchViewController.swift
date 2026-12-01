@@ -293,9 +293,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 case (.failure, .success(let yt)):
                     completion(.success(yt))
                 case (.success(let dz), .success(let yt)):
-                    var seen = Set(dz.map { Self.dedupKey($0) })
-                    var all = dz
-                    for s in yt where seen.insert(Self.dedupKey(s)).inserted { all.append(s) }
+                    // Truy vấn tiếng Việt: YouTube có nhiều nhạc Việt/remix hơn Deezer → đứng trước.
+                    // Truy vấn khác: Deezer (metadata/ảnh đẹp, có lossless) đứng trước.
+                    let vietnamese = Self.looksVietnamese(query)
+                    let primary = vietnamese ? yt : dz
+                    let secondary = vietnamese ? dz : yt
+                    var seen = Set(primary.map { Self.dedupKey($0) })
+                    var all = primary
+                    for s in secondary where seen.insert(Self.dedupKey(s)).inserted { all.append(s) }
                     completion(.success(all))
                 }
             }
@@ -359,8 +364,10 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let candidates = Array(songs.prefix(30))
         AppleHaptics.supportedSongs(from: candidates) { [weak self] supported in
             guard let self = self, token == self.hapticsToken, self.mode == .results else { return }
-            // Giữ đúng thứ tự kết quả tìm kiếm.
-            let order = Dictionary(uniqueKeysWithValues: self.songs.enumerated().map { ($0.element.videoId, $0.offset) })
+            // Giữ đúng thứ tự kết quả tìm kiếm. uniqueKeysWithValues crash khi trùng
+            // videoId (kết quả gộp nhiều nguồn có thể trùng) → gom an toàn.
+            var order: [String: Int] = [:]
+            for (i, s) in self.songs.enumerated() where order[s.videoId] == nil { order[s.videoId] = i }
             self.hapticsSongs = supported.sorted { (order[$0.videoId] ?? 0) < (order[$1.videoId] ?? 0) }
             self.tableView.reloadData()
             if self.hapticsOnly {

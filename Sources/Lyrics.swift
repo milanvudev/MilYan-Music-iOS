@@ -72,19 +72,21 @@ final class LyricsService {
         if known { completion(nil); return }
         DispatchQueue.global(qos: .userInitiated).async {
             let duration = durationHint > 0 ? durationHint : LyricsService.seconds(song.duration)
-            // Hỏi song song cả 10 nguồn, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
+            // Hỏi song song các nguồn, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
+            // Thứ tự ưu tiên khi ngang chất lượng: Apple Music trước, LRCLIB (lyricsfile) xếp phụ.
             let sources: [(String, Int, () -> LyricsResult?)] = [
-                ("Spicy Lyrics", 0, { self.fromSpicyLyrics(song, duration: duration) }),
-                ("BiniLyrics", 1, { self.fromBiniLyrics(song, duration: duration) }),
-                ("Musixmatch", 2, { self.fromMusixmatch(song, duration: duration) }),
-                ("Unison", 3, { self.fromUnison(song, duration: duration) }),
-                ("YouLy+", 4, { self.fromYouLyPlus(song, duration: duration) }),
-                ("SimpMusic", 5, { self.fromSimpMusic(song) }),
-                ("NetEase", 6, { self.fromNetEase(song, duration: duration) }),
-                ("LRCLIB", 7, { self.fromLRCLIB(song, duration: duration) }),
+                ("Apple Music", 0, { self.fromAppleMusic(song, duration: duration) }),
+                ("Spicy Lyrics", 1, { self.fromSpicyLyrics(song, duration: duration) }),
+                ("BiniLyrics", 2, { self.fromBiniLyrics(song, duration: duration) }),
+                ("Musixmatch", 3, { self.fromMusixmatch(song, duration: duration) }),
+                ("Unison", 4, { self.fromUnison(song, duration: duration) }),
+                ("YouLy+", 5, { self.fromYouLyPlus(song, duration: duration) }),
+                ("SimpMusic", 6, { self.fromSimpMusic(song) }),
+                ("NetEase", 7, { self.fromNetEase(song, duration: duration) }),
                 ("QQ Music", 8, { self.fromQQMusic(song, duration: duration) }),
                 ("KuGou", 9, { self.fromKuGou(song, duration: duration) }),
-                ("Genius", 10, { self.fromGenius(song, duration: duration) })
+                ("LRCLIB", 10, { self.fromLRCLIB(song, duration: duration) }),
+                ("Genius", 11, { self.fromGenius(song, duration: duration) })
             ]
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
