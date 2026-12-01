@@ -633,12 +633,10 @@ enum LyricsFileParser {
             if !words.isEmpty, !joined.isEmpty, joined == lineText.trimmingCharacters(in: .whitespaces) {
                 // Từ thiếu end_ms lấy mốc bắt đầu của từ kế, từ cuối lấy cuối dòng.
                 l.words = words.enumerated().map { idx, w in
-                    var ww = w
-                    if ww.end <= ww.start {
-                        let next = idx + 1 < words.count ? words[idx + 1].start : lineEnd
-                        ww.end = max(next > ww.start ? next : ww.start + 0.05, ww.start + 0.05)
-                    }
-                    return ww
+                    guard w.end <= w.start else { return w }
+                    let next = idx + 1 < words.count ? words[idx + 1].start : lineEnd
+                    return LyricWord(text: w.text, start: w.start,
+                                     end: max(next > w.start ? next : w.start + 0.05, w.start + 0.05))
                 }
             }
             out.append(l)
