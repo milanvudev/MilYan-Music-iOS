@@ -16,7 +16,7 @@
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <color key="backgroundColor" red="0.11372549" green="0.11372549" blue="0.11372549" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <subviews>
-                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="MochyLogo" translatesAutoresizingMaskIntoConstraints="NO" id="Lg1-Ab-c01">
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="MilYanLogo" translatesAutoresizingMaskIntoConstraints="NO" id="Lg1-Ab-c01">
                                 <rect key="frame" x="139.5" y="285.5" width="96" height="96"/>
                                 <constraints>
                                     <constraint firstAttribute="width" constant="96" id="Lg1-W"/>
@@ -36,6 +36,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="MochyLogo" width="96" height="96"/>
+        <image name="MilYanLogo" width="96" height="96"/>
     </resources>
 </document>

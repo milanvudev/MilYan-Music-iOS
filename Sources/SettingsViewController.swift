@@ -216,7 +216,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .uiStyle:
             cell.textLabel?.text = L("Kiểu giao diện")
             // Thêm UISegmentedControl để chọn kiểu giao diện
-            let control = UISegmentedControl(items: [L("Mochy"), L("Apple Music")])
+            let control = UISegmentedControl(items: [L("MilYan"), L("Apple Music")])
             control.selectedSegmentIndex = UIStyle.appleMusic ? 1 : 0
             control.addTarget(self, action: #selector(uiStyleChanged(_:)), for: .valueChanged)
             cell.accessoryView = control

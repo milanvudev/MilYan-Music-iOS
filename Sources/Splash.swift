@@ -32,7 +32,7 @@ final class SplashView: UIView {
     private var homeReady = false
     private var finishing = false
 
-    static func logoImage() -> UIImage? { return UIImage(named: "MochyLogo") }
+    static func logoImage() -> UIImage? { return UIImage(named: "MilYanLogo") }
 
     static func show(on window: UIWindow) {
         let v = SplashView(frame: window.bounds)

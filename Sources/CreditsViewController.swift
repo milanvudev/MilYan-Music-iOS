@@ -22,7 +22,7 @@ private final class CreditsHeaderView: UIView {
         gradient.gradientLayer.endPoint = CGPoint(x: 1, y: 1)
         addSubview(gradient)
 
-        logo.image = UIImage(named: "MochyLogo")?.withRenderingMode(.alwaysTemplate)
+        logo.image = UIImage(named: "MilYanLogo")?.withRenderingMode(.alwaysTemplate)
         logo.tintColor = UIColor.white.withAlphaComponent(0.95)
         logo.contentMode = .scaleAspectFit
         addSubview(logo)
