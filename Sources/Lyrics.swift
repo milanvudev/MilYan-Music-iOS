@@ -113,10 +113,36 @@ final class LyricsService {
                 if r.synced.contains(where: { !$0.words.isEmpty }) { return 3 }
                 return r.synced.isEmpty ? 1 : 2
             }
-            let best = snapshot.sorted { a, b in
+            let sorted = snapshot.sorted { a, b in
                 let ra = rank(a.1), rb = rank(b.1)
                 return ra != rb ? ra > rb : a.0 < b.0
-            }.first?.1
+            }
+            // Chọn bản đầu tiên "khả thi": lời đồng bộ của sai phiên bản (live/remix/bản cắt)
+            // có timestamp lệch hẳn — rank cao cũng vô ích nếu timing không thể đúng.
+            func plausible(_ r: LyricsResult) -> Bool {
+                let s = r.synced
+                if s.isEmpty { return true }   // lời thường luôn chấp nhận
+                guard s.count >= 4 else { return false }
+                if duration > 60 {
+                    let last = s[s.count - 1].time
+                    // Lời kết thúc quá sớm hoặc quá muộn so với độ dài bài → sai bản.
+                    if last < duration * 0.4 || last > duration + 20 { return false }
+                }
+                // Quá thưa so với độ dài bài (trung bình >18s/dòng) → nghi sai bản.
+                if duration > 0 && s.count < max(4, Int(duration / 18)) { return false }
+                // Thời gian phải gần như tăng dần.
+                var bad = 0
+                for i in 1..<s.count where s[i].time < s[i - 1].time - 0.5 { bad += 1 }
+                return bad <= s.count / 10 + 1
+            }
+            var best = sorted.first { plausible($0.1) }?.1
+            if best == nil, let fallback = sorted.first?.1 {
+                // Mọi bản đồng bộ đều khả nghi: chỉ giữ phần lời thường, bỏ timestamp sai.
+                best = fallback.synced.isEmpty ? fallback
+                    : LyricsResult(synced: [],
+                                   plain: fallback.plain ?? fallback.synced.map { $0.text }.joined(separator: "\n"),
+                                   source: fallback.source)
+            }
             self.lock.lock()
             if let best = best { self.cache[song.videoId] = best } else { self.missed.insert(song.videoId) }
             self.lock.unlock()
@@ -1066,6 +1092,20 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             let mid = (lo + hi) / 2
             if lines[mid].time <= adjustedTime + 0.03 { idx = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
+        // Bài đã tự căn ở lượt 2 có độ lệch riêng từng dòng: dò lại quanh idx vì thời
+        // gian hiệu lực của dòng = time gốc + shift (lệch khỏi offset toàn cục ±2.5s).
+        var lineShift = 0.0
+        if let shifts = LyricsAlign.lineShifts(for: PlayerEngine.shared.currentSong?.videoId,
+                                             count: lines.count,
+                                             first: lines[0].time, last: lines[lines.count - 1].time) {
+            if idx >= 0 {
+                var best = idx
+                let from = max(0, idx - 8), to = min(lines.count - 1, idx + 8)
+                for j in from...to where lines[j].time + shifts[j] <= adjustedTime + 0.03 { best = j }
+                idx = best
+                lineShift = shifts[idx]
+            }
+        }
         if idx != current {
             changeCurrent(to: idx, time: adjustedTime)
         }
@@ -1091,7 +1131,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         if current >= 0, let cell = table.cellForRow(at: IndexPath(row: current, section: 0)) as? LyricCell {
-            cell.showActive(time: adjustedTime)
+            cell.showActive(time: adjustedTime - lineShift)
         }
     }
 

@@ -51,31 +51,60 @@ final class AudioEnergy {
 }
 
 /// Tự căn giờ lời theo nhạc: so timestamp các dòng lời với điểm năng lượng âm thanh tăng
-/// rồi dịch cả bài cho khớp. Offset học được lưu theo từng bài (UserDefaults) và cộng
-/// với mức chỉnh tay toàn cục.
+/// rồi dịch cả bài (và từng dòng) cho khớp. Chạy 2 lượt: sớm (~30 giây) chỉ tìm offset
+/// toàn cục để sửa ngay; lượt 2 khi đã phát quá nửa bài thì phân tích toàn bộ và tính
+/// thêm độ lệch riêng từng dòng (bắt trường hợp lời bị trôi dần). Offset lưu theo bài.
 enum LyricsAlign {
     private static let defaults = UserDefaults.standard
     private static let storeKey = "lyrics.autoOffset.v1"
+    private static let shiftStoreKey = "lyrics.lineShift.v1"
     private static let lock = NSLock()
     private static var pending: (song: Song, lines: [LyricLine])?
-    private static var analyzed: Set<String> = []
+    private static var done: Set<String> = []
+    private static var analyzing = false
+    private static var lastTry: [String: TimeInterval] = [:]
+    private static var shiftCache: [String: (times: [Double], shifts: [Double])] = [:]
+    private static var shiftStoreLoaded = false
 
-    private static func store() -> [String: Double] {
+    private static func offsetStore() -> [String: Double] {
         return defaults.dictionary(forKey: storeKey) as? [String: Double] ?? [:]
     }
 
     /// Offset tự học đã lưu của bài (giây; dương = lời chạy sớm, cần chậm lại).
     static func storedOffset(for videoId: String) -> Double {
-        return store()[videoId] ?? 0
+        return offsetStore()[videoId] ?? 0
     }
 
     private static func hasStored(_ videoId: String) -> Bool {
-        return store()[videoId] != nil
+        return offsetStore()[videoId] != nil
     }
 
     /// Offset tổng áp cho view lời: chỉnh tay toàn cục + offset tự học của bài.
     static func totalOffset(for videoId: String?) -> Double {
         return AppSettings.lyricOffset + (videoId.map { storedOffset(for: $0) } ?? 0)
+    }
+
+    /// Độ lệch riêng của từng dòng so với offset toàn cục (giây), đã được làm mượt.
+    /// Trả nil nếu dữ liệu không khớp bản lời đang hiển thị (khác số dòng/khác mốc giờ).
+    static func lineShifts(for videoId: String?, count: Int, first: Double, last: Double) -> [Double]? {
+        guard let vid = videoId else { return nil }
+        lock.lock()
+        if !shiftStoreLoaded {
+            shiftStoreLoaded = true
+            if let smap = defaults.dictionary(forKey: shiftStoreKey) as? [String: [String: Any]] {
+                for (key, value) in smap {
+                    if let t = value["t"] as? [Double], let s = value["s"] as? [Double] {
+                        shiftCache[key] = (t, s)
+                    }
+                }
+            }
+        }
+        let entry = shiftCache[vid]
+        lock.unlock()
+        guard let e = entry, e.shifts.count == count, count > 0,
+              abs((e.times.first ?? 0) - first) < 0.6,
+              abs((e.times.last ?? 0) - last) < 0.6 else { return nil }
+        return e.shifts
     }
 
     /// Ghi nhận bản lời đồng bộ để lát nữa phân tích khi đã đủ dữ liệu âm thanh.
@@ -85,29 +114,69 @@ enum LyricsAlign {
         lock.lock(); pending = (song, lines); lock.unlock()
     }
 
-    /// Gọi mỗi khung hình khi màn lời đang hiện: đủ ~30 giây âm thanh thì phân tích một lần.
+    /// Gọi mỗi khung hình khi màn lời đang hiện.
+    /// Lượt 1: đủ ~30 giây → chỉ offset toàn cục. Lượt 2: đã phát quá nửa bài → offset
+    /// toàn cục tinh chỉnh + độ lệch từng dòng. Phân tích chạy trên luồng nền.
     static func maybeAnalyze() {
         lock.lock()
         let p = pending
+        let busy = analyzing
         lock.unlock()
-        guard let p = p, !analyzed.contains(p.song.videoId),
-              AudioEnergy.shared.coveredSeconds > 30 else { return }
+        guard let p = p, !busy else { return }
+        let vid = p.song.videoId
+        let covered = AudioEnergy.shared.coveredSeconds
+        let duration = PlayerEngine.shared.duration
+        let wantSecond = duration > 0 ? covered > max(90, duration * 0.55) : covered > 150
         lock.lock()
-        analyzed.insert(p.song.videoId)
-        pending = nil
+        let didFirst = done.contains(vid + "#1")
+        let didSecond = done.contains(vid + "#2")
+        let last = lastTry[vid] ?? 0
+        lock.unlock()
+        guard covered > 30, !didFirst || (!didSecond && wantSecond) else { return }
+        // Phân tích thất bại (chưa đủ câu hát trong vùng đã thu) sẽ được thử lại — tiết chế 5 giây/lần.
+        let now = Date().timeIntervalSince1970
+        guard now - last > 5 else { return }
+        let secondPass = didFirst
+        lock.lock()
+        lastTry[vid] = now
+        analyzing = true
+        done.insert(vid + (secondPass ? "#2" : "#1"))
+        if secondPass { pending = nil }
         lock.unlock()
         let env = AudioEnergy.shared.envelope()
+        let lines = p.lines
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let offset = analyze(lines: p.lines, env: env) else { return }
-            var map = store()
-            map[p.song.videoId] = offset
+            defer { lock.lock(); analyzing = false; lock.unlock() }
+            guard let result = analyze(lines: lines, env: env) else {
+                // Lượt 1 thất bại: mở lại cờ để thử lại khi có thêm dữ liệu âm thanh.
+                if !secondPass {
+                    lock.lock(); done.remove(vid + "#1"); lock.unlock()
+                }
+                return
+            }
+            var map = offsetStore()
+            map[vid] = result.global
             defaults.set(map, forKey: storeKey)
+            guard secondPass else { return }
+            var smap = defaults.dictionary(forKey: shiftStoreKey) as? [String: [String: Any]] ?? [:]
+            smap[vid] = ["t": lines.map { $0.time }, "s": result.shifts]
+            defaults.set(smap, forKey: shiftStoreKey)
+            lock.lock()
+            shiftCache[vid] = (lines.map { $0.time }, result.shifts)
+            lock.unlock()
         }
     }
 
-    /// Tìm độ lệch δ (giây) khiến các điểm bắt đầu câu hát rơi đúng vào chỗ năng lượng tăng.
-    /// Trả nil nếu khớp không đủ tin cậy — giữ nguyên timing gốc.
-    static func analyze(lines: [LyricLine], env: [(t: Double, rms: Float)]) -> Double? {
+    /// Kết quả phân tích: offset toàn cục + độ lệch riêng từng dòng (so với offset toàn cục).
+    struct Alignment {
+        var global: Double
+        var shifts: [Double]
+    }
+
+    /// Tìm độ lệch δ (giây) khiến các điểm bắt đầu câu hát rơi đúng vào chỗ năng lượng tăng,
+    /// rồi tinh chỉnh từng dòng trong ±3 giây để bắt lỗi trôi dần. Trả nil nếu offset
+    /// toàn cục không đủ tin cậy — giữ nguyên timing gốc.
+    static func analyze(lines: [LyricLine], env: [(t: Double, rms: Float)]) -> Alignment? {
         guard env.count > 800, let envStart = env.first?.t, let envEnd = env.last?.t,
               envEnd - envStart > 20 else { return nil }
 
@@ -158,6 +227,37 @@ enum LyricsAlign {
         let base = score(0)
         // Chỉ chấp nhận khi khớp rõ hơn timing gốc ít nhất ~8% và lệch đủ lớn.
         guard bestScore > base * 1.08 + 1e-5, abs(best) > 0.08 else { return nil }
-        return (best * 100).rounded() / 100
+        best = (best * 100).rounded() / 100
+
+        // Từng dòng: tìm offset riêng trong ±3 giây quanh offset toàn cục. Điểm bắt đầu
+        // câu hát có thể trễ hơn timestamp một chút nên chấm tổng onset trong cửa sổ
+        // -0.15…+0.45 giây quanh vị trí dự kiến.
+        func windowScore(_ t: Double) -> Double {
+            var s = 0.0
+            var p = t - 0.15
+            while p <= t + 0.45 { s += onsetAt(p); p += 0.1 }
+            return s
+        }
+        var raw = [Double](repeating: best, count: lines.count)
+        for (i, line) in lines.enumerated() {
+            guard line.time >= envStart - 3 && line.time <= envEnd + 3 else { continue }
+            var bi = best, bs = -1.0
+            var cand = best - 3.0
+            while cand <= best + 3.0 {
+                let s = windowScore(line.time + cand)
+                if s > bs { bs = s; bi = cand }
+                cand += 0.1
+            }
+            raw[i] = bi
+        }
+        // Làm mượt trung vị 3 dòng rồi kẹp trong ±2.5 giây quanh offset toàn cục —
+        // tránh một điểm bắt nhầm onset (trống, vỗ tay) kéo lệch cả cụm.
+        var shifts = [Double](repeating: 0, count: lines.count)
+        for i in 0..<lines.count {
+            let a = raw[max(0, i - 1)], b = raw[i], c = raw[min(lines.count - 1, i + 1)]
+            let m = [a, b, c].sorted()[1]
+            shifts[i] = min(2.5, max(-2.5, m - best))
+        }
+        return Alignment(global: best, shifts: shifts)
     }
 }

@@ -297,6 +297,8 @@ final class PlayerEngine: NSObject {
         player.seek(to: target) { [weak self] _ in
             DispatchQueue.main.async {
                 self?.currentTime = max(0, seconds)
+                // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không lời sẽ căn sai.
+                AudioEnergy.shared.anchor(position: max(0, seconds))
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
