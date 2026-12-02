@@ -676,7 +676,9 @@ final class LyricCell: UITableViewCell {
     /// Tách câu thành "từ" để ước lượng thời gian từng từ khi bài không có dữ liệu word-timing:
     /// cụm latin/số/dấu là một từ, mỗi chữ Hán là một từ riêng (để chữ Trung cũng nhảy từng chữ).
     /// Token chỉ gồm dấu câu được gộp vào từ trước để không nảy riêng.
-    static func synthesizeWords(_ text: String, start: Double, end: Double) -> [LyricWord] {
+    /// `onsets` (giây, miền giờ lời): mốc từ Whisper nghe được — neo thời điểm từng từ vào
+    /// chỗ giọng hát thật cất lên thay vì chia đều, để karaoke khớp nhịp hát.
+    static func synthesizeWords(_ text: String, start: Double, end: Double, onsets: [Double] = []) -> [LyricWord] {
         var tokens: [String] = []
         var cur = ""
         func isCJK(_ s: Unicode.Scalar) -> Bool {
@@ -709,8 +711,27 @@ final class LyricCell: UITableViewCell {
         guard !merged.isEmpty else { return [] }
         let span = max(0.5, end - start)
         let per = span / Double(merged.count)
+        var starts = (0..<merged.count).map { start + Double($0) * per }
+        // Có mốc Whisper: mỗi từ bám vào onset gần nhất trong ±0.75 ô, giữ thứ tự tăng dần.
+        if !onsets.isEmpty {
+            let near = onsets.filter { $0 >= start - 0.3 && $0 <= end + 0.3 }
+            if near.count >= max(3, merged.count / 3) {
+                let tol = min(0.6, per * 0.75)
+                for i in 0..<starts.count {
+                    let ideal = starts[i]
+                    var bestD = tol, bestT = ideal
+                    for o in near where abs(o - ideal) < bestD {
+                        bestD = abs(o - ideal); bestT = o
+                    }
+                    starts[i] = bestT
+                }
+                for i in 1..<starts.count { starts[i] = max(starts[i], starts[i - 1] + 0.03) }
+            }
+        }
         return merged.enumerated().map { i, t in
-            LyricWord(text: t, start: start + Double(i) * per, end: start + Double(i + 1) * per)
+            let s = starts[i]
+            let e = i + 1 < starts.count ? starts[i + 1] : min(end, s + per)
+            return LyricWord(text: t, start: s, end: max(e, s + 0.05))
         }
     }
 
@@ -722,9 +743,16 @@ final class LyricCell: UITableViewCell {
         subLabel.alpha = 0
         textFont = plainFont ?? LyricCell.font
         var w = line?.words ?? []
-        // Bài không có word-timing: tự chia đều thời gian cho từng từ để chữ vẫn chạy và nảy theo nhạc.
+        // Bài không có word-timing: ước lượng thời gian từng từ — neo vào mốc Whisper
+        // (giờ hát thật, quy về giờ lời bằng offset tổng) nếu bài đã được AI căn.
         if w.isEmpty, let line = line, lineEnd > line.time + 0.3 {
-            w = LyricCell.synthesizeWords(text, start: line.time, end: lineEnd)
+            var ons: [Double] = []
+            if let vid = PlayerEngine.shared.currentSong?.videoId,
+               let raw = LyricsAlign.whisperOnsets(for: vid) {
+                let o = LyricsAlign.totalOffset(for: vid)
+                ons = raw.map { $0 + o }
+            }
+            w = LyricCell.synthesizeWords(text, start: line.time, end: lineEnd, onsets: ons)
         }
         words = w
         wordRanges = []
@@ -1138,7 +1166,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         if idx != current {
-            changeCurrent(to: idx, time: adjustedTime)
+            changeCurrent(to: idx)
         }
         if dotsShown {
             if idx < 0 {
@@ -1168,7 +1196,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
 
     /// Đổi dòng đang hát: các dòng trượt về chỗ mới theo kiểu "sóng" — dòng càng xa phía dưới càng trễ,
     /// mỗi dòng chuyển bằng lò xo nên chuyển động mượt, không cứng.
-    private func changeCurrent(to idx: Int, time: Double) {
+    private func changeCurrent(to idx: Int) {
         let follow = idx >= 0 && Date().timeIntervalSince(userScrolledAt) > 3
         var oldY: [Int: CGFloat] = [:]
         for case let cell as LyricCell in table.visibleCells where cell.row >= 0 {
@@ -1193,7 +1221,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             UIView.animate(withDuration: 0.55, delay: Double(rank) * 0.028, usingSpringWithDamping: 0.88, initialSpringVelocity: 0,
                            options: [.allowUserInteraction, .beginFromCurrentState], animations: {
                 cell.contentView.transform = .identity
-                self.style(cell, time: time)
+                self.style(cell, time: PlayerEngine.shared.livePosition)
             }, completion: nil)
         }
         prewarmBlur()
@@ -1323,7 +1351,16 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         guard cell.row >= 0 else { return }
         if cell.row == current {
             cell.setActive(true)
-            cell.showActive(time: time)
+            // `time` là giờ phát thô — phải quy về giờ lời (offset tổng + lệch riêng của dòng)
+            // giống hệt update(), nếu không karaoke từng từ sẽ lệch đúng bằng độ lệch đã căn.
+            var t = time + LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId)
+            if let vid = PlayerEngine.shared.currentSong?.videoId,
+               let shifts = LyricsAlign.lineShifts(for: vid, count: lines.count,
+                                                    first: lines.first?.time ?? 0, last: lines.last?.time ?? 0),
+               cell.row < shifts.count {
+                t -= shifts[cell.row]
+            }
+            cell.showActive(time: t)
             return
         }
         cell.setActive(false)

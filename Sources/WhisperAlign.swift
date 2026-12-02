@@ -141,6 +141,7 @@ enum WhisperAlign {
             let audioEnd = snap.basePosition + Double(snap.pcm.count) / snap.sampleRate
             if let result = align(lines: lines, onsets: shifted, audioEnd: audioEnd) {
                 LyricsAlign.storeWhisper(song.videoId, lines: lines, result)
+                LyricsAlign.storeOnsets(song.videoId, onsets: shifted)
             }
         }
     }

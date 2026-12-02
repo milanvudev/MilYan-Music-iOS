@@ -58,6 +58,7 @@ enum LyricsAlign {
     private static let defaults = UserDefaults.standard
     private static let storeKey = "lyrics.autoOffset.v1"
     private static let shiftStoreKey = "lyrics.lineShift.v1"
+    private static let onsetStoreKey = "lyrics.whisperOnsets.v1"
     private static let lock = NSLock()
     private static var pending: (song: Song, lines: [LyricLine])?
     private static var done: Set<String> = []
@@ -65,6 +66,8 @@ enum LyricsAlign {
     private static var lastTry: [String: TimeInterval] = [:]
     private static var shiftCache: [String: (times: [Double], shifts: [Double])] = [:]
     private static var shiftStoreLoaded = false
+    private static var onsetCache: [String: [Double]]?
+    private static var onsetStoreLoaded = false
     private static let whisperDoneKey = "lyrics.whisperDone.v1"
     private static var whisperDoneSet: Set<String>?
 
@@ -94,6 +97,31 @@ enum LyricsAlign {
         whisperDoneSet?.insert(videoId)
         lock.unlock()
         DispatchQueue.main.async { Toast.show(L("Đã căn giờ lời bằng AI (Whisper)")) }
+    }
+
+    /// Lưu mốc bắt đầu từ/cụm do Whisper nghe được (thời gian bài hát) — dùng để neo
+    /// timing từng từ cho karaoke ở những bài nguồn lời không có word-timing.
+    static func storeOnsets(_ videoId: String, onsets: [Double]) {
+        lock.lock()
+        if onsetCache == nil { onsetCache = [:] }
+        onsetCache?[videoId] = onsets
+        var map = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
+        map[videoId] = onsets
+        defaults.set(map, forKey: onsetStoreKey)
+        lock.unlock()
+    }
+
+    /// Mốc từ Whisper của bài (giây, thời gian bài hát), nil nếu chưa từng được AI căn.
+    static func whisperOnsets(for videoId: String?) -> [Double]? {
+        guard let vid = videoId else { return nil }
+        lock.lock()
+        if !onsetStoreLoaded {
+            onsetStoreLoaded = true
+            onsetCache = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
+        }
+        let v = onsetCache?[vid]
+        lock.unlock()
+        return v
     }
 
     private static func offsetStore() -> [String: Double] {
