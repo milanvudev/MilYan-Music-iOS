@@ -65,6 +65,35 @@ enum LyricsAlign {
     private static var lastTry: [String: TimeInterval] = [:]
     private static var shiftCache: [String: (times: [Double], shifts: [Double])] = [:]
     private static var shiftStoreLoaded = false
+    private static let whisperDoneKey = "lyrics.whisperDone.v1"
+    private static var whisperDoneSet: Set<String>?
+
+    /// Bài đã được Whisper căn (tín hiệu giọng hát đáng tin hơn năng lượng) → bỏ qua phân tích năng lượng.
+    static func isWhisperDone(_ videoId: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if whisperDoneSet == nil {
+            let d = defaults.dictionary(forKey: whisperDoneKey) as? [String: Bool] ?? [:]
+            whisperDoneSet = Set(d.keys)
+        }
+        return whisperDoneSet?.contains(videoId) ?? false
+    }
+
+    /// Ghi kết quả căn chỉnh từ Whisper — thay thế kết quả energy, đánh dấu xong cả 2 lượt.
+    static func storeWhisper(_ videoId: String, lines: [LyricLine], _ result: Alignment) {
+        var map = offsetStore()
+        map[videoId] = result.global
+        defaults.set(map, forKey: storeKey)
+        var smap = defaults.dictionary(forKey: shiftStoreKey) as? [String: [String: Any]] ?? [:]
+        smap[videoId] = ["t": lines.map { $0.time }, "s": result.shifts]
+        defaults.set(smap, forKey: shiftStoreKey)
+        var wmap = defaults.dictionary(forKey: whisperDoneKey) as? [String: Bool] ?? [:]
+        wmap[videoId] = true
+        defaults.set(wmap, forKey: whisperDoneKey)
+        lock.lock()
+        shiftCache[videoId] = (lines.map { $0.time }, result.shifts)
+        whisperDoneSet?.insert(videoId)
+        lock.unlock()
+    }
 
     private static func offsetStore() -> [String: Double] {
         return defaults.dictionary(forKey: storeKey) as? [String: Double] ?? [:]
@@ -124,6 +153,9 @@ enum LyricsAlign {
         lock.unlock()
         guard let p = p, !busy else { return }
         let vid = p.song.videoId
+        // Whisper (nếu có key) chạy độc lập mỗi khung hình — nó tự kiểm tra đủ audio + key.
+        WhisperAlign.maybeRun(song: p.song, lines: p.lines)
+        guard !isWhisperDone(vid) else { return }
         let covered = AudioEnergy.shared.coveredSeconds
         let duration = PlayerEngine.shared.duration
         let wantSecond = duration > 0 ? covered > max(90, duration * 0.55) : covered > 150
@@ -154,6 +186,8 @@ enum LyricsAlign {
                 }
                 return
             }
+            // Whisper về trước trong lúc đang phân tích → kết quả của nó chuẩn hơn, không ghi đè.
+            guard !isWhisperDone(vid) else { return }
             var map = offsetStore()
             map[vid] = result.global
             defaults.set(map, forKey: storeKey)

@@ -14,6 +14,8 @@ Credits (please keep this file):
 - MilYan developers: MilanVu (https://github.com/milanvudev), Minhhozhang.
 - Music and lyrics services the app connects to: YouTube Music, Deezer, Tidal,
   Spotify (catalog only), Apple Music (lyrics), Last.fm.
+- Optional lyric timing via Groq Whisper API (user-supplied key; the first
+  ~3 minutes of audio are uploaded for transcription).
 - Lyrics providers used: LRCLIB and the lyricsfile format by tranxuanthang
   (https://github.com/tranxuanthang/lyricsfile), SimpMusic by maxrave-dev,
   LyricsPlus by Ibra Al Tabian, Better Lyrics API by Boidushya, Monochrome Music,

@@ -124,6 +124,7 @@ final class ReverbDSP {
         channels = Int(asbd.mChannelsPerFrame)
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
         AudioEnergy.shared.prepare(sampleRate: asbd.mSampleRate)
+        AudioCapture.shared.prepare(sampleRate: asbd.mSampleRate)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
@@ -195,7 +196,10 @@ final class ReverbDSP {
         if karaoke > 0.01 {
             Self.vocalReduce(list, frames: frames, interleaved: interleaved, channels: channels, amount: karaoke)
         }
-        if levelOK { measureLevel(list, frames: frames) }
+        if levelOK {
+            measureLevel(list, frames: frames)
+            AudioCapture.shared.ingest(list, frames: frames, interleaved: interleaved, channels: channels)
+        }
         guard ready, let dsp = dsp else { return }
         let params = ReverbParams.shared
         params.frames += frames

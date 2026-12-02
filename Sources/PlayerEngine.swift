@@ -299,6 +299,7 @@ final class PlayerEngine: NSObject {
                 self?.currentTime = max(0, seconds)
                 // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không lời sẽ căn sai.
                 AudioEnergy.shared.anchor(position: max(0, seconds))
+                AudioCapture.shared.anchor(position: max(0, seconds))
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
@@ -571,6 +572,7 @@ final class PlayerEngine: NSObject {
             isLoading = false
             isPlaying = !restoreOnReady
             AudioEnergy.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
+            AudioCapture.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
