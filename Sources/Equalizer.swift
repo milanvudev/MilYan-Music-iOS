@@ -32,6 +32,21 @@ enum EQManager {
         set { d.set(newValue, forKey: "eq.treble"); bump() }
     }
 
+    /// Độ lệch từng dải do người dùng kéo tay trên graphic EQ — cộng dồn lên preset + bass/treble.
+    static var bandOffsets: [Float] {
+        get {
+            guard let s = d.string(forKey: "eq.bandOffsets") else { return Self.zeroBands }
+            let v = s.split(separator: ",").compactMap { Float($0) }
+            return v.count == Self.zeroBands.count ? v : Self.zeroBands
+        }
+        set {
+            d.set(newValue.map { String(format: "%.1f", $0) }.joined(separator: ","), forKey: "eq.bandOffsets")
+            bump()
+        }
+    }
+
+    static let zeroBands = [Float](repeating: 0, count: EQPreset.flat.bands.count)
+
     /// Tăng mỗi khi cài đặt đổi — kernel so sánh để tính lại hệ số.
     private(set) static var revision = 0
     private static func bump() {
@@ -50,6 +65,9 @@ enum EQManager {
         b[1] = clamp(b[1] + bass * 0.4)
         b[8] = clamp(b[8] + treble * 0.4)
         b[9] = clamp(b[9] + treble * 0.6)
+        for i in 0..<min(b.count, bandOffsets.count) {
+            b[i] = clamp(b[i] + bandOffsets[i])
+        }
         return b
     }
 

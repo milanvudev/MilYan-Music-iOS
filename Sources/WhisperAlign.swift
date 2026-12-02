@@ -107,7 +107,8 @@ enum WhisperAlign {
     private static var lastFail: [String: TimeInterval] = [:]
 
     static var apiKey: String {
-        return (defaults.string(forKey: keyName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let custom = (defaults.string(forKey: keyName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? BundledSecrets.groqAPIKey : custom
     }
 
     /// Gọi mỗi khung hình từ LyricsAlign.maybeAnalyze khi đang có lời đồng bộ.

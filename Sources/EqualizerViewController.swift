@@ -11,6 +11,8 @@ final class EqualizerViewController: UIViewController {
     private var bassSlider = UISlider()
     private var trebleSlider = UISlider()
     private var enabledSwitch = M3Switch()
+    private var eqFaders: [GraphicFader] = []
+    private var eqValues: [UILabel] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,6 +51,7 @@ final class EqualizerViewController: UIViewController {
         let treble = buildBandCard(title: L("Treble"), key: "treble")
         trebleValue = treble.value
         trebleSlider = treble.slider
+        buildGraphicEQCard()
         buildHint()
         refresh()
 
@@ -196,6 +199,65 @@ final class EqualizerViewController: UIViewController {
         return (valueLabel, slider)
     }
 
+    /// Graphic EQ 10 dải: mỗi cột một fader dọc ±12 dB, nhãn tần số bên dưới.
+    private func buildGraphicEQCard() {
+        let c = card()
+        let title = UILabel()
+        title.text = L("Graphic EQ (10 dải)")
+        title.font = Theme.bold(15)
+        title.textColor = Theme.secondaryText
+        title.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(title)
+        NSLayoutConstraint.activate([
+            title.topAnchor.constraint(equalTo: c.topAnchor, constant: 14),
+            title.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16)
+        ])
+
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.distribution = .fillEqually
+        row.spacing = 2
+        row.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10),
+            row.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -14),
+            row.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 10),
+            row.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -10),
+            row.heightAnchor.constraint(equalToConstant: 190)
+        ])
+
+        for i in 0..<EQKernel.frequencies.count {
+            let col = UIStackView()
+            col.axis = .vertical
+            col.spacing = 2
+
+            let val = UILabel()
+            val.font = UIFont.systemFont(ofSize: 9, weight: .semibold)
+            val.textColor = Theme.accent
+            val.textAlignment = .center
+            val.text = "0"
+
+            let fader = GraphicFader()
+            fader.tag = i
+            fader.addTarget(self, action: #selector(eqFaderChanged(_:)), for: .valueChanged)
+
+            let freq = UILabel()
+            freq.font = UIFont.systemFont(ofSize: 9, weight: .medium)
+            freq.textColor = Theme.secondaryText
+            freq.textAlignment = .center
+            freq.text = eqFreqLabel(i)
+
+            col.addArrangedSubview(val)
+            col.addArrangedSubview(fader)
+            col.addArrangedSubview(freq)
+            row.addArrangedSubview(col)
+            eqFaders.append(fader)
+            eqValues.append(val)
+        }
+        stack.addArrangedSubview(c)
+    }
+
     private func buildHint() {
         let l = UILabel()
         l.text = L("EQ xử lý trực tiếp trên luồng âm thanh — áp dụng ngay cả khi đang phát, không cần tải lại bài. Chỉ hoạt động với bài phát qua app (YouTube, Deezer, Tidal).")
@@ -213,6 +275,14 @@ final class EqualizerViewController: UIViewController {
 
     @objc private func presetTapped(_ sender: UIButton) {
         EQManager.presetId = EQPreset.all[sender.tag].id
+        EQManager.bandOffsets = EQManager.zeroBands
+    }
+
+    @objc private func eqFaderChanged(_ sender: GraphicFader) {
+        var bands = EQManager.bandOffsets
+        bands[sender.tag] = sender.value
+        EQManager.bandOffsets = bands
+        eqValues[sender.tag].text = sender.value == 0 ? "0" : String(format: "%+.0f", sender.value)
     }
 
     @objc private func sliderChanged(_ sender: UISlider) {
@@ -238,5 +308,78 @@ final class EqualizerViewController: UIViewController {
         trebleValue.text = String(format: "%+.1f dB", EQManager.treble)
         bassSlider.value = EQManager.bass
         trebleSlider.value = EQManager.treble
+        for (i, fader) in eqFaders.enumerated() {
+            fader.value = EQManager.bandOffsets[i]
+            eqValues[i].text = fader.value == 0 ? "0" : String(format: "%+.0f", fader.value)
+        }
+    }
+}
+
+/// Nhãn tần số ngắn cho từng dải graphic EQ (Hz → "32", "1K", "16K"…).
+private func eqFreqLabel(_ i: Int) -> String {
+    let hz = EQKernel.frequencies[i]
+    if hz >= 1000 { return String(format: "%.0fK", hz / 1000) }
+    return String(format: "%.0f", hz)
+}
+
+/// Fader dọc tối giản cho graphic EQ: kéo lên = tăng, kéo xuống = giảm, 0 dB ở giữa.
+/// Dùng UIControl + pan thay vì xoay UISlider để giữ hit-test và cuộn trang ổn định.
+private final class GraphicFader: UIControl {
+    var value: Float = 0 {
+        didSet {
+            value = max(-12, min(12, value))
+            layoutThumb()
+        }
+    }
+    private let track = UIView()
+    private let thumb = UIView()
+    private var startValue: Float = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        track.backgroundColor = Theme.separator
+        track.layer.cornerRadius = 1
+        thumb.backgroundColor = Theme.accent
+        thumb.layer.cornerRadius = 3
+        thumb.layer.shadowColor = UIColor.black.cgColor
+        thumb.layer.shadowOpacity = 0.25
+        thumb.layer.shadowRadius = 2
+        thumb.layer.shadowOffset = CGSize(width: 0, height: 1)
+        addSubview(track)
+        addSubview(thumb)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        track.frame = CGRect(x: (w - 3) / 2, y: 0, width: 3, height: bounds.height)
+        thumb.frame = CGRect(x: 0, y: 0, width: w, height: 14)
+        layoutThumb()
+    }
+
+    private func layoutThumb() {
+        guard bounds.height > 0 else { return }
+        // value -12 → đáy, +12 → đỉnh
+        let t = CGFloat(0.5 - Double(value) / 24.0)
+        thumb.center = CGPoint(x: bounds.midX, y: t * bounds.height)
+    }
+
+    @objc private func panned(_ g: UIPanGestureRecognizer) {
+        switch g.state {
+        case .began:
+            startValue = value
+            sendActions(for: .touchDown)
+        case .changed:
+            let dy = g.translation(in: self).y
+            let range = max(1, bounds.height - thumb.bounds.height)
+            value = startValue + Float(-dy / range * 24)
+            sendActions(for: .valueChanged)
+        default:
+            sendActions(for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        }
     }
 }
