@@ -166,6 +166,7 @@ enum WhisperAlign {
         var req = URLRequest(url: url, timeoutInterval: 180)
         req.httpMethod = "POST"
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("MilYan-iOS", forHTTPHeaderField: "User-Agent")
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         req.httpBody = body
         let sem = DispatchSemaphore(value: 0)
@@ -215,26 +216,28 @@ enum WhisperAlign {
 
     // MARK: - Căn lời theo onset của Whisper
 
-    /// onsets đã quy về thời gian bài. Chấm mỗi offset δ theo tỉ lệ dòng lời có onset
-    /// Whisper nằm trong ±0.6s — tín hiệu giọng hát thật nên chính xác hơn năng lượng.
+    /// onsets (mốc bắt đầu từ/cụm do Whisper trả) đã quy về thời gian bài.
+    /// Chấm mỗi offset δ theo mật độ onset quanh vị trí dòng hát: điểm bắt đầu câu hát
+    /// trùng với chỗ giọng hát "bùng" onset — mật độ onset cao hơn hẳn nền.
+    /// (Không dùng "onset gần nhất" vì word timestamps dày đặc khiến mọi vị trí đều "gần".)
     static func align(lines: [LyricLine], onsets: [Double], audioEnd: Double) -> LyricsAlign.Alignment? {
         guard onsets.count >= 10 else { return nil }
         let usable = lines.filter { $0.time >= 0 && $0.time <= audioEnd + 5 }
         guard usable.count >= 15 else { return nil }
 
-        // Khoảng cách tới onset gần nhất (onsets đã sort).
-        func nearest(_ t: Double) -> Double {
-            var lo = 0, hi = onsets.count - 1
-            while lo + 1 < hi {
-                let m = (lo + hi) / 2
-                if onsets[m] < t { lo = m } else { hi = m }
-            }
-            return min(abs(onsets[lo] - t), abs(onsets[hi] - t))
+        // Mật độ onset quanh t: số mốc trong cửa sổ -0.1…+0.4s (onset có thể trễ hơn timestamp dòng).
+        func density(_ t: Double) -> Double {
+            var lo = 0, hi = onsets.count
+            while lo < hi { let m = (lo + hi) / 2; if onsets[m] < t - 0.1 { lo = m + 1 } else { hi = m } }
+            let a = lo
+            lo = 0; hi = onsets.count
+            while lo < hi { let m = (lo + hi) / 2; if onsets[m] <= t + 0.4 { lo = m + 1 } else { hi = m } }
+            return Double(lo - a)
         }
         func score(_ offset: Double) -> Double {
-            var hit = 0
-            for l in usable where nearest(l.time + offset) <= 0.6 { hit += 1 }
-            return Double(hit) / Double(usable.count)
+            var s = 0.0
+            for l in usable { s += density(l.time + offset) }
+            return s / Double(usable.count)
         }
 
         var best = 0.0, bestScore = score(0)
@@ -251,19 +254,19 @@ enum WhisperAlign {
             fine += 0.02
         }
         let base = score(0)
-        // Cần ít nhất ~40% dòng khớp onset và hơn hẳn timing gốc — tránh dịch nhầm khi Whisper nghe rác.
-        guard bestScore >= 0.4, bestScore > base * 1.15 + 0.02 else { return nil }
+        // Phải khớp rõ hơn timing gốc và lệch đủ lớn — tránh dịch nhầm khi Whisper nghe rác.
+        guard bestScore > base * 1.1 + 0.03, abs(best) > 0.08 else { return nil }
         best = (best * 100).rounded() / 100
 
-        // Từng dòng: tìm vị trí có onset gần nhất trong ±3s quanh offset toàn cục.
+        // Từng dòng: tìm vị trí có mật độ onset cao nhất trong ±3s quanh offset toàn cục.
         var raw = [Double](repeating: best, count: lines.count)
         for (i, l) in lines.enumerated() {
             guard l.time >= 0 && l.time <= audioEnd + 5 else { continue }
-            var bi = best, bd = Double.greatestFiniteMagnitude
+            var bi = best, bs = -1.0
             var c = best - 3.0
             while c <= best + 3.0 {
-                let d = nearest(l.time + c)
-                if d < bd { bd = d; bi = c }
+                let s = density(l.time + c)
+                if s > bs { bs = s; bi = c }
                 c += 0.1
             }
             raw[i] = bi

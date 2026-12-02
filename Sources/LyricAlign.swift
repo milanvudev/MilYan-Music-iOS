@@ -93,6 +93,7 @@ enum LyricsAlign {
         shiftCache[videoId] = (lines.map { $0.time }, result.shifts)
         whisperDoneSet?.insert(videoId)
         lock.unlock()
+        DispatchQueue.main.async { Toast.show(L("Đã căn giờ lời bằng AI (Whisper)")) }
     }
 
     private static func offsetStore() -> [String: Double] {
