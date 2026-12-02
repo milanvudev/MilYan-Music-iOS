@@ -135,7 +135,38 @@ final class LyricsService {
                 for i in 1..<s.count where s[i].time < s[i - 1].time - 0.5 { bad += 1 }
                 return bad <= s.count / 10 + 1
             }
-            var best = sorted.first { plausible($0.1) }?.1
+            // Đồng thuận đa nguồn: các nguồn độc lập bắt đúng cùng một phiên bản sẽ có
+            // timestamp trùng nhau. Điểm = tỉ lệ mốc thời gian được nguồn khác xác nhận (±0.75s)
+            // — cách các app lớn chọn lời: tin bản được nhiều nguồn cùng đồng ý.
+            func consensus(_ r: LyricsResult, pool: [(Int, LyricsResult)], own: Int) -> Double {
+                let times = r.synced.map { $0.time }
+                guard !times.isEmpty else { return 0 }
+                var hits = 0
+                for t in times {
+                    for (j, other) in pool.enumerated() where j != own {
+                        if other.1.synced.contains(where: { abs($0.time - t) <= 0.75 }) { hits += 1; break }
+                    }
+                }
+                return Double(hits) / Double(times.count)
+            }
+            let plausibleCands = sorted.filter { plausible($0.1) }
+            let syncedPool = plausibleCands.filter { !$0.1.synced.isEmpty }
+            var best: LyricsResult?
+            if syncedPool.count >= 2 {
+                // Nhiều bản đồng bộ khả thi: chọn bản được các nguồn khác xác nhận nhiều nhất;
+                // hòa điểm thì ưu tiên chất lượng (từng từ > từng dòng) rồi thứ tự nguồn.
+                let scored = syncedPool.enumerated().map { i, c in
+                    (order: c.0, result: c.1, agree: consensus(c.1, pool: syncedPool, own: i))
+                }
+                best = scored.max { a, b in
+                    if a.agree != b.agree { return a.agree < b.agree }
+                    let ra = rank(a.result), rb = rank(b.result)
+                    if ra != rb { return ra < rb }
+                    return a.order > b.order
+                }?.result
+            } else {
+                best = plausibleCands.first?.1
+            }
             if best == nil, let fallback = sorted.first?.1 {
                 // Mọi bản đồng bộ đều khả nghi: chỉ giữ phần lời thường, bỏ timestamp sai.
                 best = fallback.synced.isEmpty ? fallback
