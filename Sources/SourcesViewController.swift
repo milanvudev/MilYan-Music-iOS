@@ -13,7 +13,7 @@ final class SourcesViewController: UIViewController {
         title = L("Nguồn nâng cao")
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
-        for (f, p) in [(spdc, L("Cookie sp_dc của Spotify")), (spicy, "API key Spicy Lyrics (sl_sk_… / sl_pk_…)"), (groq, "API key Groq (gsk_…)")] { {
+        for (f, p) in [(spdc, L("Cookie sp_dc của Spotify")), (spicy, "API key Spicy Lyrics (sl_sk_… / sl_pk_…)"), (groq, "API key Groq (gsk_…)")] {
             f.placeholder = p
             f.font = Theme.regular(15)
             f.textColor = Theme.primaryText
