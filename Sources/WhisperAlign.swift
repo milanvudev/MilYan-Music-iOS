@@ -139,9 +139,11 @@ enum WhisperAlign {
             // Onset tính từ lúc bắt đầu ghi → quy về thời gian bài.
             let shifted = onsets.map { $0 + snap.basePosition }
             let audioEnd = snap.basePosition + Double(snap.pcm.count) / snap.sampleRate
+            // Lưu onsets kể cả khi align() từ chối — karaoke từng từ chỉ cần mốc cục bộ,
+            // và bài vốn đã đúng giờ sẽ bị align() loại (abs(best) > 0.08) dù onset vẫn chuẩn.
+            LyricsAlign.storeOnsets(song.videoId, onsets: shifted)
             if let result = align(lines: lines, onsets: shifted, audioEnd: audioEnd) {
                 LyricsAlign.storeWhisper(song.videoId, lines: lines, result)
-                LyricsAlign.storeOnsets(song.videoId, onsets: shifted)
             }
         }
     }

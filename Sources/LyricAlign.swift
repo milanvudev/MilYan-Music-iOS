@@ -59,6 +59,13 @@ enum LyricsAlign {
     private static let storeKey = "lyrics.autoOffset.v1"
     private static let shiftStoreKey = "lyrics.lineShift.v1"
     private static let onsetStoreKey = "lyrics.whisperOnsets.v1"
+    private static let energyOnsetKey = "lyrics.energyOnsets.v1"
+    private static var onsetVersion = 0
+    /// Tăng mỗi khi onset của bài đổi — view lời nghe để cấu hình lại ô (karaoke neo onset).
+    static func onsetsVersion() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return onsetVersion
+    }
     private static let lock = NSLock()
     private static var pending: (song: Song, lines: [LyricLine])?
     private static var done: Set<String> = []
@@ -108,6 +115,7 @@ enum LyricsAlign {
         var map = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
         map[videoId] = onsets
         defaults.set(map, forKey: onsetStoreKey)
+        onsetVersion += 1
         lock.unlock()
     }
 
@@ -122,6 +130,67 @@ enum LyricsAlign {
         let v = onsetCache?[vid]
         lock.unlock()
         return v
+    }
+
+    /// Onset năng lượng âm thanh của bài (giây, thời gian phát) — fallback khi không có Whisper.
+    private static var energyOnsetCache: [String: [Double]]?
+    private static var energyOnsetLoaded = false
+
+    static func energyOnsets(for videoId: String?) -> [Double]? {
+        guard let vid = videoId else { return nil }
+        lock.lock()
+        if !energyOnsetLoaded {
+            energyOnsetLoaded = true
+            energyOnsetCache = defaults.dictionary(forKey: energyOnsetKey) as? [String: [Double]] ?? [:]
+        }
+        let v = energyOnsetCache?[vid]
+        lock.unlock()
+        return v
+    }
+
+    /// Onset tốt nhất hiện có cho bài: Whisper (giọng hát thật) trước, năng lượng sau.
+    static func onsets(for videoId: String?) -> [Double]? {
+        if let w = whisperOnsets(for: videoId), !w.isEmpty { return w }
+        return energyOnsets(for: videoId)
+    }
+
+    /// Lưu đỉnh năng lượng tăng từ envelope — ứng viên "giọng hát cất lên" để neo karaoke.
+    static func storeEnergyOnsets(_ videoId: String, onsets: [Double]) {
+        guard onsets.count >= 10 else { return }
+        // Bài rất dài có thể sinh hàng nghìn đỉnh — lấy mẫu thưa để UserDefaults không phình.
+        let arr = onsets.count > 2500
+            ? (0..<2500).map { onsets[$0 * onsets.count / 2500] }
+            : onsets
+        lock.lock()
+        if energyOnsetCache == nil { energyOnsetCache = [:] }
+        energyOnsetCache?[videoId] = arr
+        var map = defaults.dictionary(forKey: energyOnsetKey) as? [String: [Double]] ?? [:]
+        map[videoId] = arr
+        defaults.set(map, forKey: energyOnsetKey)
+        onsetVersion += 1
+        lock.unlock()
+    }
+
+    /// Trích đỉnh "năng lượng tăng" từ envelope (đệm ~23ms): mức tăng RMS so với 2 đệm
+    /// trước, làm mượt, giữ các cực đại vượt 30% đỉnh toàn cục, cách nhau tối thiểu 0.15s.
+    static func energyOnsetTimes(_ env: [(t: Double, rms: Float)]) -> [Double] {
+        guard env.count > 200 else { return [] }
+        var d = [Float](repeating: 0, count: env.count)
+        var peak: Float = 0
+        for i in 2..<env.count {
+            d[i] = max(0, env[i].rms - env[i - 2].rms)
+            peak = max(peak, d[i])
+        }
+        guard peak > 0.001 else { return [] }
+        var s = [Float](repeating: 0, count: env.count)
+        for i in 1..<env.count - 1 { s[i] = (d[i - 1] + d[i] * 2 + d[i + 1]) * 0.25 }
+        let thr = peak * 0.3
+        var out: [Double] = []
+        var lastT = -1.0
+        for i in 1..<env.count - 1 where s[i] > thr && s[i] >= s[i - 1] && s[i] >= s[i + 1] {
+            if env[i].t - lastT > 0.15 { out.append(env[i].t); lastT = env[i].t }
+        }
+        return out
     }
 
     private static func offsetStore() -> [String: Double] {
@@ -208,6 +277,9 @@ enum LyricsAlign {
         let lines = p.lines
         DispatchQueue.global(qos: .userInitiated).async {
             defer { lock.lock(); analyzing = false; lock.unlock() }
+            // Onset năng lượng lưu kể cả khi phân tích offset thất bại — karaoke từng từ
+            // vẫn neo được vào chỗ năng lượng tăng, không cần offset toàn cục.
+            storeEnergyOnsets(vid, onsets: energyOnsetTimes(env))
             guard let result = analyze(lines: lines, env: env) else {
                 // Lượt 1 thất bại: mở lại cờ để thử lại khi có thêm dữ liệu âm thanh.
                 if !secondPass {

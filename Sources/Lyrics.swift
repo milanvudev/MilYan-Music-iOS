@@ -748,7 +748,7 @@ final class LyricCell: UITableViewCell {
         if w.isEmpty, let line = line, lineEnd > line.time + 0.3 {
             var ons: [Double] = []
             if let vid = PlayerEngine.shared.currentSong?.videoId,
-               let raw = LyricsAlign.whisperOnsets(for: vid) {
+               let raw = LyricsAlign.onsets(for: vid) {
                 let o = LyricsAlign.totalOffset(for: vid)
                 ons = raw.map { $0 + o }
             }
@@ -966,6 +966,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var dotsShown = false
     private var revealed = true
     private var gateStart = Date()
+    private var lastOnsetVersion = 0
     private let fadeMask = CAGradientLayer()
     var onSeek: ((Double) -> Void)?
     var onInteraction: (() -> Void)?
@@ -1090,6 +1091,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private func set(lines: [LyricLine], plain: String?, message: String?) {
         self.lines = lines
         self.plain = plain
+        lastOnsetVersion = LyricsAlign.onsetsVersion()
         translations = []
         pinCache = [:]
         current = -1
@@ -1144,6 +1146,15 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     /// `offset` = số giây điều chỉnh lời (dương = lời chậm hơn, âm = lời nhanh hơn).
     func update(time: Double, offset: Double = 0) {
         guard !lines.isEmpty else { return }
+        // Onset mới về (Whisper/năng lượng, có thể sau khi ô đã cấu hình) → nạp lại để
+        // các dòng không có word-timing neo lại timing từng từ theo giọng hát thật.
+        let ov = LyricsAlign.onsetsVersion()
+        if ov != lastOnsetVersion {
+            lastOnsetVersion = ov
+            if revealed && lines.contains(where: { $0.words.isEmpty }) {
+                table.reloadData()
+            }
+        }
         let adjustedTime = time + offset
         var lo = 0, hi = lines.count - 1, idx = -1
         // Chỉ dung sai 30 ms: dòng phải bật đúng lúc tiếng hát cất lên, không sớm hơn.
