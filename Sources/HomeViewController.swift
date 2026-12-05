@@ -15,10 +15,10 @@ final class SongCardCell: UICollectionViewCell {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = Mat.active ? 24 : 14
+        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : 14)
         art.backgroundColor = Theme.placeholder
         contentView.addSubview(art)
-        titleLabel.font = Theme.bold(14)
+        titleLabel.font = UIStyle.appleMusic ? Theme.semibold(15) : Theme.bold(14)
         titleLabel.textColor = Theme.primaryText
         artistLabel.font = Theme.regular(13)
         artistLabel.textColor = Theme.secondaryText
@@ -624,7 +624,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
-        label.font = Theme.heavy(22)
+        label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
         label.text = shelves[section].title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)

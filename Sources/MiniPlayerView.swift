@@ -22,11 +22,16 @@ final class MiniPlayerView: UIView {
     private var stackRef: UIStackView?
     private let progressTrack = UIView()
     private let progressFill = UIView()
+    private var progressTop: NSLayoutConstraint?
+    private var progressBottom: NSLayoutConstraint?
     private var shownVideoId: String?
     private let rim = CAGradientLayer()
     private let glassTint = UIView()
     private let rimMask = CAShapeLayer()
     private let edge = CAShapeLayer()
+
+    /// Kiểu Apple Music: thanh phẳng sát tab bar, không viên thuốc kính.
+    private var apple: Bool { return UIStyle.appleMusic }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -35,12 +40,13 @@ final class MiniPlayerView: UIView {
         layer.shadowRadius = 16
         layer.shadowOffset = CGSize(width: 0, height: 5)
 
-        if !Mat.active {
+        // Kiểu Apple: chỉ một lớp blur phẳng, bỏ các lớp kính phụ.
+        if !Mat.active && !apple {
             for b in [preBlur, preBlur2] { b.clipsToBounds = true; b.isUserInteractionEnabled = false; b.isHidden = !GlassConfig.extraBlur; addSubview(b) }
         }
         blur.translatesAutoresizingMaskIntoConstraints = false
         blur.clipsToBounds = true
-        blur.layer.cornerRadius = Mat.active ? 24 : 20
+        blur.layer.cornerRadius = Mat.active ? 24 : (apple ? 0 : 20)
         addSubview(blur)
         if Mat.active {
             blur.effect = nil
@@ -59,7 +65,7 @@ final class MiniPlayerView: UIView {
             setLook(light: !Theme.isDark)
         }
 
-        if !Mat.active {
+        if !Mat.active && !apple {
             // Viên thuốc kính như thanh tab: viền sáng ở mép trên và mép dưới.
             rim.colors = [UIColor(white: 1, alpha: 0.32).cgColor, UIColor(white: 1, alpha: 0.0).cgColor,
                           UIColor(white: 1, alpha: 0.0).cgColor, UIColor(white: 1, alpha: 0.32).cgColor]
@@ -78,7 +84,7 @@ final class MiniPlayerView: UIView {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = 12
+        art.layer.cornerRadius = apple ? Theme.Radius.artwork : 12
         art.backgroundColor = Theme.placeholder
         blur.contentView.addSubview(art)
 
@@ -138,9 +144,12 @@ final class MiniPlayerView: UIView {
             playButton.heightAnchor.constraint(equalToConstant: 44),
             progressTrack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 16),
             progressTrack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -16),
-            progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor),
             progressTrack.heightAnchor.constraint(equalToConstant: 2)
         ])
+        // Kiểu Apple Music: vạch tiến trình nằm ở mép trên thanh; kiểu kính: mép dưới.
+        progressTop = progressTrack.topAnchor.constraint(equalTo: blur.contentView.topAnchor)
+        progressBottom = progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor)
+        (apple ? progressTop : progressBottom)?.isActive = true
 
         elastic = ElasticTouch(attachedTo: self, pressedScale: 1.04, reach: 16, stretch: 0.07)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -171,14 +180,16 @@ final class MiniPlayerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let radius: CGFloat = Mat.active ? 24 : bounds.height / 2
+        let radius: CGFloat = Mat.active ? 24 : (apple ? 0 : bounds.height / 2)
         blur.layer.cornerRadius = radius
         for b in [preBlur, preBlur2] { b.frame = bounds; b.layer.cornerRadius = radius }
-        if !Mat.active { for b in [preBlur, preBlur2, blur] { b.stripTint() } }
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
-        GlassRim.layoutEdge(edge, bounds: bounds, radius: radius)
-        rim.frame = bounds
-        rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius).cgPath
+        if !Mat.active && !apple { for b in [preBlur, preBlur2, blur] { b.stripTint() } }
+        layer.shadowPath = apple ? nil : UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+        if !apple {
+            GlassRim.layoutEdge(edge, bounds: bounds, radius: radius)
+            rim.frame = bounds
+            rimMask.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius).cgPath
+        }
         updateProgress()
     }
 

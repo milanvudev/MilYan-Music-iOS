@@ -28,6 +28,7 @@ final class SongCell: UITableViewCell {
     private let subtitleLabel = UILabel()
     private let downloadedIcon = UIImageView()
     private let moreButton = ControlButton(type: .custom)
+    private let stack: UIStackView
     private var representedURL: URL?
     var onMore: (() -> Void)?
 
@@ -53,7 +54,7 @@ final class SongCell: UITableViewCell {
         titleLabel.textColor = Theme.primaryText
         subtitleLabel.textColor = Theme.secondaryText
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         stack.axis = .vertical
         stack.spacing = Theme.Space.xs / 2
         stack.translatesAutoresizingMaskIntoConstraints = false
