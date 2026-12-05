@@ -995,3 +995,64 @@ extension InnerTube {
         }
     }
 }
+
+extension InnerTube {
+    /// Lời đồng bộ chính thức của YouTube Music cho đúng videoId (timedLyricsModel);
+    /// fallback lời thường từ musicDescriptionShelfRenderer.
+    func lyrics(videoID: String, completion: @escaping (Result<LyricsResult?, Error>) -> Void) {
+        music("next", extra: ["videoId": videoID]) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let json):
+                guard let id = InnerTube.tabBrowseID(kind: "MUSIC_PAGE_TYPE_TRACK_LYRICS", json: json) else {
+                    completion(.success(nil))
+                    return
+                }
+                self.music("browse", extra: ["browseId": id]) { response in
+                    completion(response.map { json in
+                        if let timed = InnerTube.firstRenderer("timedLyricsModel", in: json),
+                           let rows = InnerTube.dig(timed, ["lyricsData", "timedLyricsData"]) as? [[String: Any]] {
+                            let lines = rows.compactMap { row -> LyricLine? in
+                                guard let text = row["lyricLine"] as? String,
+                                      let raw = InnerTube.dig(row, ["cueRange", "startTimeMilliseconds"]) as? String,
+                                      let ms = Double(raw), ms.isFinite, ms >= 0 else { return nil }
+                                return LyricLine(time: ms / 1000, text: text)
+                            }
+                            if !lines.isEmpty, lines.count == rows.count {
+                                return LyricsResult(synced: lines, plain: nil, source: "YouTube Music")
+                            }
+                        }
+                        guard let shelf = InnerTube.firstRenderer("musicDescriptionShelfRenderer", in: json) else { return nil }
+                        let text = InnerTube.runsText(shelf["description"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return text.isEmpty ? nil : LyricsResult(synced: [], plain: text, source: "YouTube Music")
+                    })
+                }
+            }
+        }
+    }
+
+    private static func firstRenderer(_ key: String, in node: Any) -> [String: Any]? {
+        if let dictionary = node as? [String: Any] {
+            if let renderer = dictionary[key] as? [String: Any] { return renderer }
+            for value in dictionary.values {
+                if let result = firstRenderer(key, in: value) { return result }
+            }
+        } else if let items = node as? [Any] {
+            for value in items {
+                if let result = firstRenderer(key, in: value) { return result }
+            }
+        }
+        return nil
+    }
+
+    private static func tabBrowseID(kind: String, json: [String: Any]) -> String? {
+        let tabs = firstRenderer("watchNextTabbedResultsRenderer", in: json)?["tabs"] as? [[String: Any]] ?? []
+        for tab in tabs {
+            guard let browse = dig(tab, ["tabRenderer", "endpoint", "browseEndpoint"]) as? [String: Any],
+                  dig(browse, ["browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType"]) as? String == kind
+            else { continue }
+            return browse["browseId"] as? String
+        }
+        return nil
+    }
+}

@@ -75,6 +75,7 @@ final class LyricsService {
             // Hỏi song song các nguồn, chọn bản tốt nhất: đồng bộ từng chữ > từng dòng > lời thường.
             // Thứ tự ưu tiên khi ngang chất lượng: Apple Music trước, LRCLIB (lyricsfile) xếp phụ.
             let sources: [(String, Int, () -> LyricsResult?)] = [
+                ("YouTube Music", -1, { self.fromYouTubeMusic(song) }),
                 ("Apple Music", 0, { self.fromAppleMusic(song, duration: duration) }),
                 ("Spicy Lyrics", 1, { self.fromSpicyLyrics(song, duration: duration) }),
                 ("BiniLyrics", 2, { self.fromBiniLyrics(song, duration: duration) }),
@@ -335,6 +336,21 @@ final class LyricsService {
             return nil
         }
         return nil
+    }
+
+    /// Lời chính thức từ YouTube Music (timedLyricsModel) — gắn đúng videoId nên timing
+    /// khớp bản thu đang phát; chỉ có cho bài YouTube, bài nguồn khác bỏ qua.
+    private func fromYouTubeMusic(_ song: Song) -> LyricsResult? {
+        let id = song.videoId
+        guard song.musicSource == .youtube, id.count == 11, !id.contains("-") else { return nil }
+        let done = DispatchSemaphore(value: 0)
+        var out: LyricsResult?
+        InnerTube.shared.lyrics(videoID: id) { result in
+            if case .success(let value) = result { out = value }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 14)
+        return out
     }
 
     private func fromLRCLIB(_ song: Song, duration: Double) -> LyricsResult? {
