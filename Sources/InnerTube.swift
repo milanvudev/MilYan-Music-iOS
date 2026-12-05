@@ -373,7 +373,9 @@ final class InnerTube {
             case .success(let json):
                 if let info = InnerTube.pickStream(json, client: client) {
                     if self.verifyFullLength(info) {
-                        DispatchQueue.main.async { completion(.success(info)) }
+                        self.verifyVideo(info) { verified in
+                            DispatchQueue.main.async { completion(.success(verified)) }
+                        }
                         return
                     }
                     next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
@@ -406,6 +408,39 @@ final class InnerTube {
         }.resume()
         sem.wait()
         return ok
+    }
+
+    /// YouTube đôi khi trả 403 cho một số định dạng video (throttle theo itag) dù link phát được.
+    /// Thử lần lượt các link dự phòng, lấy link đầu tiên trả 206/200; hết thì videoURL = nil.
+    private func verifyVideo(_ info: StreamInfo, completion: @escaping (StreamInfo) -> Void) {
+        var candidates = info.videoCandidates ?? []
+        if candidates.isEmpty, let v = info.videoURL { candidates = [v] }
+        guard !candidates.isEmpty else { completion(info); return }
+        func probe(_ i: Int) {
+            guard i < candidates.count else {
+                var failed = info
+                failed.videoURL = nil
+                failed.videoCandidates = nil
+                completion(failed)
+                return
+            }
+            var req = URLRequest(url: candidates[i])
+            req.timeoutInterval = 8
+            req.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+            URLSession.shared.dataTask(with: req) { _, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if status == 200 || status == 206 || (status == 0 && error != nil) {
+                    var ok = info
+                    ok.videoURL = candidates[i]
+                    ok.videoCandidates = nil
+                    completion(ok)
+                } else {
+                    probe(i + 1)
+                }
+            }.resume()
+        }
+        probe(0)
     }
 
     // MARK: - Phân tích JSON
@@ -633,7 +668,8 @@ final class InnerTube {
         }
         if let best = chosen, let urlString = best["url"] as? String,
            var info = make(best, urlString, "audio/mp4") {
-            info.videoURL = pickVideo(json, all)
+            info.videoCandidates = pickVideos(json, all)
+            info.videoURL = info.videoCandidates?.first
             return info
         }
 
@@ -649,27 +685,31 @@ final class InnerTube {
         return nil
     }
 
-    /// Luồng video-only H.264 (≤ 480p) để làm nền; bỏ qua nhạc chỉ có ảnh tĩnh (loại ATV).
-    static func pickVideo(_ json: [String: Any], _ all: [[String: Any]]) -> URL? {
+    /// Các luồng video-only làm nền, xếp theo độ ưu tiên: H.264 ≤480p trước, rồi H.264 cao hơn,
+    /// cuối cùng codec khác (AV1/VP9-trong-MP4, iOS 16+ phát được). Bỏ qua nhạc chỉ có ảnh tĩnh (ATV).
+    static func pickVideos(_ json: [String: Any], _ all: [[String: Any]]) -> [URL] {
         let type = (dig(json, ["videoDetails", "musicVideoType"]) as? String) ?? ""
-        if type == "MUSIC_VIDEO_TYPE_ATV" || type == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" { return nil }
+        if type == "MUSIC_VIDEO_TYPE_ATV" || type == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" { return [] }
         let candidates = all.filter { f in
             guard let mime = f["mimeType"] as? String, (f["url"] as? String) != nil else { return false }
             let h = (f["height"] as? Int) ?? 0
             return mime.hasPrefix("video/mp4") && f["audioQuality"] == nil && h > 0 && h <= 1080
         }
-        // Ưu tiên H.264 (avc1) mọi iOS đều phát được; client nào chỉ trả AV1/VP9-trong-MP4
-        // (iOS 16+ phát được) thì vẫn lấy thay vì bỏ cuộc.
-        let h264 = candidates.filter { ($0["mimeType"] as? String)?.contains("avc1") == true }
-        let playable = h264.isEmpty ? candidates : h264
-        // Ưu tiên ≤480p cho nhẹ; MV nào chỉ có bản cao hơn thì lấy tới 1080p còn hơn không có video.
-        let sd = playable.filter { ($0["height"] as? Int) ?? 0 <= 480 }
-        let pool = sd.isEmpty ? playable : sd
-        let best = pool.max { a, b in
-            ((a["height"] as? Int) ?? 0) < ((b["height"] as? Int) ?? 0)
+        func height(_ f: [String: Any]) -> Int { (f["height"] as? Int) ?? 0 }
+        func isH264(_ f: [String: Any]) -> Bool { (f["mimeType"] as? String)?.contains("avc1") == true }
+        let h264 = candidates.filter(isH264)
+        let rest = candidates.filter { !isH264($0) }
+        var ordered: [[String: Any]] = []
+        for group in [h264, rest] {
+            let sd = group.filter { height($0) <= 480 }.sorted { height($0) > height($1) }
+            let hd = group.filter { height($0) > 480 }.sorted { height($0) < height($1) }
+            ordered.append(contentsOf: sd + hd)
         }
-        if let urlString = best?["url"] as? String { return URL(string: urlString) }
-        return nil
+        var seen = Set<String>()
+        return ordered.compactMap { f in
+            guard let s = f["url"] as? String, seen.insert(s).inserted else { return nil }
+            return URL(string: s)
+        }.prefix(6).map { $0 }
     }
 
     static func describePlayability(_ json: [String: Any]) -> String {

@@ -79,6 +79,7 @@ struct StreamInfo: Codable {
     let sampleRate: Int    // Hz, 0 nếu không rõ
     var durationSeconds: Double = 0  // độ dài thật theo YouTube, 0 nếu không rõ
     var videoURL: URL? = nil    // luồng video (không tiếng) của MV, nếu có
+    var videoCandidates: [URL]? = nil  // các link video dự phòng chưa kiểm tra (optional để cache cũ decode được)
     var unverified = false      // không client nào qua kiểm tra byte cuối
     var contentLength: Int64 = 0  // byte, 0 nếu không rõ
 
