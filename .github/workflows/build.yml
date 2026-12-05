@@ -51,11 +51,7 @@ jobs:
         run: |
           KEY="${SPICY_LYRICS_KEY:-}"
           KEY="${KEY//\"/}"
-          printf '/// Injected at build time from GitHub Secret SPICY_LYRICS_KEY.
-enum BundledSecrets {
-    static let spicyLyricsKey = "%s"
-}
-' "$KEY" > Sources/BundledSecrets.swift
+          printf '/// Injected at build time from GitHub Secret SPICY_LYRICS_KEY.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n}\n' "$KEY" > Sources/BundledSecrets.swift
           echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
 
       - name: Build .deb and .ipa
