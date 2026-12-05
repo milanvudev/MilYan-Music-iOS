@@ -18,6 +18,7 @@ enum ThemeMode: Int {
 extension Notification.Name {
     static let themeChanged = Notification.Name("MochyiOSThemeChanged")
     static let accentChanged = Notification.Name("MochyiOSAccentChanged")
+    static let lyricGlowChanged = Notification.Name("MochyiOSLyricGlowChanged")
 }
 
 /// Màu sắc và kiểu chữ. Màu đổi theo chế độ sáng/tối; khi đổi chế độ cả app được dựng lại (xem AppDelegate).

@@ -45,15 +45,6 @@ jobs:
       - name: Install ldid and dpkg
         run: brew install ldid dpkg
 
-      - name: Inject bundled secrets
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: |
-          KEY="${GROQ_API_KEY:-}"
-          KEY="${KEY//\"/}"
-          printf '/// Injected at build time from GitHub Secret GROQ_API_KEY.\nenum BundledSecrets {\n    static let groqAPIKey = "%s"\n}\n' "$KEY" > Sources/BundledSecrets.swift
-          echo "BundledSecrets.groqAPIKey length: ${#KEY}"
-
       - name: Build .deb and .ipa
         run: |
           set -o pipefail

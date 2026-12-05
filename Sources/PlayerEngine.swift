@@ -297,9 +297,6 @@ final class PlayerEngine: NSObject {
         player.seek(to: target) { [weak self] _ in
             DispatchQueue.main.async {
                 self?.currentTime = max(0, seconds)
-                // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không lời sẽ căn sai.
-                AudioEnergy.shared.anchor(position: max(0, seconds))
-                AudioCapture.shared.anchor(position: max(0, seconds))
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
@@ -516,16 +513,15 @@ final class PlayerEngine: NSObject {
         }
         guard let item = player?.currentItem else { return }
         let wantReverb = ReverbSettings.enabled
-        // Tap luôn gắn: ngoài reverb/EQ/cảm ứng nhạc, nó còn nuôi AudioEnergy để tự căn giờ lời.
-        let wantTap = true
-        // Đảm bảo reverb thật sự tắt khi tap chỉ gắn để đo mức.
+        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled
+        // Đảm bảo reverb thật sự tắt khi tap chỉ gắn cho EQ/cảm ứng/karaoke.
         ReverbParams.shared.wet = wantReverb ? ReverbSettings.amount : 0
         guard wantReverb || wantTap else {
             if reverbItem === item { item.audioMix = nil }
             reverbItem = nil
             return
         }
-        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức âm thanh")
+        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức (cảm ứng nhạc)")
         if reverbItem === item { return }
         let asset = item.asset
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
@@ -571,8 +567,6 @@ final class PlayerEngine: NSObject {
             }
             isLoading = false
             isPlaying = !restoreOnReady
-            AudioEnergy.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
-            AudioCapture.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {

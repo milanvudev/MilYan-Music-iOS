@@ -314,6 +314,41 @@ enum WaterRippleFX {
     }
 }
 
+// MARK: - Màu phát sáng lời bài hát (tuỳ chỉnh được)
+
+enum LyricGlow {
+    /// (tên, màu; nil = theo màu nhấn của bài đang phát)
+    static let options: [(String, UIColor?)] = [
+        ("Theo màu nhấn", nil),
+        ("Trắng", UIColor.white),
+        ("Hồng", UIColor(red: 1.0, green: 0.35, blue: 0.55, alpha: 1)),
+        ("Tím", UIColor(red: 0.62, green: 0.45, blue: 1.0, alpha: 1)),
+        ("Xanh dương", UIColor(red: 0.25, green: 0.65, blue: 1.0, alpha: 1)),
+        ("Vàng", UIColor(red: 1.0, green: 0.8, blue: 0.25, alpha: 1)),
+        ("Xanh lá", UIColor(red: 0.35, green: 0.9, blue: 0.55, alpha: 1))
+    ]
+
+    static var index: Int {
+        get {
+            let d = UserDefaults.standard
+            return d.object(forKey: "lyrics.glow") == nil ? 0 : min(max(d.integer(forKey: "lyrics.glow"), 0), options.count - 1)
+        }
+        set { UserDefaults.standard.set(min(max(newValue, 0), options.count - 1), forKey: "lyrics.glow") }
+    }
+
+    static var title: String { return options[index].0 }
+
+    /// Màu vầng sáng.
+    static var color: UIColor {
+        return options[index].1 ?? Theme.accent
+    }
+
+    /// Màu chữ đang hát: pha màu phát sáng với trắng để vẫn đọc rõ.
+    static var textColor: UIColor {
+        return color.mixed(with: .white, amount: 0.45)
+    }
+}
+
 // MARK: - Tấm "Danh mục" (liquid glass)
 
 /// Bảng danh mục trượt từ đáy: các danh sách đang có trên trang chủ + các thể loại nhạc để tìm nhanh.

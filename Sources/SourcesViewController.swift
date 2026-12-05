@@ -1,7 +1,6 @@
 import UIKit
 
 /// Khoá cho các nguồn nâng cao: cookie sp_dc của Spotify (video Canvas) và API key Spicy Lyrics.
-/// API Groq (Whisper căn giờ lời hát) được build server nướng sẵn vào app — không có ô nhập.
 final class SourcesViewController: UIViewController {
     private let spdc = UITextField()
     private let spicy = UITextField()
@@ -30,7 +29,7 @@ final class SourcesViewController: UIViewController {
         note.numberOfLines = 0
         note.font = Theme.regular(13)
         note.textColor = Theme.secondaryText
-        note.text = L("• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.\n• Spicy Lyrics: tạo ứng dụng tại developers.spicylyrics.org rồi dán key vào đây; bật \"Allow requests with no Origin header\" nếu dùng key client.\n• Căn giờ lời hát bằng AI (Whisper) đã tích hợp sẵn, không cần nhập gì. App ghi ~3 phút audio đầu bài rồi gửi lên server Groq để căn lời; chỉ chạy khi bài có lời đồng bộ và đã nghe đủ ~1 phút.\n• Các nguồn còn lại (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) không cần khoá.")
+        note.text = L("• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.\n• Spicy Lyrics: tạo ứng dụng tại developers.spicylyrics.org rồi dán key vào đây; bật \"Allow requests with no Origin header\" nếu dùng key client.\n• Các nguồn còn lại (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) không cần khoá.")
         let save = UIButton(type: .system)
         save.setTitle(L("Lưu"), for: .normal)
         save.titleLabel?.font = Theme.bold(17)
