@@ -263,11 +263,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
         case .crossfade:
             cell.textLabel?.text = L("Chuyển bài mượt")
-            let toggle = UISwitch()
-            toggle.isOn = CrossfadeSettings.enabled
-            toggle.addTarget(self, action: #selector(crossfadeChanged(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
+            cell.detailTextLabel?.text = SettingsViewController.crossfadeTitle(CrossfadeSettings.effectiveSeconds)
+            cell.accessoryType = .disclosureIndicator
 
         case .hidePast:
             cell.textLabel?.text = L("Ẩn lời đã hát")
@@ -425,8 +422,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseMusicHaptics()
         case .translateLang:
             chooseTranslateLanguage()
-        case .crossfade, .theme, .uiStyle, .dynamicAccent, .videoBackdrop:
+        case .theme, .uiStyle, .dynamicAccent, .videoBackdrop:
             break   // hàng có control (switch/segmented), không mở gì khi chạm
+        case .crossfade:
+            chooseCrossfade()
         case .hidePast:
             chooseHidePast()
         case .lyricGlow:
@@ -585,9 +584,22 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    @objc private func crossfadeChanged(_ sender: UISwitch) {
-        CrossfadeSettings.enabled = sender.isOn
-        tableView.reloadData()
+    /// Chọn kiểu chuyển bài: Tắt / Liền mạch (gapless) / hoà âm chồng tiếng N giây.
+    private func chooseCrossfade() {
+        let sheet = UIAlertController(title: L("Chuyển bài mượt"),
+                                      message: L("Bài mới tự tải sẵn; hoà âm làm hai bài chồng tiếng rồi tan vào nhau, mượt như Apple Music."),
+                                      preferredStyle: .actionSheet)
+        for v in [-1, 0, 3, 5, 8, 12] {
+            let title = (v == CrossfadeSettings.effectiveSeconds ? "✓ " : "") + SettingsViewController.crossfadeTitle(v)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                CrossfadeSettings.enabled = v >= 0
+                CrossfadeSettings.seconds = max(0, v)
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
     }
 
     private func chooseTranslateLanguage() {

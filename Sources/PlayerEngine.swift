@@ -960,5 +960,6 @@ enum CrossfadeSettings {
         }
         set { UserDefaults.standard.set(newValue, forKey: "player.crossfade") }
     }
-    static var effectiveSeconds: Int { return enabled ? 0 : -1 }
+    /// tắt = -1; bật = số giây đã chọn (0 = liền mạch, >0 = hoà âm chồng tiếng).
+    static var effectiveSeconds: Int { return enabled ? max(0, seconds) : -1 }
 }
