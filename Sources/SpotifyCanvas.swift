@@ -39,25 +39,18 @@ final class SpotifyCanvas {
             let url = self.lookup(song, duration: duration)
             self.lock.lock()
             self.inflight.remove(song.videoId)
-            // Lỗi mạng/token thì không nhớ "không có", để lần sau thử lại.
-            if url != nil || self.lastLookupConclusive { self.results[song.videoId] = .some(url) }
+            // Luôn nhớ kết quả trong phiên: lookup lỗi (token/mạng) mà không ghi thì
+            // refreshVideo cứ pending Canvas mãi và MV YouTube không bao giờ được phát.
+            self.results[song.videoId] = .some(url)
             self.lock.unlock()
             DispatchQueue.main.async { completion(url) }
         }
     }
 
-    private var lastLookupConclusive = false
-
     private func lookup(_ song: Song, duration: Double) -> URL? {
-        lastLookupConclusive = false
         guard let access = accessToken() else { return nil }
-        guard let uri = trackURI(for: song, duration: duration, token: access) else {
-            lastLookupConclusive = true
-            return nil
-        }
-        let found = canvasViaProtobuf(uri: uri, token: access) ?? canvasViaPathfinder(uri: uri, token: access)
-        lastLookupConclusive = true
-        return found
+        guard let uri = trackURI(for: song, duration: duration, token: access) else { return nil }
+        return canvasViaProtobuf(uri: uri, token: access) ?? canvasViaPathfinder(uri: uri, token: access)
     }
 
     // MARK: - Token (sp_dc + TOTP)

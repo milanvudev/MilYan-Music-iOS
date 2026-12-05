@@ -656,11 +656,15 @@ final class InnerTube {
         let candidates = all.filter { f in
             guard let mime = f["mimeType"] as? String, (f["url"] as? String) != nil else { return false }
             let h = (f["height"] as? Int) ?? 0
-            return mime.hasPrefix("video/mp4") && mime.contains("avc1") && f["audioQuality"] == nil && h > 0 && h <= 1080
+            return mime.hasPrefix("video/mp4") && f["audioQuality"] == nil && h > 0 && h <= 1080
         }
+        // Ưu tiên H.264 (avc1) mọi iOS đều phát được; client nào chỉ trả AV1/VP9-trong-MP4
+        // (iOS 16+ phát được) thì vẫn lấy thay vì bỏ cuộc.
+        let h264 = candidates.filter { ($0["mimeType"] as? String)?.contains("avc1") == true }
+        let playable = h264.isEmpty ? candidates : h264
         // Ưu tiên ≤480p cho nhẹ; MV nào chỉ có bản cao hơn thì lấy tới 1080p còn hơn không có video.
-        let sd = candidates.filter { ($0["height"] as? Int) ?? 0 <= 480 }
-        let pool = sd.isEmpty ? candidates : sd
+        let sd = playable.filter { ($0["height"] as? Int) ?? 0 <= 480 }
+        let pool = sd.isEmpty ? playable : sd
         let best = pool.max { a, b in
             ((a["height"] as? Int) ?? 0) < ((b["height"] as? Int) ?? 0)
         }
