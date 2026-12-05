@@ -121,18 +121,30 @@ final class SpotifyCanvas {
 
     // MARK: - Tìm bài trên Spotify
 
+    /// Tìm URI bài hát trên Spotify. api.spotify.com/v1/search chặn token web-player (429 ngay),
+    /// nên dùng searchDesktop của pathfinder — chính endpoint web player dùng.
     private func trackURI(for song: Song, duration: Double, token: String) -> String? {
         let title = LyricsService.cleanTitle(song.title), artist = LyricsService.cleanArtist(song.artist)
-        guard let url = LyricsHTTP.url("https://api.spotify.com/v1/search", [("q", "track:\(title) artist:\(artist)"), ("type", "track"), ("limit", "6")]),
-              let json = LyricsHTTP.json(url, headers: ["Authorization": "Bearer " + token]) as? [String: Any],
-              let items = (json["tracks"] as? [String: Any])?["items"] as? [[String: Any]] else { return nil }
+        let variables: [String: Any] = ["searchTerm": "\(title) \(artist)", "offset": 0, "limit": 8,
+                                        "numberOfTopResults": 5, "includeAudiobooks": false]
+        let body: [String: Any] = ["operationName": "searchDesktop", "variables": variables,
+            "extensions": ["persistedQuery": ["version": 1,
+                "sha256Hash": "fcad5a3e0d5af727fb76966f06971c19cfa2275e6ff7671196753e008611873c"]]]
+        guard let data = try? JSONSerialization.data(withJSONObject: body),
+              let url = URL(string: "https://api-partner.spotify.com/pathfinder/v2/query") else { return nil }
+        let headers = ["Authorization": "Bearer " + token, "Content-Type": "application/json",
+                       "Accept": "application/json", "App-Platform": "WebPlayer"]
+        guard let json = LyricsHTTP.json(url, method: "POST", headers: headers, body: data) as? [String: Any],
+              let items = InnerTube.dig(json, ["data", "searchV2", "tracksV2", "items"]) as? [[String: Any]] else { return nil }
         func like(_ a: String, _ b: String) -> Bool {
             let x = SongMatcher.normalize(SongMatcher.cleanTitle(a)), y = SongMatcher.normalize(SongMatcher.cleanTitle(b))
             return !x.isEmpty && (x == y || x.contains(y) || y.contains(x))
         }
         for item in items {
-            guard let uri = item["uri"] as? String, let name = item["name"] as? String, like(name, title) else { continue }
-            let d = LyricsHTTP.number(item["duration_ms"]) / 1000
+            guard let track = (item["item"] as? [String: Any])?["data"] as? [String: Any],
+                  let uri = track["uri"] as? String, uri.hasPrefix("spotify:track:"),
+                  let name = track["name"] as? String, like(name, title) else { continue }
+            let d = LyricsHTTP.number((track["duration"] as? [String: Any])?["totalMilliseconds"]) / 1000
             if duration > 0 && d > 0 && abs(d - duration) > 6 { continue }
             return uri
         }
