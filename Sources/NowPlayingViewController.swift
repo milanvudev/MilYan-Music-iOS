@@ -1077,7 +1077,23 @@ final class NowPlayingViewController: UIViewController {
         }
         // Đang chờ hỏi Canvas: chưa tải MV vội, tránh load 2 lần.
         if canvasPending { if video.key != nil { video.stop() }; return }
-        // Không có Canvas → MV YouTube (luồng video không tiếng đi kèm link phát).
+        // Không có Canvas → tìm MV chính thức trên YouTube (entry YouTube Music thường chỉ là bản Topic ảnh tĩnh).
+        let mvState = MusicVideoResolver.shared.cached(song.videoId)
+        if let known = mvState {
+            if let mv = known {
+                let key = song.videoId + "|mvyt|" + mv.url.absoluteString
+                if video.key != key { video.load(url: mv.url, userAgent: mv.userAgent, key: key, position: engine.livePosition) }
+                return
+            }
+        } else {
+            MusicVideoResolver.shared.request(song) { [weak self] _ in
+                guard PlayerEngine.shared.currentSong == song else { return }
+                self?.refreshVideo()
+            }
+            if video.key != nil { video.stop() }
+            return
+        }
+        // Cuối cùng: luồng video đi kèm link phát (MV thật hoặc bản Topic).
         if let stream = engine.streamInfo, let mv = stream.videoURL {
             let key = song.videoId + "|mv|" + mv.absoluteString
             if video.key != key {

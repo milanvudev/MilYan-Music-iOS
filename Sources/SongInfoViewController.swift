@@ -70,6 +70,11 @@ final class SongInfoViewController: UITableViewController {
             video.append((L("Canvas Spotify"), L("Chưa có sp_dc")))
         }
         if isCurrent {
+            switch MusicVideoResolver.shared.cached(song.videoId) {
+            case .none: video.append((L("MV tìm kiếm"), L("Đang tìm…")))
+            case .some(.none): video.append((L("MV tìm kiếm"), L("Không thấy MV")))
+            case .some(.some(_)): video.append((L("MV tìm kiếm"), L("Có MV")))
+            }
             if let mv = engine.streamInfo?.videoURL {
                 video.append((L("MV YouTube"), mv.absoluteString.count > 60 ? String(mv.absoluteString.prefix(57)) + "…" : mv.absoluteString))
             } else {
