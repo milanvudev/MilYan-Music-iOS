@@ -92,7 +92,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
-        tableView.rowHeight = 66
+        tableView.rowHeight = UIStyle.appleMusic ? Theme.rowHeight + 4 : 66
         tableView.separatorStyle = .none
         tableView.separatorInset = UIEdgeInsets(top: 0, left: 78, bottom: 0, right: 0)
         tableView.tableFooterView = UIView()
@@ -106,10 +106,10 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
         cover.contentMode = .scaleAspectFill
         cover.clipsToBounds = true
-        cover.layer.cornerRadius = 16
+        cover.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : 16
         cover.backgroundColor = Theme.placeholder
         header.addSubview(cover)
-        nameLabel.font = Theme.heavy(24)
+        nameLabel.font = UIStyle.appleMusic ? Theme.bold(24) : Theme.heavy(24)
         nameLabel.textColor = Theme.primaryText
         nameLabel.textAlignment = .center
         nameLabel.numberOfLines = 2

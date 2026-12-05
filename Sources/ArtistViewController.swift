@@ -380,7 +380,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        if hasSongs && indexPath.section == 0 { return indexPath.row < shownSongs ? 66 : 48 }
+        if hasSongs && indexPath.section == 0 { return indexPath.row < shownSongs ? (UIStyle.appleMusic ? Theme.rowHeight + 4 : 66) : 48 }
         return CardShelfCell.height + 10
     }
 

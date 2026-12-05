@@ -54,7 +54,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
         tableView.separatorStyle = .none
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.rowHeight = 66
+        tableView.rowHeight = UIStyle.appleMusic ? Theme.rowHeight + 4 : 66
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.register(CardCell.self, forCellReuseIdentifier: CardCell.reuseId)
         view.addSubview(tableView)

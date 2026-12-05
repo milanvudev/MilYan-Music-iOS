@@ -110,7 +110,11 @@ final class GlassPillButton: UIButton {
         backdrop.frame = bounds
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         insertSubview(backdrop, at: 0)
-        backgroundColor = .clear
+        // Kiểu Apple Music: viên thuốc xám phẳng thay vì kính.
+        backdrop.isHidden = UIStyle.appleMusic
+        backgroundColor = UIStyle.appleMusic ? Theme.chip : .clear
+        layer.cornerRadius = 22
+        clipsToBounds = true
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }

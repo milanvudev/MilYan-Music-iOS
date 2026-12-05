@@ -436,7 +436,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return mode == .results ? 66 : 48
+        return mode == .results ? (UIStyle.appleMusic ? Theme.rowHeight + 4 : 66) : 48
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

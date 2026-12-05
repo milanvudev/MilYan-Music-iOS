@@ -149,7 +149,10 @@ enum Theme {
     /// Cỡ ảnh bìa trong hàng bài hát.
     static let rowArtwork: CGFloat = 46
 
-    static func heavy(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .heavy) }
+    /// Kiểu Apple Music dùng SF Bold cho tiêu đề lớn (không dùng Black như kiểu MilYan).
+    static func heavy(_ size: CGFloat) -> UIFont {
+        return UIFont.systemFont(ofSize: size, weight: UIStyle.appleMusic ? .bold : .heavy)
+    }
     static func bold(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .bold) }
     static func semibold(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .semibold) }
     static func regular(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .regular) }

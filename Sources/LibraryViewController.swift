@@ -25,7 +25,7 @@ final class LibraryRowCell: UITableViewCell {
         glyph.tintColor = UIColor.white
         contentView.addSubview(glyph)
 
-        titleLabel.font = Theme.bold(17)
+        titleLabel.font = UIStyle.appleMusic ? Theme.semibold(17) : Theme.bold(17)
         titleLabel.textColor = Theme.primaryText
         detailLabel.font = Theme.regular(14)
         detailLabel.textColor = Theme.secondaryText
@@ -152,7 +152,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         container.backgroundColor = Theme.background
         let label = UILabel()
         label.text = "Playlist"
-        label.font = Theme.heavy(20)
+        label.font = UIStyle.appleMusic ? Theme.bold(22) : Theme.heavy(20)
         label.textColor = Theme.primaryText
         label.frame = CGRect(x: 16, y: 12, width: 200, height: 28)
         container.addSubview(label)
@@ -192,13 +192,15 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
                            color: Theme.placeholder, coverURL: list.songs.first?.thumbnailURL,
                            coverImage: PlaylistCover.image(for: list) ?? MusicCover.image(for: list.cover))
         }
-        // Thêm hiệu ứng bo góc và bóng nhẹ cho tile
-        cell.contentView.layer.cornerRadius = 8
-        cell.contentView.layer.masksToBounds = true
-        cell.contentView.layer.shadowColor = UIColor.black.cgColor
-        cell.contentView.layer.shadowOpacity = 0.1
-        cell.contentView.layer.shadowRadius = 4
-        cell.contentView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        if !UIStyle.appleMusic {
+            // Thêm hiệu ứng bo góc và bóng nhẹ cho tile
+            cell.contentView.layer.cornerRadius = 8
+            cell.contentView.layer.masksToBounds = true
+            cell.contentView.layer.shadowColor = UIColor.black.cgColor
+            cell.contentView.layer.shadowOpacity = 0.1
+            cell.contentView.layer.shadowRadius = 4
+            cell.contentView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        }
         return cell
     }
 
