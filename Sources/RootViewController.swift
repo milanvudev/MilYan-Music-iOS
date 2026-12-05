@@ -11,10 +11,6 @@ final class RootViewController: UIViewController {
             return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.sliders(24), Icons.search(24)],
                                   titles: [L("Trang chủ"), L("Thư viện"), L("Cài đặt"), L("Tìm kiếm")])
         }
-        if UIStyle.appleMusic {
-            return AppleTabBar(icons: [Icons.home(25), Icons.library(25), Icons.sliders(25), Icons.search(25)],
-                               titles: [L("Trang chủ"), L("Thư viện"), L("Cài đặt"), L("Tìm kiếm")])
-        }
         return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.sliders(25), Icons.search(25)])
     }()
     /// Nút Tìm kiếm tròn bên phải: chỉ hiện khi thanh tab thu gọn (Trang chủ tròn | thanh phát | Tìm kiếm tròn).
@@ -28,7 +24,6 @@ final class RootViewController: UIViewController {
     private var tabTrailing: NSLayoutConstraint!
     private var tabWidth: NSLayoutConstraint!
     private var tabLeading: NSLayoutConstraint!
-    private var tabBarHeight: NSLayoutConstraint?
     private var miniExpanded: [NSLayoutConstraint] = []
     private var miniCompact: [NSLayoutConstraint] = []
     private var scrollObservation: NSKeyValueObservation?
@@ -98,11 +93,10 @@ final class RootViewController: UIViewController {
         tabTrailing = tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28)
         tabWidth = tabBar.widthAnchor.constraint(equalToConstant: FloatingTabBar.height)
         let miniHeight = mini.heightAnchor.constraint(equalToConstant: MiniPlayerView.height)
-        let docked = tabBar is AppleTabBar
         miniExpanded = [
-            mini.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: docked ? 0 : 12),
-            mini.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: docked ? 0 : -12),
-            mini.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: docked ? 0 : -8)
+            mini.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            mini.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            mini.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -8)
         ]
         miniCompact = [
             mini.leadingAnchor.constraint(equalTo: tabBar.trailingAnchor, constant: 8),
@@ -121,16 +115,6 @@ final class RootViewController: UIViewController {
                 tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                 tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
                 tabBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -MaterialNavBar.contentHeight),
-                miniHeight
-            ] + miniExpanded)
-        } else if tabBar is AppleTabBar {
-            // Thanh tab Apple Music: trải hết chiều ngang, phủ cả vùng home indicator.
-            tabBarHeight = tabBar.heightAnchor.constraint(equalToConstant: AppleTabBar.itemHeight)
-            NSLayoutConstraint.activate([
-                tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                tabBarHeight!,
                 miniHeight
             ] + miniExpanded)
         } else {
@@ -154,12 +138,6 @@ final class RootViewController: UIViewController {
         playerChanged()
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        // Thanh tab Apple phủ cả home indicator: cao thêm phần safe area dưới.
-        tabBarHeight?.constant = AppleTabBar.itemHeight + view.safeAreaInsets.bottom
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -187,7 +165,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, !(tabBar is AppleTabBar), selectedIndex != 3, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, selectedIndex != 3, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -350,14 +328,7 @@ final class RootViewController: UIViewController {
 
     /// Chừa chỗ ở đáy cho thanh tab nổi (và thanh phát nhỏ) để danh sách không bị che.
     private func applyInsets(animated: Bool) {
-        var bottom: CGFloat
-        if Mat.active {
-            bottom = MaterialNavBar.contentHeight
-        } else if tabBar is AppleTabBar {
-            bottom = AppleTabBar.itemHeight
-        } else {
-            bottom = FloatingTabBar.height + 16
-        }
+        var bottom = Mat.active ? MaterialNavBar.contentHeight : FloatingTabBar.height + 16
         if miniVisible { bottom += MiniPlayerView.height + 8 }
         let apply = {
             for nav in self.controllers {
