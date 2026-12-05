@@ -8,13 +8,12 @@ final class RootViewController: UIViewController {
     private let contentView = UIView()
     private let tabBar: UIView & TabBarControl = {
         if Mat.active {
-            return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.sliders(24), Icons.search(24)],
-                                  titles: [L("Trang chủ"), L("Thư viện"), L("Cài đặt"), L("Tìm kiếm")])
+            return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.sliders(24)],
+                                  titles: [L("Trang chủ"), L("Thư viện"), L("Cài đặt")])
         }
-        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.sliders(25), Icons.search(25)])
+        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.sliders(25)])
     }()
-    /// Nút Tìm kiếm tròn bên phải: chỉ hiện khi thanh tab thu gọn (Trang chủ tròn | thanh phát | Tìm kiếm tròn).
-    private let searchCircle = GlassCircleButton(icon: Icons.search(25))
+    /// Nút Tìm kiếm tròn: đã bỏ — tìm kiếm nằm trong ô search trên đầu Trang chủ.
     private let mini = MiniPlayerView()
     private var controllers: [UINavigationController] = []
     private(set) var selectedIndex = 0
@@ -58,8 +57,9 @@ final class RootViewController: UIViewController {
         RootViewController.shared = self
         view.backgroundColor = Theme.background
 
+        // 3 tab: Trang chủ / Thư viện / Cài đặt — Tìm kiếm mở từ ô search đầu Trang chủ.
         let roots: [UIViewController] = [HomeViewController(), LibraryViewController(),
-                                         SettingsViewController(), SearchViewController()]
+                                         SettingsViewController()]
         controllers = roots.map { vc in
             let nav = GlassNavigationController(rootViewController: vc)
             Theme.style(navigationBar: nav.navigationBar)
@@ -75,13 +75,6 @@ final class RootViewController: UIViewController {
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         tabBar.onSelect = { [weak self] index in self?.select(index, animated: true) }
         view.addSubview(tabBar)
-
-        searchCircle.translatesAutoresizingMaskIntoConstraints = false
-        searchCircle.alpha = 0
-        searchCircle.isHidden = true
-        searchCircle.addTarget(self, action: #selector(searchCircleTapped), for: .touchUpInside)
-        view.addSubview(searchCircle)
-        (tabBar as? FloatingTabBar)?.onLookChanged = { [weak self] light in self?.searchCircle.setLook(light: light) }
 
         mini.translatesAutoresizingMaskIntoConstraints = false
         mini.alpha = 0
@@ -100,15 +93,9 @@ final class RootViewController: UIViewController {
         ]
         miniCompact = [
             mini.leadingAnchor.constraint(equalTo: tabBar.trailingAnchor, constant: 8),
-            mini.trailingAnchor.constraint(equalTo: searchCircle.leadingAnchor, constant: -8),
+            mini.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             mini.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor)
         ]
-        NSLayoutConstraint.activate([
-            searchCircle.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            searchCircle.centerYAnchor.constraint(equalTo: tabBar.centerYAnchor),
-            searchCircle.widthAnchor.constraint(equalToConstant: FloatingTabBar.height),
-            searchCircle.heightAnchor.constraint(equalToConstant: FloatingTabBar.height)
-        ])
         if Mat.active {
             NSLayoutConstraint.activate([
                 tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -165,7 +152,7 @@ final class RootViewController: UIViewController {
 
     /// Đổi trạng thái do cuộn: có thời gian nghỉ để hiệu ứng lò xo chạy xong, tránh nhấp nháy.
     private func requestCompact(_ value: Bool) {
-        guard !Mat.active, selectedIndex != 3, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
+        guard !Mat.active, value != compact, Date().timeIntervalSince(lastToggle) > 0.7 else { return }
         lastToggle = Date()
         setCompact(value)
     }
@@ -175,21 +162,6 @@ final class RootViewController: UIViewController {
         compact = value
         tabBar.setCollapsed(value, animated: true)
         mini.setCompact(value, animated: true)
-        if value {
-            searchCircle.isHidden = false
-            searchCircle.alpha = 0
-            searchCircle.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
-            UIView.animate(withDuration: 0.5, delay: 0.05, usingSpringWithDamping: 0.62, initialSpringVelocity: 0.6,
-                           options: [.allowUserInteraction], animations: {
-                self.searchCircle.alpha = 1
-                self.searchCircle.transform = .identity
-            }, completion: nil)
-        } else {
-            UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .curveEaseIn], animations: {
-                self.searchCircle.alpha = 0
-                self.searchCircle.transform = CGAffineTransform(scaleX: 0.4, y: 0.4)
-            }, completion: { _ in if !self.compact { self.searchCircle.isHidden = true } })
-        }
         if value {
             NSLayoutConstraint.deactivate(miniExpanded)
             tabTrailing.isActive = false
@@ -207,12 +179,6 @@ final class RootViewController: UIViewController {
                        options: [.allowUserInteraction, .beginFromCurrentState], animations: {
             self.view.layoutIfNeeded()
         }, completion: nil)
-    }
-
-    @objc private func searchCircleTapped() {
-        Haptics.tap()
-        setCompact(false)
-        select(3, animated: true)
     }
 
     private func primaryScroll(in v: UIView) -> UIScrollView? {
@@ -256,8 +222,6 @@ final class RootViewController: UIViewController {
     }
 
     func select(_ index: Int, animated: Bool) {
-        // Tab Tìm kiếm luôn mở rộng thanh tab: tránh hiện hai nút tìm kiếm (nút tròn bên trái và nút bên phải).
-        if index == 3 && compact { setCompact(false) }
         guard index >= 0 && index < controllers.count else { return }
         if index == selectedIndex {
             // Chạm lại tab hiện tại: quay về màn hình đầu của tab.

@@ -1,48 +1,44 @@
 import UIKit
 
-/// Đầu trang Credit: logo app trên nền gradient, phiên bản, và các nút kính dẫn tới trang của nhà phát triển.
+/// Đầu trang Credit: logo app + tên + phiên bản + hai nút liên kết phẳng.
 private final class CreditsHeaderView: UIView {
     var onMilan: (() -> Void)?
     var onMinh: (() -> Void)?
 
-    private let gradient = GradientView()
     private let logo = UIImageView()
     private let nameLabel = UILabel()
     private let versionLabel = UILabel()
-    private let milanButton = GlassPillButton(type: .custom)
-    private let minhButton = GlassPillButton(type: .custom)
+    private let milanButton = UIButton(type: .system)
+    private let minhButton = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        gradient.gradientLayer.colors = [Theme.accent.cgColor,
-                                         UIColor(red: 0.55, green: 0.35, blue: 1.0, alpha: 1).cgColor,
-                                         UIColor(red: 1.0, green: 0.35, blue: 0.6, alpha: 1).cgColor]
-        gradient.gradientLayer.locations = [0, 0.55, 1]
-        gradient.gradientLayer.startPoint = CGPoint(x: 0, y: 0)
-        gradient.gradientLayer.endPoint = CGPoint(x: 1, y: 1)
-        addSubview(gradient)
 
-        logo.image = UIImage(named: "MilYanLogo")?.withRenderingMode(.alwaysTemplate)
-        logo.tintColor = UIColor.white.withAlphaComponent(0.95)
+        logo.image = UIImage(named: "MilYanLogo")
         logo.contentMode = .scaleAspectFit
+        logo.layer.cornerRadius = 18
+        logo.clipsToBounds = true
+        logo.backgroundColor = Theme.placeholder
         addSubview(logo)
 
         nameLabel.text = "MilYan"
-        nameLabel.font = Theme.heavy(30)
-        nameLabel.textColor = .white
+        nameLabel.font = Theme.bold(26)
+        nameLabel.textColor = Theme.primaryText
         addSubview(nameLabel)
 
-        versionLabel.font = Theme.bold(14)
-        versionLabel.textColor = UIColor.white.withAlphaComponent(0.85)
+        versionLabel.font = Theme.regular(14)
+        versionLabel.textColor = Theme.secondaryText
         versionLabel.text = Lf("Phiên bản %@ (%@)", AppInfo.version, "\(AppInfo.build)")
         addSubview(versionLabel)
 
         for (button, title, action) in [(milanButton, "MilanVu", #selector(milanTapped)),
                                         (minhButton, "Minhhozhang", #selector(minhTapped))] {
-            button.setTitle("  " + title + "  ", for: .normal)
-            button.setTitleColor(.white, for: .normal)
-            button.tintColor = .white
-            button.titleLabel?.font = Theme.bold(15)
+            button.setTitle(title, for: .normal)
+            button.setTitleColor(Theme.accent, for: .normal)
+            button.titleLabel?.font = Theme.semibold(15)
+            button.backgroundColor = Theme.chip
+            button.layer.cornerRadius = 18
+            button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 18, bottom: 8, right: 18)
             button.addTarget(self, action: action, for: .touchUpInside)
             addSubview(button)
         }
@@ -52,10 +48,11 @@ private final class CreditsHeaderView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        gradient.frame = bounds
-        logo.frame = CGRect(x: 22, y: 18, width: 58, height: 58)
-        nameLabel.frame = CGRect(x: 92, y: 20, width: bounds.width - 114, height: 32)
-        versionLabel.frame = CGRect(x: 92, y: 52, width: bounds.width - 114, height: 20)
+        let cx = bounds.midX
+        logo.frame = CGRect(x: cx - 34, y: 28, width: 68, height: 68)
+        let nameSize = nameLabel.sizeThatFits(CGSize(width: bounds.width, height: 34))
+        nameLabel.frame = CGRect(x: 0, y: logo.frame.maxY + 14, width: bounds.width, height: nameSize.height)
+        versionLabel.frame = CGRect(x: 0, y: nameLabel.frame.maxY + 4, width: bounds.width, height: 20)
         let w: CGFloat = 150, h: CGFloat = 40, gap: CGFloat = 12
         let total = w * 2 + gap
         milanButton.frame = CGRect(x: (bounds.width - total) / 2, y: bounds.height - h - 22, width: w, height: h)
@@ -135,7 +132,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         ])
         header.onMilan = { [weak self] in self?.open("https://github.com/milanvudev") }
         header.onMinh = { [weak self] in self?.open("https://git.jbjflab.top/Minhhozhang") }
-        header.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
+        header.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
         tableView.tableHeaderView = header
     }
 
@@ -143,7 +140,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         super.viewDidLayoutSubviews()
         let width = tableView.bounds.width
         if header.frame.width != width {
-            header.frame = CGRect(x: 0, y: 0, width: width, height: 200)
+            header.frame = CGRect(x: 0, y: 0, width: width, height: 240)
             tableView.tableHeaderView = header
         }
     }
@@ -184,13 +181,6 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         cell.detailTextLabel?.text = item.detail
         cell.accessoryType = item.url != nil ? .disclosureIndicator : .none
         cell.selectionStyle = item.url != nil ? .default : .none
-        Theme.style(cell: cell, grouped: true)
-        // Bo góc và thêm màu nền nhẹ cho mỗi card
-        cell.contentView.backgroundColor = Theme.groupedBackground
-        cell.contentView.layer.cornerRadius = 12
-        cell.contentView.layer.masksToBounds = true
-        cell.contentView.layer.borderWidth = 1
-        cell.contentView.layer.borderColor = Theme.separator.cgColor
         return cell
     }
 

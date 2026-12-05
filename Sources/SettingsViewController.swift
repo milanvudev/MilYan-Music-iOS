@@ -1,5 +1,18 @@
 import UIKit
 
+/// Ô cài đặt kiểu iOS Settings: icon SF Symbol màu đầu hàng + tiêu đề + giá trị + phụ kiện.
+private final class SettingsCell: UITableViewCell {
+    static let reuseId = "SettingsCell"
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: .value1, reuseIdentifier: reuseIdentifier)
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 /// Tab "Cài đặt": giao diện, âm thanh, dữ liệu, thông tin bản dựng, giới thiệu.
 final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
     private enum Row {
@@ -56,6 +69,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.groupedBackground
         tableView.separatorStyle = .none
+        tableView.register(SettingsCell.self, forCellReuseIdentifier: SettingsCell.reuseId)
         tableView.dataSource = self
         tableView.delegate = self
         view.addSubview(tableView)
@@ -129,80 +143,39 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         return sections[section].rows.count
     }
 
-    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard let title = sections[section].title else { return nil }
-        // Header với liquid glass iOS 26
-        let container = UIView()
-        let glass = GlassBackdrop()
-        glass.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(glass)
-        let label = UILabel()
-        label.text = title
-        label.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        label.textColor = Theme.secondaryText
-        label.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(label)
-        NSLayoutConstraint.activate([
-            glass.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            glass.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
-            glass.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
-            glass.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
-            label.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 16),
-            label.centerYAnchor.constraint(equalTo: glass.centerYAnchor)
-        ])
-        return container
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return sections[section].title
     }
 
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return sections[section].title == nil ? 12 : 44
+    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        return sections[section].footer
     }
 
-    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-        guard let footer = sections[section].footer else { return nil }
-        // Footer với liquid glass
-        let container = UIView()
-        let glass = GlassBackdrop()
-        glass.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(glass)
-        let label = UILabel()
-        label.text = footer
-        label.font = UIFont.systemFont(ofSize: 13)
-        label.textColor = Theme.secondaryText
-        label.numberOfLines = 0
-        label.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(label)
-        NSLayoutConstraint.activate([
-            glass.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            glass.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
-            glass.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
-            glass.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
-            label.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -16),
-            label.topAnchor.constraint(equalTo: glass.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: glass.bottomAnchor, constant: -12)
-        ])
-        return container
+    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.secondaryText
     }
 
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
-        guard let footer = sections[section].footer else { return 8 }
-        // Tính chiều cao tự động với padding glass
-        let width = tableView.bounds.width - 64
-        let font = UIFont.systemFont(ofSize: 13)
-        let height = (footer as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                                                       options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                       attributes: [.font: font], context: nil).height
-        return height + 40
-    }
-
-    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        // Không cần custom position cho UITableViewCell mặc định
+    func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.secondaryText
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = sections[indexPath.section].rows[indexPath.row]
-        // Dùng UITableViewCell mặc định của iOS, không custom M3Cell.
-        var cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        let cell = tableView.dequeueReusableCell(withIdentifier: SettingsCell.reuseId, for: indexPath)
+        // Cell được tái dùng: reset phụ kiện trước khi gán theo hàng.
+        cell.accessoryType = .none
+        cell.accessoryView = nil
+        cell.selectionStyle = .default
+        cell.textLabel?.textColor = Theme.primaryText
+        // Icon SF Symbol màu đầu hàng kiểu iOS Settings (hàng thông tin không icon).
+        if let icon = SettingsViewController.rowIcon(row) {
+            cell.imageView?.image = Icons.sfsymbol(icon.name, size: 22)?.withRenderingMode(.alwaysTemplate)
+            cell.imageView?.tintColor = icon.color
+        } else {
+            cell.imageView?.image = nil
+        }
+        cell.textLabel?.font = Theme.semibold(16)
+        cell.detailTextLabel?.font = Theme.regular(14)
         switch row {
         case .theme:
             cell.textLabel?.text = L("Chế độ")
@@ -304,31 +277,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .backup:
             cell.textLabel?.text = L("Sao lưu dữ liệu ngay…")
             cell.textLabel?.textColor = Theme.accent
-            // Thêm liquid glass cho nút action
-            let glass = GlassBackdrop()
-            glass.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(glass)
-            NSLayoutConstraint.activate([
-                glass.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
-                glass.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-                glass.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 4),
-                glass.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -4)
-            ])
-            cell.contentView.sendSubviewToBack(glass)
 
         case .restore:
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
-            let glass = GlassBackdrop()
-            glass.translatesAutoresizingMaskIntoConstraints = false
-            cell.contentView.addSubview(glass)
-            NSLayoutConstraint.activate([
-                glass.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
-                glass.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -16),
-                glass.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 4),
-                glass.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -4)
-            ])
-            cell.contentView.sendSubviewToBack(glass)
 
         case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced:
             switch row {
@@ -555,6 +507,44 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
         present(sheet, animated: true, completion: nil)
+    }
+
+    /// Icon + màu cho từng hàng cài đặt (kiểu iOS Settings). Hàng thông tin trả nil.
+    private static func rowIcon(_ row: Row) -> (name: String, color: UIColor)? {
+        switch row {
+        case .theme: return ("circle.lefthalf.filled", .systemBlue)
+        case .uiStyle: return ("app", .systemTeal)
+        case .quality: return ("waveform", .systemBlue)
+        case .musicSources: return ("music.note.list", .systemRed)
+        case .musicAccount: return ("person.2", .systemGreen)
+        case .reverb: return ("hifispeaker", .systemPurple)
+        case .equalizer: return ("slider.horizontal.3", .systemBlue)
+        case .musicHaptics: return ("dot.radiowaves.left.and.right", .systemOrange)
+        case .translateLang: return ("text.bubble", .systemTeal)
+        case .crossfade: return ("arrow.left.arrow.right", .systemOrange)
+        case .hidePast: return ("eye.slash", .systemGray)
+        case .lyricGlow: return ("textformat", .systemPink)
+        case .lyricOffset: return ("timelapse", .systemIndigo)
+        case .language: return ("globe", .systemBlue)
+        case .videoBackdrop: return ("film", .systemPurple)
+        case .glassFX: return ("drop", .systemCyan)
+        case .dynamicAccent: return ("circle.dotted", .systemPink)
+        case .accentColor: return ("circle.fill", .systemRed)
+        case .downloadsInfo: return ("square.and.arrow.down", .systemBlue)
+        case .clearDownloads: return ("trash", .systemRed)
+        case .clearHistory: return ("clock", .systemOrange)
+        case .backup: return ("square.and.arrow.up", .systemGreen)
+        case .restore: return ("tray.and.arrow.down", .systemGreen)
+        case .lastfm: return ("chart.bar", .systemRed)
+        case .accounts: return ("person.2", .systemTeal)
+        case .mochyAccount: return ("person.crop.circle", .systemBlue)
+        case .advanced: return ("hammer", .systemOrange)
+        case .importList: return ("link", .systemBlue)
+        case .recap: return ("calendar", .systemRed)
+        case .credits: return ("info.circle", .systemGray)
+        case .version: return ("tag", .systemGray)
+        case .info, .link: return nil
+        }
     }
 
     private func currentAccentName() -> String {
