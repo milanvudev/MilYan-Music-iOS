@@ -113,6 +113,8 @@ enum Theme {
     static var separator: UIColor { return pick(UIColor(white: 1.0, alpha: 0.14), UIColor(white: 0.0, alpha: 0.12)) }
     static var placeholder: UIColor { return pick(UIColor(white: 0.16, alpha: 1), UIColor(white: 0.92, alpha: 1)) }
     static var chip: UIColor { return pick(UIColor(white: 1.0, alpha: 0.14), UIColor(white: 0.0, alpha: 0.07)) }
+    /// Mảng chọn hàng phẳng kiểu Apple Music (nhạt hơn `chip`).
+    static var selectionFill: UIColor { return pick(UIColor(white: 1.0, alpha: 0.10), UIColor(white: 0.0, alpha: 0.05)) }
     static var blurStyle: UIBlurEffect.Style { return isDark ? .dark : .extraLight }
     static var statusBarStyle: UIStatusBarStyle {
         if isDark { return .lightContent }
@@ -120,9 +122,38 @@ enum Theme {
         return .default
     }
 
+    // MARK: - Tokens bố cục (thang 4pt, bo góc theo kiểu Apple Music)
+
+    enum Space {
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 8
+        static let md: CGFloat = 12
+        static let lg: CGFloat = 16
+        static let xl: CGFloat = 24
+        static let xxl: CGFloat = 32
+    }
+
+    enum Radius {
+        /// Bo góc ảnh bìa nhỏ trong danh sách bài hát.
+        static let artwork: CGFloat = 6
+        /// Bo góc thẻ/nút nổi.
+        static let card: CGFloat = 12
+        /// Bo góc màn hình phụ (sheet, now playing).
+        static let sheet: CGFloat = 20
+        /// Nút tròn (play, quay lại…).
+        static let circle: CGFloat = 999
+    }
+
+    /// Chiều cao hàng bài hát chuẩn Apple Music.
+    static let rowHeight: CGFloat = 56
+    /// Cỡ ảnh bìa trong hàng bài hát.
+    static let rowArtwork: CGFloat = 46
+
     static func heavy(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .heavy) }
     static func bold(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .bold) }
+    static func semibold(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .semibold) }
     static func regular(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .regular) }
+    static func medium(_ size: CGFloat) -> UIFont { return UIFont.systemFont(ofSize: size, weight: .medium) }
 
     // MARK: - Áp dụng cho các thành phần hệ thống
 

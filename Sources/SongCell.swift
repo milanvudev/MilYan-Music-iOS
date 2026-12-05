@@ -8,7 +8,17 @@ final class RowSelectionView: UIView {
     }
 }
 
-/// Một dòng bài hát: thẻ kính nổi + ảnh bìa vuông bo góc + tên + nghệ sĩ + nút "…".
+/// Nền chọn kiểu Apple Music: mảng xám nhạt phủ cả chiều ngang hàng.
+final class FlatSelectionView: UIView {
+    override func draw(_ rect: CGRect) {
+        Theme.selectionFill.setFill()
+        UIBezierPath(rect: rect).fill()
+    }
+}
+
+/// Một dòng bài hát.
+/// Kiểu Apple Music: hàng phẳng, ảnh bìa vuông bo nhẹ, không thẻ kính.
+/// Kiểu MilYan: thẻ kính nổi + ảnh bìa bo góc lớn hơn.
 final class SongCell: UITableViewCell {
     static let reuseId = "SongCell"
 
@@ -21,14 +31,15 @@ final class SongCell: UITableViewCell {
     private var representedURL: URL?
     var onMore: (() -> Void)?
 
+    private var flatMode: Bool { return UIStyle.appleMusic }
+
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .default
         backgroundColor = .clear
         contentView.backgroundColor = .clear
-        selectedBackgroundView = RowSelectionView()
 
-        card.cornerRadius = 16
+        card.cornerRadius = Theme.Radius.card
         card.isUserInteractionEnabled = false
         card.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(card)
@@ -36,18 +47,15 @@ final class SongCell: UITableViewCell {
         thumb.translatesAutoresizingMaskIntoConstraints = false
         thumb.contentMode = .scaleAspectFill
         thumb.clipsToBounds = true
-        thumb.layer.cornerRadius = 8
         thumb.backgroundColor = Theme.placeholder
         contentView.addSubview(thumb)
 
-        titleLabel.font = Theme.bold(16)
         titleLabel.textColor = Theme.primaryText
-        subtitleLabel.font = Theme.regular(14)
         subtitleLabel.textColor = Theme.secondaryText
 
         let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
         stack.axis = .vertical
-        stack.spacing = 2
+        stack.spacing = Theme.Space.xs / 2
         stack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(stack)
 
@@ -63,29 +71,64 @@ final class SongCell: UITableViewCell {
         moreButton.tintColor = Theme.secondaryText
         moreButton.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
         contentView.addSubview(moreButton)
-        contentView.sendSubviewToBack(card)
 
-        NSLayoutConstraint.activate([
+        NSLayoutConstraint.activate(baseConstraints())
+        applyStyle()
+    }
+
+    /// Ràng buộc dùng chung cho cả hai kiểu; hằng số đổi theo `applyStyle` qua layout pass.
+    private func baseConstraints() -> [NSLayoutConstraint] {
+        [
             card.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
             card.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
             card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 3),
             card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -3),
-            thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 28),
             thumb.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            thumb.widthAnchor.constraint(equalToConstant: 50),
-            thumb.heightAnchor.constraint(equalToConstant: 50),
-            stack.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: downloadedIcon.leadingAnchor, constant: -6),
             stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            stack.trailingAnchor.constraint(equalTo: downloadedIcon.leadingAnchor, constant: -6),
             downloadedIcon.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -2),
             downloadedIcon.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             downloadedIcon.widthAnchor.constraint(equalToConstant: 16),
             downloadedIcon.heightAnchor.constraint(equalToConstant: 16),
-            moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20),
+            moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -8),
             moreButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-            moreButton.widthAnchor.constraint(equalToConstant: 40),
+            moreButton.widthAnchor.constraint(equalToConstant: 44),
             moreButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
+        ]
+    }
+
+    /// Đổi bố cục khi kiểu giao diện đổi (thẻ kính ↔ hàng phẳng).
+    private var styleConstraints: [NSLayoutConstraint] = []
+
+    private func applyStyle() {
+        NSLayoutConstraint.deactivate(styleConstraints)
+        styleConstraints.removeAll()
+        card.isHidden = flatMode
+        if flatMode {
+            selectedBackgroundView = FlatSelectionView()
+            thumb.layer.cornerRadius = Theme.Radius.artwork
+            titleLabel.font = Theme.semibold(16)
+            subtitleLabel.font = Theme.regular(14)
+            styleConstraints = [
+                thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Theme.Space.lg),
+                thumb.widthAnchor.constraint(equalToConstant: Theme.rowArtwork),
+                thumb.heightAnchor.constraint(equalToConstant: Theme.rowArtwork),
+                stack.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: Theme.Space.md)
+            ]
+        } else {
+            selectedBackgroundView = RowSelectionView()
+            thumb.layer.cornerRadius = 8
+            titleLabel.font = Theme.bold(16)
+            subtitleLabel.font = Theme.regular(14)
+            styleConstraints = [
+                thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 28),
+                thumb.widthAnchor.constraint(equalToConstant: 50),
+                thumb.heightAnchor.constraint(equalToConstant: 50),
+                stack.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: Theme.Space.md)
+            ]
+        }
+        NSLayoutConstraint.activate(styleConstraints)
+        contentView.sendSubviewToBack(card)
     }
 
     required init?(coder aDecoder: NSCoder) {

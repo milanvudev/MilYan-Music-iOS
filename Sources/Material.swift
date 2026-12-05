@@ -13,8 +13,13 @@ enum UIStyle {
     }
 
     /// Kiểu "Apple Music": tắt Material, ép màu nhấn đỏ-hồng đặc trưng của Apple Music.
+    /// Mặc định bật cho cài mới; người dùng từng chọn "MilYan" trong Cài đặt vẫn giữ lựa chọn đó.
     static var appleMusic: Bool {
-        get { return UserDefaults.standard.bool(forKey: "ui.applemusic") }
+        get {
+            let d = UserDefaults.standard
+            if d.object(forKey: "ui.applemusic") == nil { return true }
+            return d.bool(forKey: "ui.applemusic")
+        }
         set { UserDefaults.standard.set(newValue, forKey: "ui.applemusic") }
     }
 }
