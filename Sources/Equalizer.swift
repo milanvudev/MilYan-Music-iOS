@@ -32,6 +32,12 @@ enum EQManager {
         set { d.set(newValue, forKey: "eq.treble"); bump() }
     }
 
+    /// Profile AutoEq đang chọn ("" = không dùng). Chạy cùng tap với các dải EQ bên dưới.
+    static var autoEqId: String {
+        get { return d.string(forKey: "eq.autoEq") ?? "" }
+        set { d.set(newValue, forKey: "eq.autoEq"); bump() }
+    }
+
     /// Độ lệch từng dải do người dùng kéo tay trên graphic EQ — cộng dồn lên preset + bass/treble.
     static var bandOffsets: [Float] {
         get {
@@ -106,52 +112,90 @@ final class EQKernel {
 
     private let sampleRate: Double
     private let channels: Int
-    private var bands: [Biquad]      // hệ số chung cho mọi kênh
-    private var states: [[Biquad]]   // [kênh][dải] — trạng thái từng kênh
+    private var filters: [Biquad]     // AutoEq (nếu có) + 10 dải graphic — hệ số chung mọi kênh
+    private var states: [[Biquad]]    // [kênh][filter] — trạng thái từng kênh
+    private var preamp: Double = 1    // gain đầu vào từ profile AutoEq
     private var lastRevision = -1
 
     init?(sampleRate: Double, channels: Int) {
         guard sampleRate > 0, channels > 0, channels <= 8 else { return nil }
         self.sampleRate = sampleRate
         self.channels = channels
-        bands = [Biquad](repeating: Biquad(), count: EQPreset.flat.bands.count)
-        states = [[Biquad]](repeating: [Biquad](repeating: Biquad(), count: bands.count), count: channels)
+        filters = []
+        states = []
     }
 
-    /// Gọi đầu mỗi buffer: tính lại hệ số khi cài đặt đổi (rẻ, ~10 biquad).
+    /// Gọi đầu mỗi buffer: tính lại hệ số khi cài đặt đổi (rẻ, ~20 biquad).
     private func syncIfNeeded() {
         let rev = EQManager.revision
         guard rev != lastRevision else { return }
         lastRevision = rev
+        var specs: [(kind: AutoEqFilter.Kind, freq: Double, gainDB: Double, q: Double)] = []
+        if let profile = AutoEq.profile(id: EQManager.autoEqId) {
+            preamp = profile.preampGain
+            for f in profile.filters {
+                specs.append((f.kind, f.freq, f.gainDB, f.q))
+            }
+        } else {
+            preamp = 1
+        }
         let gains = EQManager.bands()
-        for i in 0..<min(bands.count, gains.count) {
-            bands[i] = EQKernel.design(frequency: EQKernel.frequencies[i], gainDB: Double(gains[i]),
-                                       q: EQKernel.q, sampleRate: sampleRate)
+        for i in 0..<min(EQKernel.frequencies.count, gains.count) {
+            specs.append((.peaking, EQKernel.frequencies[i], Double(gains[i]), EQKernel.q))
+        }
+        filters = specs.map { EQKernel.design(kind: $0.kind, frequency: $0.freq, gainDB: $0.gainDB, q: $0.q, sampleRate: sampleRate) }
+        if states.count != channels || (states.first?.count ?? 0) != filters.count {
+            states = [[Biquad]](repeating: [Biquad](repeating: Biquad(), count: filters.count), count: channels)
         }
     }
 
-    /// RBJ Audio EQ Cookbook — peaking EQ.
-    private static func design(frequency f0: Double, gainDB: Double, q: Double, sampleRate fs: Double) -> Biquad {
+    /// RBJ Audio EQ Cookbook — peaking / low-shelf / high-shelf.
+    private static func design(kind: AutoEqFilter.Kind, frequency f0: Double, gainDB: Double, q: Double, sampleRate fs: Double) -> Biquad {
         var b = Biquad()
         guard gainDB != 0, f0 > 0, f0 < fs / 2 else { return b }
         let A = pow(10.0, gainDB / 40.0)
         let w0 = 2.0 * Double.pi * f0 / fs
         let cosw = cos(w0)
+        // Shelf theo RBJ dùng độ dốc S = 1 (không phải Q): alpha = sin(w0)/2 * sqrt(2).
         let alpha = sin(w0) / (2.0 * q)
-        let a0 = 1.0 + alpha / A
-        b.b0 = (1.0 + alpha * A) / a0
-        b.b1 = (-2.0 * cosw) / a0
-        b.b2 = (1.0 - alpha * A) / a0
-        b.a1 = (-2.0 * cosw) / a0
-        b.a2 = (1.0 - alpha / A) / a0
+        let shelfAlpha = sin(w0) * 0.7071067811865476
+        let a0: Double, b0: Double, b1: Double, b2: Double, a1: Double, a2: Double
+        switch kind {
+        case .lowShelf:
+            let t = 2.0 * sqrt(A) * shelfAlpha
+            b0 = A * ((A + 1) - (A - 1) * cosw + t)
+            b1 = 2 * A * ((A - 1) - (A + 1) * cosw)
+            b2 = A * ((A + 1) - (A - 1) * cosw - t)
+            a0 = (A + 1) + (A - 1) * cosw + t
+            a1 = -2 * ((A - 1) + (A + 1) * cosw)
+            a2 = (A + 1) + (A - 1) * cosw - t
+        case .highShelf:
+            let t = 2.0 * sqrt(A) * shelfAlpha
+            b0 = A * ((A + 1) + (A - 1) * cosw + t)
+            b1 = -2 * A * ((A - 1) + (A + 1) * cosw)
+            b2 = A * ((A + 1) + (A - 1) * cosw - t)
+            a0 = (A + 1) - (A - 1) * cosw + t
+            a1 = 2 * ((A - 1) - (A + 1) * cosw)
+            a2 = (A + 1) - (A - 1) * cosw - t
+        default:
+            let a0p = 1.0 + alpha / A
+            b0 = (1.0 + alpha * A) / a0p
+            b1 = (-2.0 * cosw) / a0p
+            b2 = (1.0 - alpha * A) / a0p
+            a0 = a0p
+            a1 = (-2.0 * cosw) / a0p
+            a2 = (1.0 - alpha / A) / a0p
+        }
+        b.b0 = b0 / a0; b.b1 = b1 / a0; b.b2 = b2 / a0
+        b.a1 = a1 / a0; b.a2 = a2 / a0
         return b
     }
 
-    private func run(_ x: Double, channel c: Int) -> Double {
-        var y = x
-        for i in 0..<bands.count {
+    private func run(_ x0: Double, channel c: Int) -> Double {
+        var y = x0 * preamp
+        for i in 0..<filters.count {
             var s = states[c][i]
-            let coef = bands[i]
+            let coef = filters[i]
             let out = coef.b0 * y + coef.b1 * s.x1 + coef.b2 * s.x2 - coef.a1 * s.y1 - coef.a2 * s.y2
             s.x2 = s.x1; s.x1 = y
             s.y2 = s.y1; s.y1 = out

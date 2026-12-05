@@ -13,6 +13,7 @@ final class EqualizerViewController: UIViewController {
     private var enabledSwitch = M3Switch()
     private var eqFaders: [GraphicFader] = []
     private var eqValues: [UILabel] = []
+    private var autoEqLabel = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -42,6 +43,7 @@ final class EqualizerViewController: UIViewController {
         ])
 
         buildEnableCard()
+        buildAutoEqCard()
         buildPresetCard()
         // Trả view về rồi mới gán vào property — tránh truyền self.property vào method của self
         // (gây xung đột exclusivity động → crash SIGABRT trên một số máy).
@@ -108,6 +110,55 @@ final class EqualizerViewController: UIViewController {
             label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             enabledSwitch.trailingAnchor.constraint(equalTo: row.trailingAnchor),
             enabledSwitch.centerYAnchor.constraint(equalTo: row.centerYAnchor)
+        ])
+        stack.addArrangedSubview(c)
+    }
+
+    /// Thẻ chọn profile AutoEq (hiệu chỉnh theo mẫu tai nghe) — datanic EQ tham số, chạy cùng kernel.
+    private func buildAutoEqCard() {
+        let c = card()
+        let tap = UITapGestureRecognizer(target: self, action: #selector(autoEqTapped))
+        c.addGestureRecognizer(tap)
+        c.isUserInteractionEnabled = true
+
+        let icon = UIImageView(image: Icons.sfsymbol("headphones")?.withRenderingMode(.alwaysTemplate))
+        icon.tintColor = Theme.accent
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(icon)
+
+        let title = UILabel()
+        title.text = "AutoEq"
+        title.font = Theme.bold(16)
+        title.textColor = Theme.primaryText
+        title.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(title)
+
+        autoEqLabel.font = Theme.regular(13)
+        autoEqLabel.textColor = Theme.secondaryText
+        autoEqLabel.numberOfLines = 0
+        autoEqLabel.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(autoEqLabel)
+
+        let chevron = UIImageView(image: Icons.sfsymbol("chevron.right")?.withRenderingMode(.alwaysTemplate))
+        chevron.tintColor = Theme.secondaryText
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(chevron)
+
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16),
+            icon.centerYAnchor.constraint(equalTo: c.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 26),
+            icon.heightAnchor.constraint(equalToConstant: 26),
+            title.topAnchor.constraint(equalTo: c.topAnchor, constant: 12),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
+            autoEqLabel.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
+            autoEqLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            autoEqLabel.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -8),
+            autoEqLabel.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -12),
+            chevron.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -16),
+            chevron.centerYAnchor.constraint(equalTo: c.centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 12),
+            chevron.heightAnchor.constraint(equalToConstant: 20)
         ])
         stack.addArrangedSubview(c)
     }
@@ -285,6 +336,10 @@ final class EqualizerViewController: UIViewController {
 
     // MARK: - Sự kiện
 
+    @objc private func autoEqTapped() {
+        navigationController?.pushViewController(AutoEqPickerViewController(), animated: true)
+    }
+
     @objc private func enableChanged(_ sender: M3Switch) {
         EQManager.enabled = sender.isOn
     }
@@ -314,6 +369,11 @@ final class EqualizerViewController: UIViewController {
 
     @objc private func refresh() {
         enabledSwitch.isOn = EQManager.enabled
+        if let p = AutoEq.profile(id: EQManager.autoEqId) {
+            autoEqLabel.text = L("Đang dùng: ") + p.name
+        } else {
+            autoEqLabel.text = L("Chọn mẫu tai nghe để hiệu chỉnh theo đường tần AutoEq (bù đúng độ lệch của tai nghe đó).")
+        }
         let current = EQManager.preset.id
         for (i, b) in presetButtons.enumerated() {
             let on = EQPreset.all[i].id == current
@@ -336,6 +396,74 @@ private func eqFreqLabel(_ i: Int) -> String {
     let hz = EQKernel.frequencies[i]
     if hz >= 1000 { return String(format: "%.0fK", hz / 1000) }
     return String(format: "%.0f", hz)
+}
+
+/// Màn chọn mẫu tai nghe cho AutoEq: "Không dùng" + danh sách over-ear / in-ear.
+final class AutoEqPickerViewController: UITableViewController {
+    private var overEar: [AutoEqProfile] = []
+    private var inEar: [AutoEqProfile] = []
+
+    init() { super.init(style: .grouped) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "AutoEq"
+        navigationItem.largeTitleDisplayMode = .never
+        view.backgroundColor = Theme.groupedBackground
+        tableView.backgroundColor = Theme.groupedBackground
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "AutoEqCell")
+        overEar = AutoEq.all.filter { $0.kind == .overEar }
+        inEar = AutoEq.all.filter { $0.kind == .inEar }
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int { return 3 }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        switch section {
+        case 1: return L("Over-ear")
+        case 2: return L("In-ear / earbud")
+        default: return nil
+        }
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        switch section {
+        case 0: return 1
+        case 1: return overEar.count
+        default: return inEar.count
+        }
+    }
+
+    private func profile(at indexPath: IndexPath) -> AutoEqProfile? {
+        if indexPath.section == 1 { return overEar[indexPath.row] }
+        if indexPath.section == 2 { return inEar[indexPath.row] }
+        return nil
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "AutoEqCell", for: indexPath)
+        cell.backgroundColor = Theme.card
+        let current = EQManager.autoEqId
+        if let p = profile(at: indexPath) {
+            cell.textLabel?.text = p.name
+            cell.accessoryType = p.id == current ? .checkmark : .none
+        } else {
+            cell.textLabel?.text = L("Không dùng")
+            cell.detailTextLabel?.text = nil
+            cell.accessoryType = current.isEmpty ? .checkmark : .none
+        }
+        cell.textLabel?.font = Theme.regular(16)
+        cell.textLabel?.textColor = Theme.primaryText
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        EQManager.autoEqId = profile(at: indexPath)?.id ?? ""
+        tableView.reloadData()
+        navigationController?.popViewController(animated: true)
+    }
 }
 
 /// Fader dọc tối giản cho graphic EQ: kéo lên = tăng, kéo xuống = giảm, 0 dB ở giữa.

@@ -93,6 +93,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
                 Item(title: "Tidal", detail: L("Tìm kiếm & phát"), url: "https://tidal.com"),
                 Item(title: "Spotify", detail: L("Catalog"), url: "https://www.spotify.com"),
                 Item(title: "Apple Music", detail: L("Lời bài hát"), url: "https://music.apple.com"),
+                Item(title: "AutoEq", detail: L("Hiệu chỉnh tai nghe (EQ)"), url: "https://github.com/jaakkopasanen/AutoEq"),
                 Item(title: "LRCLIB", detail: "lyricsfile", url: "https://lrclib.net"),
                 Item(title: "Musixmatch", detail: L("Lời bài hát"), url: "https://www.musixmatch.com"),
                 Item(title: "NetEase", detail: "music.163.com", url: "https://music.163.com"),

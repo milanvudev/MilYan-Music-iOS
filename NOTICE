@@ -17,8 +17,11 @@ Credits (please keep this file):
 - Lyrics providers used: LRCLIB and the lyricsfile format by tranxuanthang
   (https://github.com/tranxuanthang/lyricsfile), SimpMusic by maxrave-dev,
   LyricsPlus by Ibra Al Tabian, Better Lyrics API by Boidushya, Monochrome Music,
-  AutoEq, Musixmatch, NetEase, QQ Music, KuGou, Genius, YouLy+.
+  Musixmatch, NetEase, QQ Music, KuGou, Genius, YouLy+.
   Each one belongs to its own authors.
+- AutoEq headphone correction profiles by Jaakko Pasanen and contributors
+  (https://github.com/jaakkopasanen/AutoEq), MIT License. Parametric EQ data
+  from results/oratory1990, used for the in-app headphone EQ.
 - InnerTube wrapper ideas come from RiMusic / InnerTube by fast4x, as credited
   in Mochy Music.
 - Reverb DSP is implemented in Rust (milyan-core), ported from the original
