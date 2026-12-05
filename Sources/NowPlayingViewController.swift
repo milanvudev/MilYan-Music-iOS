@@ -1243,6 +1243,11 @@ final class NowPlayingViewController: UIViewController {
             guard let self = self else { return }
             ReverbPanelViewController.present(from: self)
         })
+        sheet.addAction(UIAlertAction(title: L("Bộ chỉnh âm (EQ)…"), style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let nav = GlassNavigationController(rootViewController: EqualizerViewController())
+            self.present(nav, animated: true, completion: nil)
+        })
         sheet.addAction(UIAlertAction(title: L("Thiết bị phát (AirPlay)…"), style: .default) { [weak self] _ in
             self?.showRoutePicker()
         })
