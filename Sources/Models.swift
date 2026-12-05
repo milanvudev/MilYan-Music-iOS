@@ -70,7 +70,7 @@ enum MochyError: Error, LocalizedError {
 }
 
 /// Luồng âm thanh đã giải ra được từ YouTube Music.
-struct StreamInfo {
+struct StreamInfo: Codable {
     let url: URL
     let userAgent: String
     let mimeType: String

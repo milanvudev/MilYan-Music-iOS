@@ -38,8 +38,23 @@ extension Song {
 /// Nguồn ngoài (Deezer/Tidal/Spotify) phát trực tiếp khi được; thất bại thì
 /// tự fallback sang bản YouTube Music tương ứng — đường phát đã kiểm chứng ổn định.
 enum StreamResolver {
+    /// Cache link YouTube theo đúng hạn `expire` trong URL googlevideo: phát lại bài cũ,
+    /// chuyển bài đã tải sẵn hoặc mở lại app đều bỏ qua được bước gọi Innertube.
+    private struct CacheEntry: Codable {
+        var info: StreamInfo
+        var until: TimeInterval
+    }
+    private static var memCache: [String: CacheEntry] = [:]
+    private static var diskLoaded = false
+    private static let diskKey = "streamResolver.cache.v1"
+    private static let lock = NSLock()
+
     static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         let quality = AppSettings.audioQuality
+        if rotate == 0, song.musicSource == .youtube, let hit = cachedStream(for: song, quality: quality) {
+            completion(.success(hit))
+            return
+        }
         switch song.musicSource {
         case .spotify:
             SpotifyProvider.shared.resolve(song, quality: quality) { result in
@@ -54,7 +69,71 @@ enum StreamResolver {
                 if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
             }
         case .youtube:
-            InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate, completion: completion)
+            InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate) { result in
+                if case .success(let info) = result, rotate == 0 {
+                    storeStream(info, for: song, quality: quality)
+                }
+                completion(result)
+            }
+        }
+    }
+
+    private static func cacheKey(_ song: Song, quality: AudioQuality) -> String {
+        return "\(song.videoId)#\(quality.rawValue)"
+    }
+
+    /// Hết hạn link = tham số `expire` (unix giây) trong URL googlevideo, trừ trước 2 phút cho an toàn.
+    /// Không đọc được thì cache 10 phút.
+    private static func expiry(of info: StreamInfo) -> TimeInterval {
+        var until = Date().timeIntervalSince1970 + 600
+        if let comps = URLComponents(url: info.url, resolvingAgainstBaseURL: false),
+           let raw = comps.queryItems?.first(where: { $0.name == "expire" })?.value,
+           let exp = TimeInterval(raw), exp > 0 {
+            until = exp - 120
+        }
+        return until
+    }
+
+    private static func cachedStream(for song: Song, quality: AudioQuality) -> StreamInfo? {
+        lock.lock()
+        if !diskLoaded {
+            diskLoaded = true
+            if let data = UserDefaults.standard.data(forKey: diskKey),
+               let disk = try? JSONDecoder().decode([String: CacheEntry].self, from: data) {
+                memCache = disk
+            }
+        }
+        let key = cacheKey(song, quality: quality)
+        let now = Date().timeIntervalSince1970
+        let hit = memCache[key]
+        if let hit = hit, hit.until > now {
+            lock.unlock()
+            return hit.info
+        }
+        if hit != nil { memCache.removeValue(forKey: key) }
+        lock.unlock()
+        return nil
+    }
+
+    private static func storeStream(_ info: StreamInfo, for song: Song, quality: AudioQuality) {
+        let entry = CacheEntry(info: info, until: expiry(of: info))
+        guard entry.until > Date().timeIntervalSince1970 + 60 else { return }
+        lock.lock()
+        if !diskLoaded {
+            diskLoaded = true
+            if let data = UserDefaults.standard.data(forKey: diskKey),
+               let disk = try? JSONDecoder().decode([String: CacheEntry].self, from: data) {
+                memCache = disk
+            }
+        }
+        // Dọn entry hết hạn để dictionary không phình.
+        let now = Date().timeIntervalSince1970
+        memCache = memCache.filter { $0.value.until > now }
+        memCache[cacheKey(song, quality: quality)] = entry
+        let snapshot = memCache
+        lock.unlock()
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: diskKey)
         }
     }
 

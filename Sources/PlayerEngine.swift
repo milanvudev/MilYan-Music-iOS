@@ -102,6 +102,8 @@ final class PlayerEngine: NSObject {
         // Không tự phát lại: chỉ khôi phục hàng đợi ở trạng thái tạm dừng.
         // Tránh crash-loop khi mở app nếu bài đang nghe gây lỗi khi tải/phát.
         pendingSeek = max(0, saved.position)
+        // Tải ảnh bìa ngay khi mở app để mini player/tab bar hiện bìa trước, không chờ bấm play.
+        loadArtwork(for: saved.songs[saved.index], token: requestToken)
         postState()
     }
 
@@ -527,8 +529,12 @@ final class PlayerEngine: NSObject {
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
             DispatchQueue.main.async {
                 guard let self = self, item === self.player?.currentItem, self.reverbItem !== item else { return }
-                guard asset.statusOfValue(forKey: "tracks", error: nil) == .loaded,
-                      let track = asset.tracks(withMediaType: .audio).first else {
+                // Stream (HLS/DASH/custom scheme) thường không khai báo track trên asset —
+                // phải hỏi player item, fallback sang asset cho file local.
+                let track = item.tracks(withMediaType: .audio).first?.assetTrack
+                    ?? (asset.statusOfValue(forKey: "tracks", error: nil) == .loaded
+                        ? asset.tracks(withMediaType: .audio).first : nil)
+                guard let track = track else {
                     ReverbParams.shared.status = L("Không áp dụng được: không đọc được rãnh âm thanh của bài")
                     return
                 }
