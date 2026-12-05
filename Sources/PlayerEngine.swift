@@ -531,7 +531,7 @@ final class PlayerEngine: NSObject {
                 guard let self = self, item === self.player?.currentItem, self.reverbItem !== item else { return }
                 // Stream (HLS/DASH/custom scheme) thường không khai báo track trên asset —
                 // phải hỏi player item, fallback sang asset cho file local.
-                let track = item.tracks(withMediaType: .audio).first?.assetTrack
+                let track = item.tracks.first(where: { $0.assetTrack?.mediaType == .audio })?.assetTrack
                     ?? (asset.statusOfValue(forKey: "tracks", error: nil) == .loaded
                         ? asset.tracks(withMediaType: .audio).first : nil)
                 guard let track = track else {
