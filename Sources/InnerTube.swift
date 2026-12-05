@@ -648,9 +648,12 @@ final class InnerTube {
         let candidates = all.filter { f in
             guard let mime = f["mimeType"] as? String, (f["url"] as? String) != nil else { return false }
             let h = (f["height"] as? Int) ?? 0
-            return mime.hasPrefix("video/mp4") && mime.contains("avc1") && f["audioQuality"] == nil && h > 0 && h <= 480
+            return mime.hasPrefix("video/mp4") && mime.contains("avc1") && f["audioQuality"] == nil && h > 0 && h <= 1080
         }
-        let best = candidates.max { a, b in
+        // Ưu tiên ≤480p cho nhẹ; MV nào chỉ có bản cao hơn thì lấy tới 1080p còn hơn không có video.
+        let sd = candidates.filter { ($0["height"] as? Int) ?? 0 <= 480 }
+        let pool = sd.isEmpty ? candidates : sd
+        let best = pool.max { a, b in
             ((a["height"] as? Int) ?? 0) < ((b["height"] as? Int) ?? 0)
         }
         if let urlString = best?["url"] as? String { return URL(string: urlString) }

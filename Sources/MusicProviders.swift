@@ -46,7 +46,7 @@ enum StreamResolver {
     }
     private static var memCache: [String: CacheEntry] = [:]
     private static var diskLoaded = false
-    private static let diskKey = "streamResolver.cache.v1"
+    private static let diskKey = "streamResolver.cache.v2"   // v2: entry cũ thiếu videoURL
     private static let lock = NSLock()
 
     static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
