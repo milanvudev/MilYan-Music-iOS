@@ -66,6 +66,14 @@ struct PlayerClient {
         userAgent: "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
         origin: "https://music.youtube.com",
         osName: "iPhone", osVersion: "18.2.22C152", deviceMake: "Apple", deviceModel: "iPhone16,2", androidSdkVersion: nil)
+
+    /// App YouTube Android chính chủ (clientId 3): thường ít bị chặn bot-check hơn các client VR,
+    /// trả link trực tiếp không cần chữ ký — phương án cuối khi IP bị YouTube nghi ngờ.
+    static let android = PlayerClient(
+        name: "ANDROID", clientId: "3", version: "20.10.38",
+        userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+        origin: "https://music.youtube.com",
+        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30")
 }
 
 /// Gọi API nội bộ của YouTube Music: tìm bài hát và lấy link âm thanh.
@@ -262,7 +270,7 @@ final class InnerTube {
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
         var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
                                        PlayerClient.androidVR161, PlayerClient.androidVR143,
-                                       PlayerClient.ios]
+                                       PlayerClient.ios, PlayerClient.android]
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
         attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil) { [weak self] result in
