@@ -699,17 +699,17 @@ final class InnerTube {
         func isH264(_ f: [String: Any]) -> Bool { (f["mimeType"] as? String)?.contains("avc1") == true }
         let h264 = candidates.filter(isH264)
         let rest = candidates.filter { !isH264($0) }
+        // Nét nhất trước: video nền chiếm full màn hình, 480p nhìn rất mờ trên máy hiện đại.
+        // Thứ tự dự phòng vẫn giữ các bản thấp hơn nếu bản cao bị YouTube chặn (403).
         var ordered: [[String: Any]] = []
         for group in [h264, rest] {
-            let sd = group.filter { height($0) <= 480 }.sorted { height($0) > height($1) }
-            let hd = group.filter { height($0) > 480 }.sorted { height($0) < height($1) }
-            ordered.append(contentsOf: sd + hd)
+            ordered.append(contentsOf: group.sorted { height($0) > height($1) })
         }
         var seen = Set<String>()
         return ordered.compactMap { f in
             guard let s = f["url"] as? String, seen.insert(s).inserted else { return nil }
             return URL(string: s)
-        }.prefix(6).map { $0 }
+        }.prefix(8).map { $0 }
     }
 
     static func describePlayability(_ json: [String: Any]) -> String {
