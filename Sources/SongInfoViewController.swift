@@ -54,6 +54,30 @@ final class SongInfoViewController: UITableViewController {
         if isCurrent && engine.duration > 0 { stream.append((L("Độ dài player"), time(engine.duration))) }
         sections.append((L("Luồng âm thanh"), stream))
 
+        // Chẩn đoán video nền: Canvas Spotify (theo bài đang phát) + link MV YouTube trong stream.
+        var video: [(String, String)] = []
+        if SpotifyCanvas.isConfigured {
+            if isCurrent {
+                switch SpotifyCanvas.shared.cached(song.videoId) {
+                case .none: video.append((L("Canvas Spotify"), L("Đang tìm…")))
+                case .some(.none): video.append((L("Canvas Spotify"), L("Bài này không có Canvas")))
+                case .some(.some(_)): video.append((L("Canvas Spotify"), L("Có Canvas")))
+                }
+            } else {
+                video.append((L("Canvas Spotify"), L("Đã cấu hình (sp_dc)")))
+            }
+        } else {
+            video.append((L("Canvas Spotify"), L("Chưa có sp_dc")))
+        }
+        if isCurrent {
+            if let mv = engine.streamInfo?.videoURL {
+                video.append((L("MV YouTube"), mv.absoluteString.count > 60 ? String(mv.absoluteString.prefix(57)) + "…" : mv.absoluteString))
+            } else {
+                video.append((L("MV YouTube"), engine.streamInfo == nil ? L("Đang tải link…") : L("Không có / đã tắt")))
+            }
+        }
+        sections.append((L("Video nền"), video))
+
         var offline: [(String, String)] = [(L("Đã tải xuống"), downloaded ? L("Có") : L("Chưa"))]
         if downloaded {
             offline.append((L("Dung lượng tệp"), ByteCountFormatter.string(fromByteCount: Library.shared.fileSize(of: song), countStyle: .file)))
