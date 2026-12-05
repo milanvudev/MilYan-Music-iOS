@@ -278,10 +278,11 @@ extension LyricsService {
         return nil
     }
 
-    // MARK: - 1. Spicy Lyrics (cần API key riêng, nhập trong Cài đặt)
+    // MARK: - 1. Spicy Lyrics (key đóng gói sẵn từ GitHub Secret)
 
     func fromSpicyLyrics(_ song: Song, duration: Double) -> LyricsResult? {
-        let key = (UserDefaults.standard.string(forKey: "spicy.key") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Key đóng gói sẵn bởi build server (GitHub Secret SPICY_LYRICS_KEY); ô nhập tay đã bỏ.
+        let key = BundledSecrets.spicyLyricsKey
         guard !key.isEmpty else { return nil }
         let headers = ["Authorization": "Bearer " + key, "Accept": "application/json"]
         let title = LyricsService.cleanTitle(song.title)

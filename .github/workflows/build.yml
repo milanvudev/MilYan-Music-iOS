@@ -45,6 +45,19 @@ jobs:
       - name: Install ldid and dpkg
         run: brew install ldid dpkg
 
+      - name: Inject bundled secrets
+        env:
+          SPICY_LYRICS_KEY: ${{ secrets.SPICY_LYRICS_KEY }}
+        run: |
+          KEY="${SPICY_LYRICS_KEY:-}"
+          KEY="${KEY//\"/}"
+          printf '/// Injected at build time from GitHub Secret SPICY_LYRICS_KEY.
+enum BundledSecrets {
+    static let spicyLyricsKey = "%s"
+}
+' "$KEY" > Sources/BundledSecrets.swift
+          echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
+
       - name: Build .deb and .ipa
         run: |
           set -o pipefail

@@ -470,9 +470,7 @@ enum EnglishStrings {
 "Nguồn nâng cao": "Advanced sources",
 "Cookie sp_dc của Spotify": "Spotify sp_dc cookie",
 "• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.
-• Spicy Lyrics: tạo ứng dụng tại developers.spicylyrics.org rồi dán key vào đây; bật \"Allow requests with no Origin header\" nếu dùng key client.
 • Các nguồn còn lại (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) không cần khoá.": "• sp_dc: sign in to open.spotify.com in a browser, open developer tools ▸ Cookies and copy the sp_dc value. It's used to get a song's Canvas video; songs without a Canvas use the YouTube MV, and if there's none the cover is shown. This is an unofficial Spotify API that may stop working or violate their terms, so consider it carefully. The cookie is stored only on this device.
-• Spicy Lyrics: create an app at developers.spicylyrics.org and paste the key here; turn on \"Allow requests with no Origin header\" if you use a client key.
 • The other sources (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) need no key.",
 "Đã lưu": "Saved",
 "Đã căn giờ lời bằng AI (Whisper)": "Lyrics timing aligned by AI (Whisper)",
