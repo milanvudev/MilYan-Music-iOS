@@ -1058,6 +1058,7 @@ final class NowPlayingViewController: UIViewController {
             return
         }
         // Canvas của Spotify (nếu đã nhập sp_dc và bài có Canvas).
+        var canvasPending = false
         if SpotifyCanvas.isConfigured {
             let state = SpotifyCanvas.shared.cached(song.videoId)
             if let known = state {
@@ -1071,9 +1072,20 @@ final class NowPlayingViewController: UIViewController {
                     guard PlayerEngine.shared.currentSong == song else { return }
                     self?.refreshVideo()
                 }
+                canvasPending = true
             }
         }
-        // Không có Canvas → giữ nguyên ảnh bìa.
+        // Đang chờ hỏi Canvas: chưa tải MV vội, tránh load 2 lần.
+        if canvasPending { if video.key != nil { video.stop() }; return }
+        // Không có Canvas → MV YouTube (luồng video không tiếng đi kèm link phát).
+        if let stream = engine.streamInfo, let mv = stream.videoURL {
+            let key = song.videoId + "|mv|" + mv.absoluteString
+            if video.key != key {
+                video.load(url: mv, userAgent: stream.userAgent, key: key, position: engine.livePosition)
+            }
+            return
+        }
+        // Cuối cùng mới giữ ảnh bìa.
         if video.key != nil { video.stop() }
     }
 
