@@ -7,7 +7,10 @@ final class SpotifyCanvas {
     static let shared = SpotifyCanvas()
 
     static var cookie: String {
-        get { return (UserDefaults.standard.string(forKey: "spotify.spdc") ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        get {
+            let manual = (UserDefaults.standard.string(forKey: "spotify.spdc") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return manual.isEmpty ? BundledSecrets.spotifySpDc.trimmingCharacters(in: .whitespacesAndNewlines) : manual
+        }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "spotify.spdc") }
     }
     static var isConfigured: Bool { return !cookie.isEmpty }

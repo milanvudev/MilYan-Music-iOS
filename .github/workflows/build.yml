@@ -48,11 +48,15 @@ jobs:
       - name: Inject bundled secrets
         env:
           SPICY_LYRICS_KEY: ${{ secrets.SPICY_LYRICS_KEY }}
+          SPOTIFY_SP_DC: ${{ secrets.SPOTIFY_SP_DC }}
         run: |
           KEY="${SPICY_LYRICS_KEY:-}"
           KEY="${KEY//\"/}"
-          printf '/// Injected at build time from GitHub Secret SPICY_LYRICS_KEY.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n}\n' "$KEY" > Sources/BundledSecrets.swift
+          DC="${SPOTIFY_SP_DC:-}"
+          DC="${DC//\"/}"
+          printf '/// Injected at build time from GitHub Secrets.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n    static let spotifySpDc = "%s"\n}\n' "$KEY" "$DC" > Sources/BundledSecrets.swift
           echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
+          echo "BundledSecrets.spotifySpDc length: ${#DC}"
 
       - name: Build .deb and .ipa
         run: |

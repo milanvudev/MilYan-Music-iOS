@@ -52,6 +52,7 @@ final class EqualizerViewController: UIViewController {
         trebleValue = treble.value
         trebleSlider = treble.slider
         buildGraphicEQCard()
+        buildReverbCard()
         buildHint()
         refresh()
 
@@ -255,6 +256,21 @@ final class EqualizerViewController: UIViewController {
             eqFaders.append(fader)
             eqValues.append(val)
         }
+        stack.addArrangedSubview(c)
+    }
+
+    /// Thẻ reverb dùng chung với bảng nổi ở Now Playing — điều khiển trực tiếp trên luồng âm thanh.
+    private func buildReverbCard() {
+        let c = card()
+        let controls = ReverbControlsView()
+        controls.translatesAutoresizingMaskIntoConstraints = false
+        c.addSubview(controls)
+        NSLayoutConstraint.activate([
+            controls.topAnchor.constraint(equalTo: c.topAnchor, constant: 10),
+            controls.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -10),
+            controls.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 12),
+            controls.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -12)
+        ])
         stack.addArrangedSubview(c)
     }
 

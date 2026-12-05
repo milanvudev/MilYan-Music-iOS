@@ -269,43 +269,26 @@ enum ReverbTap {
     }
 }
 
-// MARK: - Bảng chỉnh reverb
+// MARK: - Điều khiển reverb dùng chung
 
-/// Thẻ nổi ở đáy màn hình: công tắc, thanh độ vang và kiểu phòng.
-final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDelegate {
+/// Cụm điều khiển reverb (công tắc, độ vang, kiểu phòng, trạng thái) — nhúng được vào mọi màn hình.
+final class ReverbControlsView: UIView {
     private let statusLabel = UILabel()
     private var statusTimer: Timer?
-    private let card = UIView()
     private let toggle = M3Switch()
     private let slider = UISlider()
     private let valueLabel = UILabel()
     private let presetControl = M3Segmented(items: ReverbPreset.allCases.map { $0.title }, selected: ReverbSettings.preset.rawValue)
 
-    static func present(from presenter: UIViewController) {
-        let vc = ReverbPanelViewController()
-        vc.modalPresentationStyle = .overFullScreen
-        vc.modalTransitionStyle = .crossDissolve
-        presenter.present(vc, animated: true)
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.4)
-        let dismissTap = UITapGestureRecognizer(target: self, action: #selector(close))
-        dismissTap.delegate = self
-        view.addGestureRecognizer(dismissTap)
-
-        card.backgroundColor = Theme.isDark ? UIColor(white: 0.14, alpha: 1) : UIColor(white: 0.97, alpha: 1)
-        card.layer.cornerRadius = 28
-        card.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(card)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        toggle.isOn = ReverbSettings.enabled
+        toggle.addTarget(self, action: #selector(toggled), for: .valueChanged)
 
         let title = UILabel()
         title.text = "Reverb"
-        title.font = Theme.heavy(22)
+        title.font = Theme.heavy(20)
         title.textColor = Theme.primaryText
-        toggle.isOn = ReverbSettings.enabled
-        toggle.addTarget(self, action: #selector(toggled), for: .valueChanged)
         let titleRow = UIStackView(arrangedSubviews: [title, UIView(), toggle])
         titleRow.alignment = .center
 
@@ -352,15 +335,12 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
+        addSubview(stack)
         NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 22),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -22),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -22)
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
         ])
         updateValueLabel()
         updateEnabledLook()
@@ -368,12 +348,9 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
         statusTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.updateStatus() }
     }
 
-    deinit { statusTimer?.invalidate() }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    /// Chỉ chạm ra ngoài thẻ mới đóng; chạm trong thẻ để các điều khiển tự xử lý.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        return !card.frame.contains(touch.location(in: view))
-    }
+    deinit { statusTimer?.invalidate() }
 
     private func updateStatus() {
         if !ReverbSettings.enabled { statusLabel.text = L("Đang tắt"); return }
@@ -404,6 +381,51 @@ final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDele
 
     @objc private func presetChanged() {
         ReverbSettings.preset = ReverbPreset(rawValue: presetControl.selectedSegmentIndex) ?? .hall
+    }
+}
+
+// MARK: - Bảng chỉnh reverb
+
+/// Thẻ nổi ở đáy màn hình chứa ReverbControlsView.
+final class ReverbPanelViewController: UIViewController, UIGestureRecognizerDelegate {
+    private let card = UIView()
+
+    static func present(from presenter: UIViewController) {
+        let vc = ReverbPanelViewController()
+        vc.modalPresentationStyle = .overFullScreen
+        vc.modalTransitionStyle = .crossDissolve
+        presenter.present(vc, animated: true)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+        let dismissTap = UITapGestureRecognizer(target: self, action: #selector(close))
+        dismissTap.delegate = self
+        view.addGestureRecognizer(dismissTap)
+
+        card.backgroundColor = Theme.isDark ? UIColor(white: 0.14, alpha: 1) : UIColor(white: 0.97, alpha: 1)
+        card.layer.cornerRadius = 28
+        card.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card)
+
+        let controls = ReverbControlsView()
+        controls.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(controls)
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            card.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+            controls.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            controls.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 18),
+            controls.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -18),
+            controls.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -18)
+        ])
+    }
+
+    /// Chỉ chạm ra ngoài thẻ mới đóng; chạm trong thẻ để các điều khiển tự xử lý.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        return !card.frame.contains(touch.location(in: view))
     }
 
     @objc private func close() {

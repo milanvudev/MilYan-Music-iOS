@@ -21,7 +21,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case quality
         case musicSources
         case musicAccount(MusicAccountService)
-        case reverb
         case equalizer
         case musicHaptics
         case translateLang
@@ -83,8 +82,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .libraryChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
-                                               name: .reverbChanged, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: .musicHapticsChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: EQManager.changed, object: nil)
@@ -115,7 +112,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
-                    rows: [.quality, .crossfade, .reverb, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
+                    rows: [.quality, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
@@ -222,11 +219,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .equalizer:
             cell.textLabel?.text = L("Bộ chỉnh âm (EQ)")
             cell.detailTextLabel?.text = EQManager.enabled ? EQManager.preset.name : L("Tắt")
-            cell.accessoryType = .disclosureIndicator
-
-        case .reverb:
-            cell.textLabel?.text = L("Reverb (độ vang)")
-            cell.detailTextLabel?.text = ReverbSettings.enabled ? Lf("Bật · %@%", Int(round(ReverbSettings.amount * 100))) : L("Tắt")
             cell.accessoryType = .disclosureIndicator
 
         case .language:
@@ -366,8 +358,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             AccountsSheetViewController.present(from: self)
         case .mochyAccount:
             navigationController?.pushViewController(MochyAccountViewController(), animated: true)
-        case .reverb:
-            ReverbPanelViewController.present(from: self)
         case .equalizer:
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
@@ -517,7 +507,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .quality: return ("waveform", .systemBlue)
         case .musicSources: return ("music.note.list", .systemRed)
         case .musicAccount: return ("person.2", .systemGreen)
-        case .reverb: return ("hifispeaker", .systemPurple)
         case .equalizer: return ("slider.horizontal.3", .systemBlue)
         case .musicHaptics: return ("dot.radiowaves.left.and.right", .systemOrange)
         case .translateLang: return ("text.bubble", .systemTeal)
