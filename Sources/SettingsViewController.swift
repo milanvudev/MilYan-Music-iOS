@@ -14,7 +14,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case translateLang
         case crossfade
         case hidePast
-        case lyricGlow
         case lyricOffset
         case language
         case videoBackdrop
@@ -101,7 +100,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
-                    rows: [.quality, .crossfade, .reverb, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
+                    rows: [.quality, .crossfade, .reverb, .musicHaptics, .translateLang, .hidePast, .lyricOffset, .videoBackdrop, .glassFX]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
             Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
@@ -274,11 +273,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = SettingsViewController.hidePastTitle(AppSettings.hidePastLyrics)
             cell.accessoryType = .disclosureIndicator
 
-        case .lyricGlow:
-            cell.textLabel?.text = L("Màu phát sáng lời bài hát")
-            cell.detailTextLabel?.text = LyricGlow.title
-            cell.accessoryType = .disclosureIndicator
-
         case .lyricOffset:
             cell.textLabel?.text = L("Chỉnh thời gian lời")
             let offset = AppSettings.lyricOffset
@@ -429,8 +423,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             break   // hàng có control (switch/segmented), không mở gì khi chạm
         case .hidePast:
             chooseHidePast()
-        case .lyricGlow:
-            chooseLyricGlow()
         case .lyricOffset:
             chooseLyricOffset()
         case .accentColor:
@@ -540,23 +532,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    /// Chọn màu vầng sáng của lời bài hát (và dòng đang hát, kể cả bản dịch).
-    private func chooseLyricGlow() {
-        let sheet = UIAlertController(title: L("Màu phát sáng lời bài hát"),
-                                      message: L("Áp dụng cho từ đang hát, vầng sáng và bản dịch."),
-                                      preferredStyle: .actionSheet)
-        for (i, option) in LyricGlow.options.enumerated() {
-            let title = (i == LyricGlow.index ? "✓ " : "") + option.0
-            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                LyricGlow.index = i
-                NotificationCenter.default.post(name: .lyricGlowChanged, object: nil)
-                self?.tableView.reloadData()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
-        present(sheet, animated: true, completion: nil)
-    }
 
     private func currentAccentName() -> String {
         let hex = AppSettings.customAccentHex
