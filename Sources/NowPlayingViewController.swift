@@ -408,6 +408,9 @@ final class NowPlayingViewController: UIViewController {
         stage.alpha = 0
         stage.isHidden = true
         stage.close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        stage.playBtn.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
+        stage.progress.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
+        stage.onToggleExpand = { [weak self] open in self?.landscapeDetailToggled(open) }
         view.addSubview(stage)
 
         dragZone.translatesAutoresizingMaskIntoConstraints = false
@@ -753,6 +756,7 @@ final class NowPlayingViewController: UIViewController {
         } else {
             stage.alpha = 0
             stage.isHidden = true
+            lyricsView.isUserInteractionEnabled = true   // panel ngang có thể đang khoá tương tác lời
             updateLyricsFrame()
             view.layoutIfNeeded()
             apply(mode: modeBeforeLandscape, animated: false)
@@ -761,6 +765,14 @@ final class NowPlayingViewController: UIViewController {
             for v in chromeTop + chromeBottom { v.isUserInteractionEnabled = true }
         }
         refreshHidesPast()
+        scheduleIdle()
+    }
+
+    /// Chạm bìa ở chế độ ngang: mở panel điều khiển thì ẩn lời, đóng panel thì hiện lại.
+    private func landscapeDetailToggled(_ open: Bool) {
+        lyricsView.alpha = open ? 0 : 1
+        lyricsView.isUserInteractionEnabled = !open
+        lyricsView.setRunning(!open)
         scheduleIdle()
     }
 
@@ -784,6 +796,7 @@ final class NowPlayingViewController: UIViewController {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong else { return }
         stage.set(image: engine.artwork)
+        stage.titleLabel.text = song.title
         stage.setPlaying(engine.isPlaying || engine.isLoading)
     }
 
@@ -950,6 +963,7 @@ final class NowPlayingViewController: UIViewController {
         }
         let text = parts.joined(separator: " · ")
         statsLabel.text = text
+        stage.statsLabel.text = text
     }
 
     /// Thanh tiến trình, nhãn thời gian và các icon lấy màu từ bìa.
@@ -1013,6 +1027,12 @@ final class NowPlayingViewController: UIViewController {
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
         }
         if mode == .cover && !isLandscape { video.sync(position: engine.livePosition, playing: engine.isPlaying) }
+        if isLandscape {
+            let total = engine.duration
+            stage.setTime(fraction: total > 0 ? min(1, engine.currentTime / total) : 0,
+                          elapsedText: formatTime(engine.currentTime),
+                          remainingText: total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--")
+        }
     }
 
     private func scrubbed(_ value: Double, ended: Bool) {
