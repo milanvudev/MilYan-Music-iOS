@@ -1,4 +1,4 @@
-Version 0.18.21, package version 0.18.21.98, build 98, channel dev, commit 1d2dc48
+Version 0.18.21, package version 0.18.21.99, build 99, channel dev, commit e285eda
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
@@ -22,6 +22,60 @@ Sources/FloatingTabBar.swift:381:21: warning: immutable value 'b' was never used
     |                     `- warning: immutable value 'b' was never used; consider replacing with '_' or removing it [#no-usage]
 382 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
 383 |                 iconViews[i].tintColor = c
+
+Sources/GoogleLoginViewController.swift:45:30: warning: result of call to 'constraint(equalTo:)' is unused [#no-usage]
+ 43 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 44 |         titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor).isActive = true
+ 45 |         close.trailingAnchor.constraint(equalTo: bar.trailingAnchor)
+    |                              `- warning: result of call to 'constraint(equalTo:)' is unused [#no-usage]
+ 46 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 47 | 
+
+Sources/GoogleLoginViewController.swift:120:40: error: 'init(dynamicProvider:)' is only available in iOS 13.0 or newer
+  6 | /// (.youtube.com/.google.com) lưu Keychain rồi InnerTube gắn vào mọi request —
+  7 | /// YouTube thấy request "đã đăng nhập" nên không còn bắt xác minh robot.
+  8 | final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
+    |             `- note: add '@available' attribute to enclosing class
+  9 |     private let webView = WKWebView()
+ 10 |     private let statusLabel = UILabel()
+    :
+ 90 |     // MARK: - Màn chào
+ 91 | 
+ 92 |     private func buildGate() {
+    |                  `- note: add '@available' attribute to enclosing instance method
+ 93 |         gateView.backgroundColor = Theme.background
+ 94 | 
+    :
+118 |         // Nút "Tiếp tục với Google" kiểu chuẩn Google: nền trắng, viền mảnh, chữ G xanh.
+119 |         let googleButton = UIButton(type: .system)
+120 |         googleButton.backgroundColor = UIColor { t in t.userInterfaceStyle == .dark
+    |                                        |- error: 'init(dynamicProvider:)' is only available in iOS 13.0 or newer
+    |                                        `- note: add 'if #available' version check
+121 |             ? UIColor(white: 1, alpha: 0.12) : .white }
+122 |         googleButton.layer.cornerRadius = 12
+
+Sources/GoogleLoginViewController.swift:124:50: error: 'separator' is only available in iOS 13.0 or newer
+  6 | /// (.youtube.com/.google.com) lưu Keychain rồi InnerTube gắn vào mọi request —
+  7 | /// YouTube thấy request "đã đăng nhập" nên không còn bắt xác minh robot.
+  8 | final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
+    |             `- note: add '@available' attribute to enclosing class
+  9 |     private let webView = WKWebView()
+ 10 |     private let statusLabel = UILabel()
+    :
+ 90 |     // MARK: - Màn chào
+ 91 | 
+ 92 |     private func buildGate() {
+    |                  `- note: add '@available' attribute to enclosing instance method
+ 93 |         gateView.backgroundColor = Theme.background
+ 94 | 
+    :
+122 |         googleButton.layer.cornerRadius = 12
+123 |         googleButton.layer.borderWidth = 0.5
+124 |         googleButton.layer.borderColor = UIColor.separator.cgColor
+    |                                                  |- error: 'separator' is only available in iOS 13.0 or newer
+    |                                                  `- note: add 'if #available' version check
+125 |         googleButton.addTarget(self, action: #selector(googleTapped), for: .touchUpInside)
+126 |         googleButton.translatesAutoresizingMaskIntoConstraints = false
 
 Sources/HomeFeed.swift:378:23: warning: value 'self' was defined but never used; consider replacing with boolean test [#no-usage]
 376 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
@@ -47,6 +101,52 @@ Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngl
 326 |                 
 327 |                 // Răng bánh xe
 
+Sources/ProfileViewController.swift:79:65: error: 'systemGray2' is only available in iOS 13.0 or newer
+  3 | /// Tab "Hồ sơ" (góc phải thanh tab, kiểu tab "You" của Apple Music):
+  4 | /// danh tính app + lối tắt thư viện + nút Cài đặt (icon bánh răng) mở màn cài đặt.
+  5 | final class ProfileViewController: UIViewController, UITableViewDataSource, UITableViewDelegate,
+    |             `- note: add '@available' attribute to enclosing class
+  6 |     UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+  7 |     private enum Row {
+    :
+ 56 |     private var pickKind: PickKind = .avatar
+ 57 | 
+ 58 |     private func makeHeader() -> UIView {
+    |                  `- note: add '@available' attribute to enclosing instance method
+ 59 |         let width = UIScreen.main.bounds.width
+ 60 |         let coverH: CGFloat = 132
+    :
+ 77 |             g.frame = cover.bounds
+ 78 |             if guest {
+ 79 |                 g.colors = [UIColor.systemGray.cgColor, UIColor.systemGray2.cgColor]
+    |                                                                 |- error: 'systemGray2' is only available in iOS 13.0 or newer
+    |                                                                 `- note: add 'if #available' version check
+ 80 |             } else {
+ 81 |                 g.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0.55).cgColor]
+
+Sources/ProfileViewController.swift:90:43: error: 'systemGray3' is only available in iOS 13.0 or newer
+  3 | /// Tab "Hồ sơ" (góc phải thanh tab, kiểu tab "You" của Apple Music):
+  4 | /// danh tính app + lối tắt thư viện + nút Cài đặt (icon bánh răng) mở màn cài đặt.
+  5 | final class ProfileViewController: UIViewController, UITableViewDataSource, UITableViewDelegate,
+    |             `- note: add '@available' attribute to enclosing class
+  6 |     UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+  7 |     private enum Row {
+    :
+ 56 |     private var pickKind: PickKind = .avatar
+ 57 | 
+ 58 |     private func makeHeader() -> UIView {
+    |                  `- note: add '@available' attribute to enclosing instance method
+ 59 |         let width = UIScreen.main.bounds.width
+ 60 |         let coverH: CGFloat = 132
+    :
+ 88 |         // Avatar tròn chồng lên mép dưới ảnh bìa, viền trắng mảnh.
+ 89 |         let avatar = UIImageView(frame: CGRect(x: 16, y: coverH - 38, width: 76, height: 76))
+ 90 |         avatar.backgroundColor = guest ? .systemGray3 : Theme.accent
+    |                                           |- error: 'systemGray3' is only available in iOS 13.0 or newer
+    |                                           `- note: add 'if #available' version check
+ 91 |         avatar.layer.cornerRadius = 38
+ 92 |         avatar.layer.borderWidth = 3
+
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
 166 |         var seen = Set<String>()
@@ -70,81 +170,3 @@ Sources/SettingsViewController.swift:642:35: warning: immutable value 'user' was
     |                                   `- warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
 643 |                     Toast.show(Lf("Đã liên kết %@ thành công", service.title))
 644 |                     self?.tableView.reloadData()
-==> Binary info
-build/pkg/Applications/MilYan.app/MilYan: Mach-O 64-bit executable arm64
-build/pkg/Applications/MilYan.app/MilYan:
-Load command 9
-      cmd LC_BUILD_VERSION
-  cmdsize 32
- platform IOS
-    minos 12.2
-      sdk 26.5
-   ntools 1
-     tool LD
-  version 1267.0
-build/pkg/Applications/MilYan.app/MilYan:
-	/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics (compatibility version 1.0.0, current version 1.0.0, weak)
-	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
-	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
-	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3860.255.12)
-	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
-	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 7.0.0)
-	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility (compatibility version 1.0.0, current version 62.0.0, weak)
-	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
-	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
-	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
-	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 624.2.5)
-	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
-	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
-	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2420.7.1, weak)
-	/usr/lib/swift/libswiftCore.dylib (compatibility version 0.0.0, current version 0.0.0)
-	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 411.255.0)
-	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0)
-	/usr/lib/swift/libswiftCoreImage.dylib (compatibility version 1.0.0, current version 2.2.0, weak)
-	/usr/lib/swift/libswiftCoreMIDI.dylib (compatibility version 1.0.0, current version 6.0.0, weak)
-	/usr/lib/swift/libswiftCoreMedia.dylib (compatibility version 1.0.0, current version 3320.8.1)
-	/usr/lib/swift/libswiftDarwin.dylib (compatibility version 1.0.0, current version 377.120.8, weak)
-	/usr/lib/swift/libswiftDispatch.dylib (compatibility version 1.0.0, current version 1542.100.32)
-	/usr/lib/swift/libswiftMetal.dylib (compatibility version 1.0.0, current version 373.2.0, weak)
-          cmd LC_RPATH
-      cmdsize 32
-         path /usr/lib/swift (offset 12)
---
-          cmd LC_RPATH
-      cmdsize 40
-         path @executable_path/Frameworks (offset 12)
-==> Embedding Swift runtime
-Embedded 41 dylibs
-==> Assembling bundle
-==> Compiling launch screen
-LaunchScreen.storyboardc OK
-==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
-==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
-==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_0.18.21.98_iphoneos-arm.deb'.
-==> Packaging .ipa
-==> Done
-total 79320
--rw-r--r--  1 runner  staff  19667860 Dec  6 05:11 com.milyan.music_0.18.21.98_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19764657 Dec  6 05:11 MilYan_0.18.21.98.ipa
- new Debian package, version 2.0.
- size 19667860 bytes: control archive=620 bytes.
-     471 bytes,    10 lines      control
-     179 bytes,     5 lines   *  postinst             #!/bin/sh
-      86 bytes,     5 lines   *  postrm               #!/bin/sh
- Package: com.milyan.music
- Name: MilYan
- Version: 0.18.21.98
- Architecture: iphoneos-arm
- Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
- Depends: firmware (>= 12.2)
- Section: Utilities
- Maintainer: milanvudev <milanvudev@users.noreply.github.com>
- Author: milanvudev <milanvudev@users.noreply.github.com>
- Icon: file:///Applications/MilYan.app/AppIcon60x60@2x.png
