@@ -93,6 +93,8 @@ final class ReverbParams {
     var frames: Int = 0
     /// Mức năng lượng tức thời (RMS ~0…1) đo trên luồng âm thanh — điều khiển cảm ứng nhạc.
     var level: Float = 0
+    /// Mức bass (tần số <~120Hz, RMS ~0…1, envelope tăng nhanh giảm chậm) — điều khiển đèn pin theo nhạc.
+    var bassLevel: Float = 0
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
@@ -106,6 +108,11 @@ final class ReverbDSP {
     private var channels = 2
     /// Bộ chỉnh âm 10 dải chạy chung tap này (LovelyMusic-style EQ).
     private var eq: EQKernel?
+    /// Bộ lọc thấp một cực ~120Hz để tách dải bass — trạng thái lọc phải chạy liên tục nên
+    /// không stride như measureLevel.
+    private var bassLP: Float = 0
+    private var bassEnv: Float = 0
+    private var bassAlpha: Float = 0.017
 
     init() { dsp = milyan_reverb_create() }
     deinit { milyan_reverb_destroy(dsp) }
@@ -122,6 +129,10 @@ final class ReverbDSP {
         guard let dsp = dsp else { ready = false; return }
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
+        // Hệ số lọc thấp một cực cho ~120Hz: alpha = 1 - e^(-2π·fc/fs).
+        bassAlpha = Float(1 - exp(-2 * Double.pi * 120 / asbd.mSampleRate))
+        bassLP = 0
+        bassEnv = 0
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
@@ -148,6 +159,30 @@ final class ReverbDSP {
             let rms = sqrt(sum / Float(n))
             ReverbParams.shared.level = rms
         }
+    }
+
+    /// Đo mức bass: đẩy mọi mẫu kênh đầu qua lọc thấp ~120Hz rồi lấy RMS.
+    /// Envelope (bassEnv) tăng ngay khi có đập bass, tắt dần ~0.5s — FlashlightFX so đỉnh với nền.
+    /// Vẫn nhẹ: ~1 phép nhân cộng mỗi mẫu, tap đã chạy ở luồng realtime.
+    private func measureBass(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        guard let buf = buffers.first, let data = buf.mData?.assumingMemoryBound(to: Float.self) else { return }
+        let step = interleaved ? max(1, Int(buf.mNumberChannels)) : 1
+        var sum: Float = 0
+        var n = 0
+        var lp = bassLP
+        var i = 0
+        while i < frames {
+            lp += bassAlpha * (data[i] - lp)
+            sum += lp * lp
+            n += 1
+            i += step
+        }
+        bassLP = lp
+        guard n > 0 else { return }
+        let rms = sqrt(sum / Float(n))
+        bassEnv = max(rms, bassEnv * 0.97)
+        ReverbParams.shared.bassLevel = bassEnv
     }
 
     /// Giảm giọng hát bằng mid/side: giọng thường ở kênh giữa, nhạc cụ ở hai bên.
@@ -195,6 +230,7 @@ final class ReverbDSP {
         }
         if levelOK {
             measureLevel(list, frames: frames)
+            measureBass(list, frames: frames)
         }
         guard ready, let dsp = dsp else { return }
         let params = ReverbParams.shared

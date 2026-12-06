@@ -708,7 +708,9 @@ enum FlashlightFX {
 
     private static var timer: Timer?
     private static var wasLit = false
-    private static var darkStreak = 0
+    private static var prevBass: Float = 0
+    private static var lastBeat: CFTimeInterval = 0
+    private static var flashUntil: CFTimeInterval = 0
 
     private static var device: AVCaptureDevice? {
         if #available(iOS 13.0, *) {
@@ -745,41 +747,38 @@ enum FlashlightFX {
         timer = nil
         torch(false)
         wasLit = false
-        darkStreak = 0
+        prevBass = 0
+        flashUntil = 0
     }
 
-    /// Nhịp đèn: bật khi năng lượng vượt ngưỡng, giữ ~90ms rồi tắt — nháy theo beat.
+    /// Nháy theo đập bass: bassLevel (đo sẵn trong tap âm thanh) tăng đột biến = một nhịp trống/bass.
+    /// Độ dài nháy tỉ lệ độ mạnh của đập — bass đánh mạnh thì sáng lâu và rõ hơn, đánh nhẹ thì
+    /// chỉ lóe ngắn → mắt nhìn cảm giác "giảm độ sáng" mượt thay vì nháy cứng đều nhau.
     private static func tick() {
         guard PlayerEngine.shared.isPlaying else {
             if wasLit { torch(false); wasLit = false }
-            darkStreak = 0
+            prevBass = 0
+            flashUntil = 0
             return
         }
-        let level = ReverbParams.shared.level
-        // Ngưỡng thấp để cả bài nhẹ cũng nháy; giữ đèn tối thiểu một nhịp rồi mới cho nháy tiếp.
-        let beat = level > 0.06
-        if beat {
-            darkStreak = 0
-            if !wasLit {
-                torch(true)
-                wasLit = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
-                    guard enabled, !beatStill() else { return }
-                    torch(false)
-                    wasLit = false
-                }
-            }
-        } else {
-            darkStreak += 1
-            if wasLit && darkStreak > 2 {
+        let now = CACurrentMediaTime()
+        let bass = ReverbParams.shared.bassLevel
+        // Cạnh lên của bassLevel = một đập bass mới; tối thiểu ~110ms giữa hai nhịp.
+        let rising = bass > prevBass * 1.35 + 0.012 && bass > 0.025
+        prevBass = bass
+        if rising && now - lastBeat > 0.11 {
+            lastBeat = now
+            let strength = min(1, max(0, (bass - 0.03) / 0.18))
+            flashUntil = now + 0.07 + 0.28 * Double(strength)
+        }
+        if wasLit {
+            if now >= flashUntil {
                 torch(false)
                 wasLit = false
             }
+        } else if now < flashUntil {
+            torch(true)
+            wasLit = true
         }
-    }
-
-    private static func beatStill() -> Bool {
-        // true nếu nhạc đã lặng — không tắt đèn sớm khi beat còn kéo dài.
-        return ReverbParams.shared.level < 0.045
     }
 }
