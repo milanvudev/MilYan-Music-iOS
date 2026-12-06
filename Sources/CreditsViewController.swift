@@ -200,7 +200,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         case "Apple Music": return ("music.note.list", .systemPink)
         case "AutoEq": return ("slider.horizontal.3", .systemOrange)
         case "LRCLIB": return ("text.book.closed", .systemTeal)
-        case "Musixmatch": return ("text.quote", .systemIndigo)
+        case "Musixmatch": return ("text.quote", .systemPurple)
         case "NetEase": return ("music.note.house", .systemRed)
         case "QQ Music": return ("message.fill", .systemGreen)
         case "KuGou": return ("headphones", .systemBlue)
