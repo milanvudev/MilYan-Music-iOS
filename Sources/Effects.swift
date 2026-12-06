@@ -707,10 +707,14 @@ enum FlashlightFX {
     }
 
     private static var timer: Timer?
-    private static var wasLit = false
-    private static var prevBass: Float = 0
-    private static var lastBeat: CFTimeInterval = 0
-    private static var flashUntil: CFTimeInterval = 0
+    private static var lit = false
+    /// Độ sáng hiện tại 0…1 (đã làm mượt): lên nhanh theo bass, xuống chậm → cảm giác dim mượt.
+    private static var brightness: Float = 0
+    /// Pha trong chu kỳ PWM (~30ms): đèn bật đúng tỉ lệ `brightness` mỗi chu kỳ.
+    private static var pwmPhase: Double = 0
+    /// Đỉnh bass gần đây — chuẩn hoá độ sáng theo bài đang phát (bài nhẹ vẫn nháy, bài to không chói).
+    private static var bassPeak: Float = 0
+    private static let pwmPeriod: Double = 0.03
 
     private static var device: AVCaptureDevice? {
         if #available(iOS 13.0, *) {
@@ -737,7 +741,8 @@ enum FlashlightFX {
             return
         }
         guard status == .authorized else { enabled = false; return }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+        // Timer 8ms: đủ mịn cho PWM (~30ms/chu kỳ ≈ 33 lần đảo trạng thái/giây tối đa).
+        timer = Timer.scheduledTimer(withTimeInterval: 0.008, repeats: true) { _ in
             tick()
         }
     }
@@ -746,39 +751,39 @@ enum FlashlightFX {
         timer?.invalidate()
         timer = nil
         torch(false)
-        wasLit = false
-        prevBass = 0
-        flashUntil = 0
+        lit = false
+        brightness = 0
+        pwmPhase = 0
+        bassPeak = 0
     }
 
-    /// Nháy theo đập bass: bassLevel (đo sẵn trong tap âm thanh) tăng đột biến = một nhịp trống/bass.
-    /// Độ dài nháy tỉ lệ độ mạnh của đập — bass đánh mạnh thì sáng lâu và rõ hơn, đánh nhẹ thì
-    /// chỉ lóe ngắn → mắt nhìn cảm giác "giảm độ sáng" mượt thay vì nháy cứng đều nhau.
+    /// Độ sáng đèn pin đuổi theo bass: bassLevel (đo sẵn trong tap âm thanh) → chuẩn hoá theo
+    /// đỉnh bài → làm mượt (tấn công nhanh, nhả chậm ~0.5s) → PWM hoá để mắt thấy "độ sáng"
+    /// thay vì nháy cứng. Bass đều → sáng đều; bass ngừng → mờ dần tự nhiên.
     private static func tick() {
         guard PlayerEngine.shared.isPlaying else {
-            if wasLit { torch(false); wasLit = false }
-            prevBass = 0
-            flashUntil = 0
+            if lit { torch(false); lit = false }
+            brightness = 0
+            pwmPhase = 0
+            bassPeak = 0
             return
         }
-        let now = CACurrentMediaTime()
         let bass = ReverbParams.shared.bassLevel
-        // Cạnh lên của bassLevel = một đập bass mới; tối thiểu ~110ms giữa hai nhịp.
-        let rising = bass > prevBass * 1.35 + 0.012 && bass > 0.025
-        prevBass = bass
-        if rising && now - lastBeat > 0.11 {
-            lastBeat = now
-            let strength = min(1, max(0, (bass - 0.03) / 0.18))
-            flashUntil = now + 0.07 + 0.28 * Double(strength)
-        }
-        if wasLit {
-            if now >= flashUntil {
-                torch(false)
-                wasLit = false
-            }
-        } else if now < flashUntil {
-            torch(true)
-            wasLit = true
+        // Đỉnh bass trôi chậm (~vài giây) để bắt kịp đoạn bass to/nhỏ trong bài.
+        if bass > bassPeak { bassPeak = bass } else { bassPeak *= 0.999 }
+        let floor = bassPeak * 0.12
+        let span = max(0.008, bassPeak - floor)
+        let target = min(1, max(0, (bass - floor) / span))
+        // Tấn công nhanh (~30ms lên hết), nhả chậm (~0.2s hằng số) → sáng lên ngay, tắt mượt.
+        let k: Float = target > brightness ? 0.55 : 0.045
+        brightness += (target - brightness) * k
+
+        pwmPhase += 0.008 / pwmPeriod
+        if pwmPhase >= 1 { pwmPhase -= 1 }
+        let want = brightness > 0.02 && pwmPhase < Double(brightness)
+        if want != lit {
+            lit = want
+            torch(want)
         }
     }
 }

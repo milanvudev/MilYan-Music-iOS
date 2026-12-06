@@ -14,6 +14,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let messageLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
+    /// Nút chữ "Xoá lịch sử" cố định dưới cùng màn hình (chỉ hiện ở mục Tìm gần đây).
+    private let clearBottom = UIButton(type: .system)
     private var songs: [Song] = []
     /// Các bài trong kết quả có bản nhạc xúc giác của Apple (Music Haptics).
     private var hapticsSongs: [Song] = []
@@ -90,11 +92,22 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
 
+        clearBottom.setTitle(L("Xoá lịch sử"), for: .normal)
+        clearBottom.titleLabel?.font = Theme.semibold(15)
+        clearBottom.setTitleColor(Theme.secondaryText, for: .normal)
+        clearBottom.translatesAutoresizingMaskIntoConstraints = false
+        clearBottom.isHidden = true
+        clearBottom.addTarget(self, action: #selector(clearRecents), for: .touchUpInside)
+        view.addSubview(clearBottom)
+
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            clearBottom.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            clearBottom.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            clearBottom.heightAnchor.constraint(equalToConstant: 32),
             messageLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             messageLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 40),
             messageLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
@@ -122,7 +135,13 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         mode = .recents
         songs = []
         messageLabel.text = AppSettings.recentSearches.isEmpty ? L("Nhập tên bài hát hoặc nghệ sĩ rồi bấm Tìm.") : nil
+        updateClearBottom()
         tableView.reloadData()
+    }
+
+    /// Nút xoá chỉ hiện khi đang ở mục Tìm gần đây và có lịch sử.
+    private func updateClearBottom() {
+        clearBottom.isHidden = !(mode == .recents && !AppSettings.recentSearches.isEmpty)
     }
 
     /// Chip đầu tiên = tất cả kết quả; "Nhạc trẻ" lọc theo nghệ sĩ trẻ; "Nhạc rung" chỉ hiện bài có Music Haptics.
@@ -173,6 +192,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 mode = .recents
                 hapticsSongs = []
                 messageLabel.text = L("Nhập tên bài hát hoặc nghệ sĩ rồi chạm lại “Nhạc rung”.")
+                updateClearBottom()
                 tableView.reloadData()
                 return
             }
@@ -219,6 +239,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
                 self.songs = []
                 self.suggestions = list
                 self.messageLabel.text = nil
+                self.updateClearBottom()
                 self.tableView.reloadData()
             }
         }
@@ -239,6 +260,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         songs = []
         hapticsSongs = []
         youngSongs = []
+        updateClearBottom()
         tableView.reloadData()
         messageLabel.text = nil
         spinner.startAnimating()
@@ -431,14 +453,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         switch mode {
         case .results: return rowCount(forSection: section)
         case .suggestions: return suggestions.count
-        // +1 hàng cuối: nút tròn xoá toàn bộ lịch sử tìm kiếm.
-        case .recents: return AppSettings.recentSearches.isEmpty ? 0 : AppSettings.recentSearches.count + 1
+        case .recents: return AppSettings.recentSearches.count
         }
-    }
-
-    /// Hàng cuối của mục Tìm gần đây là nút xoá hết (không phải một mục tìm kiếm).
-    private func isClearRow(_ indexPath: IndexPath) -> Bool {
-        return mode == .recents && indexPath.row == AppSettings.recentSearches.count
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -467,35 +483,11 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             Theme.style(cell: cell, grouped: false)
             glassify(cell)
             cell.accessoryView = nil
-            // Dọn nút xoá của lần cấu hình trước (cell được tái dùng giữa các hàng).
-            cell.contentView.viewWithTag(777)?.removeFromSuperview()
-            if isClearRow(indexPath) {
-                // Nút kính nhỏ căn giữa ở hàng cuối: xoá toàn bộ lịch sử tìm kiếm.
-                cell.textLabel?.attributedText = nil
-                cell.textLabel?.text = nil
-                cell.imageView?.image = nil
-                let btn = GlassPillButton(type: .system)
-                btn.tag = 777
-                btn.setTitle(L("Xoá lịch sử"), for: .normal)
-                btn.setImage(Icons.sfsymbol("trash", size: 13) ?? Icons.close(13), for: .normal)
-                btn.titleLabel?.font = Theme.semibold(13)
-                btn.tintColor = Theme.secondaryText
-                btn.setTitleColor(Theme.secondaryText, for: .normal)
-                btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
-                btn.isUserInteractionEnabled = false
-                btn.translatesAutoresizingMaskIntoConstraints = false
-                cell.contentView.addSubview(btn)
-                NSLayoutConstraint.activate([
-                    btn.centerXAnchor.constraint(equalTo: cell.contentView.centerXAnchor),
-                    btn.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
-                    btn.heightAnchor.constraint(equalToConstant: 30)
-                ])
-            } else {
-                cell.textLabel?.text = AppSettings.recentSearches[indexPath.row]
-                cell.textLabel?.font = Theme.regular(16)
-                cell.imageView?.image = Icons.clock(18)
-                cell.imageView?.tintColor = Theme.secondaryText
-            }
+            cell.textLabel?.attributedText = AppSettings.recentSearches[indexPath.row]
+            cell.textLabel?.font = Theme.regular(16)
+            cell.textLabel?.textColor = Theme.primaryText
+            cell.imageView?.image = Icons.clock(18)
+            cell.imageView?.tintColor = Theme.secondaryText
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: SongCell.reuseId, for: indexPath) as! SongCell
@@ -606,7 +598,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     /// Vuốt trái một mục "Tìm gần đây" để xoá riêng mục đó.
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard mode == .recents, !isClearRow(indexPath) else { return nil }
+        guard mode == .recents else { return nil }
         let del = UIContextualAction(style: .destructive, title: L("Xoá")) { _, _, done in
             var recents = AppSettings.recentSearches
             guard indexPath.row < recents.count else { done(false); return }
@@ -628,10 +620,6 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             return
         }
         if mode == .recents {
-            if isClearRow(indexPath) {
-                clearRecents()
-                return
-            }
             let query = AppSettings.recentSearches[indexPath.row]
             searchBar.text = query
             runSearch(query)
