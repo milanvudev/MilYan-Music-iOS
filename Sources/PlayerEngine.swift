@@ -882,12 +882,24 @@ final class PlayerEngine: NSObject {
     }
 
     private func loadArtwork(for song: Song, token: Int) {
-        guard let url = song.largeThumbnailURL else { return }
-        ImageLoader.shared.load(url) { [weak self] image in
-            guard let self = self, token == self.requestToken, let image = image else { return }
-            self.artwork = image
-            self.postState()
-            self.updateNowPlayingInfo()
+        // Ảnh YouTube hiện ngay (nhanh, đã cache), rồi nâng cấp lên cover album gốc
+        // 1200px từ Apple/iTunes khi tìm thấy match — nét hơn hẳn ảnh thumbnail.
+        if let url = song.largeThumbnailURL {
+            ImageLoader.shared.load(url) { [weak self] image in
+                guard let self = self, token == self.requestToken, let image = image else { return }
+                self.artwork = image
+                self.postState()
+                self.updateNowPlayingInfo()
+            }
+        }
+        AppleArtwork.shared.requestCover(song) { [weak self] coverURL in
+            guard let self = self, token == self.requestToken, let coverURL = coverURL else { return }
+            ImageLoader.shared.load(coverURL) { image in
+                guard let self = self, token == self.requestToken, let image = image else { return }
+                self.artwork = image
+                self.postState()
+                self.updateNowPlayingInfo()
+            }
         }
     }
 
