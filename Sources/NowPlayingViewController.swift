@@ -179,7 +179,6 @@ final class NowPlayingViewController: UIViewController {
     private let hapticsGlass = GlassView(tint: nil)
     /// Quầng sáng sau nút phát, đập theo nhạc — ở cả chế độ dọc lẫn ngang.
     private let beatRing = BeatRing()
-    private let stageBeatRing = BeatRing()
     private let infoA = InfoRow(withThumb: false)
     private let infoB = InfoRow(withThumb: true, compact: true, translate: true)
 
@@ -266,7 +265,6 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
         stateChanged()
         beatRing.attach(behind: playButton, padding: 16)
-        stageBeatRing.attach(behind: stage.playBtn, padding: 14)
         apply(mode: .cover, animated: false)
         fluidView.setReveal(.hidden, animated: false)   // dải màu sẽ trồi lên khi màn hình hiện xong
         // Chạm/kéo nhẹ trên nền như chạm mặt nước: toả các vòng gợn mờ theo ngón tay.
@@ -317,7 +315,6 @@ final class NowPlayingViewController: UIViewController {
         idleTimer?.invalidate()
         video.stop()
         beatRing.detach()
-        stageBeatRing.detach()
     }
 
     override func viewDidLayoutSubviews() {
@@ -410,15 +407,7 @@ final class NowPlayingViewController: UIViewController {
 
         stage.alpha = 0
         stage.isHidden = true
-        stage.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
-        stage.prevBtn.addTarget(self, action: #selector(prevTapped), for: .touchUpInside)
-        stage.playBtn.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
-        stage.nextBtn.addTarget(self, action: #selector(nextTapped), for: .touchUpInside)
         stage.close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        stage.translate.addTarget(self, action: #selector(translateTapped), for: .touchUpInside)
-        stage.reverb.addTarget(self, action: #selector(reverbTapped), for: .touchUpInside)
-        stage.queue.addTarget(self, action: #selector(queueTapped), for: .touchUpInside)
-        stage.more.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
         view.addSubview(stage)
 
         dragZone.translatesAutoresizingMaskIntoConstraints = false
@@ -631,7 +620,7 @@ final class NowPlayingViewController: UIViewController {
     private func updateLyricsFrame() {
         let safe = view.safeAreaInsets
         if isLandscape {
-            lyricsLeading?.constant = view.bounds.width * 0.47
+            lyricsLeading?.constant = view.bounds.width * 0.44
             lyricsTop?.constant = 0
             lyricsBottom?.constant = 0
             return
@@ -752,7 +741,6 @@ final class NowPlayingViewController: UIViewController {
             loadLyrics()
             apply(mode: .lyrics, animated: false)
             stage.isHidden = false
-            stage.setControls(visible: true, animated: false)
             lyricsView.anchorFraction = 0.33
             lyricsView.immersive = false
             updateLyricsFrame()
@@ -795,14 +783,8 @@ final class NowPlayingViewController: UIViewController {
     private func syncStage() {
         let engine = PlayerEngine.shared
         guard let song = engine.currentSong else { return }
-        stage.set(title: song.title, artist: song.artist, image: engine.artwork)
+        stage.set(image: engine.artwork)
         stage.setPlaying(engine.isPlaying || engine.isLoading)
-        stage.reverb.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : .white
-        stage.translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
-        let total = engine.duration
-        stage.setTime(fraction: total > 0 ? min(1, engine.currentTime / total) : 0,
-                      elapsedText: formatTime(engine.currentTime),
-                      remainingText: total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--")
     }
 
     @objc private func closeTapped() {
@@ -812,11 +794,7 @@ final class NowPlayingViewController: UIViewController {
     private func scheduleIdle() {
         idleTimer?.invalidate()
         idleTimer = nil
-        if isLandscape {
-            // Xoay ngang: các nút tua/phát và nút phía trên luôn hiện, không tự ẩn.
-            if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
-            return
-        }
+        if isLandscape { return }   // stage tối giản không có nút tự ẩn
         guard mode == .lyrics, weightPanel == nil else { return }
         idleTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
             guard let self = self, self.mode == .lyrics, !self.progress.isDragging else { return }
@@ -827,7 +805,6 @@ final class NowPlayingViewController: UIViewController {
     /// Mọi lần chạm: đang ở chế độ toàn màn hình thì hiện lại các nút; luôn tính lại 5 giây.
     private func userTouched() {
         if isLandscape {
-            if !stage.controlsVisible { stage.setControls(visible: true, animated: true) }
             scheduleIdle()
             return
         }
@@ -973,7 +950,6 @@ final class NowPlayingViewController: UIViewController {
         }
         let text = parts.joined(separator: " · ")
         statsLabel.text = text
-        stage.stats.text = text
     }
 
     /// Thanh tiến trình, nhãn thời gian và các icon lấy màu từ bìa.
@@ -1037,12 +1013,6 @@ final class NowPlayingViewController: UIViewController {
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
         }
         if mode == .cover && !isLandscape { video.sync(position: engine.livePosition, playing: engine.isPlaying) }
-        if isLandscape {
-            let total = engine.duration
-            stage.setTime(fraction: total > 0 ? min(1, engine.currentTime / total) : 0,
-                          elapsedText: formatTime(engine.currentTime),
-                          remainingText: total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--")
-        }
     }
 
     private func scrubbed(_ value: Double, ended: Bool) {
@@ -1174,7 +1144,6 @@ final class NowPlayingViewController: UIViewController {
         Haptics.tap()
         TranslateSettings.enabled.toggle()
         infoB.translateButton.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
-        stage.translate.setImage(InfoRow.translateImage(on: TranslateSettings.enabled), for: .normal)
         infoB.translateButton.pop()
         if TranslateSettings.enabled {
             applyTranslation(manual: true)
@@ -1227,7 +1196,6 @@ final class NowPlayingViewController: UIViewController {
 
     /// Nút reverb được tô màu xanh khi đang bật (không còn gạch dưới).
     @objc private func updateReverbIndicator() {
-        stage.reverb.tintColor = ReverbSettings.enabled ? NowPlayingViewController.green : .white
         applyIconTints()
     }
 
@@ -1459,14 +1427,12 @@ final class NowPlayingViewController: UIViewController {
     @objc private func nextTapped() {
         Haptics.tap()
         nextButton.nudge(10)
-        stage.nextBtn.nudge(10)
         PlayerEngine.shared.next()
     }
 
     @objc private func prevTapped() {
         Haptics.tap()
         prevButton.nudge(-10)
-        stage.prevBtn.nudge(-10)
         PlayerEngine.shared.previous()
     }
 
