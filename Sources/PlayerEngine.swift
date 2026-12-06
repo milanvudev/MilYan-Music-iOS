@@ -894,7 +894,7 @@ final class PlayerEngine: NSObject {
         }
         AppleArtwork.shared.requestCover(song) { [weak self] coverURL in
             guard let self = self, token == self.requestToken, let coverURL = coverURL else { return }
-            ImageLoader.shared.load(coverURL) { image in
+            ImageLoader.shared.load(coverURL) { [weak self] image in
                 guard let self = self, token == self.requestToken, let image = image else { return }
                 self.artwork = image
                 self.postState()
