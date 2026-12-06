@@ -1090,7 +1090,25 @@ final class NowPlayingViewController: UIViewController {
         }
         // Đang chờ hỏi Canvas: chưa tải MV vội, tránh load 2 lần.
         if canvasPending { if video.key != nil { video.stop() }; return }
-        // Không có Canvas → tìm MV chính thức trên YouTube (entry YouTube Music thường chỉ là bản Topic ảnh tĩnh).
+        // Ảnh bìa động Apple Music (animated cover, stream HLS lặp vô tận) —
+        // ưu tiên hơn MV YouTube giống trải nghiệm Apple Music; không có thì xuống MV.
+        let artState = AppleArtwork.shared.cached(song.videoId)
+        if let known = artState {
+            if let art = known {
+                let link = art.tall
+                playVideo(url: link, ua: LyricsHTTP.browserUA,
+                          key: song.videoId + "|amart|" + link.absoluteString, position: 0, loop: true)
+                return
+            }
+        } else {
+            AppleArtwork.shared.request(song) { [weak self] _ in
+                guard PlayerEngine.shared.currentSong == song else { return }
+                self?.refreshVideo()
+            }
+            if video.key != nil { video.stop() }
+            return
+        }
+        // Không có Canvas/artwork động → tìm MV chính thức trên YouTube (entry YouTube Music thường chỉ là bản Topic ảnh tĩnh).
         let mvState = MusicVideoResolver.shared.cached(song.videoId)
         if let known = mvState {
             if let mv = known {
