@@ -12,6 +12,7 @@ enum EnglishStrings {
 {
 "Tài khoản": "Account",
 "Cảm ứng nhạc": "Music Haptics",
+"Tiếp theo:": "Up next:",
 "Tiếp tục": "Continue",
 "Huỷ": "Cancel",
 "Đã huỷ": "Cancelled",

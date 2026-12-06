@@ -812,6 +812,24 @@ final class NowPlayingViewController: UIViewController {
         stage.set(image: engine.artwork)
         stage.titleLabel.text = song.title
         stage.setPlaying(engine.isPlaying || engine.isLoading)
+        updateNextLabel()
+    }
+
+    /// Dòng "Tiếp theo" trong panel ngang: bài kế tiếp trong queue + thời lượng.
+    private func updateNextLabel() {
+        let engine = PlayerEngine.shared
+        let q = engine.queue, i = engine.index
+        var ni = i + 1
+        if ni >= q.count { ni = engine.repeatMode == .all ? 0 : -1 }
+        guard ni >= 0, ni < q.count else {
+            stage.nextLabel.isHidden = true
+            return
+        }
+        let s = q[ni]
+        var text = L("Tiếp theo:") + " " + s.title
+        if s.durationSeconds > 0 { text += " · " + formatTime(s.durationSeconds) }
+        stage.nextLabel.text = text
+        stage.nextLabel.isHidden = false
     }
 
     @objc private func closeTapped() {

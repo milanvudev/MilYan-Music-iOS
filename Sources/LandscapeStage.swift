@@ -12,6 +12,7 @@ final class LandscapeStage: UIView {
     let detail = UIView()
     let titleLabel = MarqueeLabel()
     let statsLabel = UILabel()
+    let nextLabel = UILabel()
     let progress = ProgressBar()
     private let elapsed = UILabel()
     private let remaining = UILabel()
@@ -45,6 +46,12 @@ final class LandscapeStage: UIView {
         statsLabel.font = RoundedFont.font(12, index: 5)
         statsLabel.textColor = UIColor(white: 1, alpha: 0.55)
         statsLabel.textAlignment = .center
+        nextLabel.font = RoundedFont.font(12, index: 5)
+        nextLabel.textColor = UIColor(white: 1, alpha: 0.55)
+        nextLabel.textAlignment = .left
+        nextLabel.numberOfLines = 1
+        nextLabel.lineBreakMode = .byTruncatingTail
+        nextLabel.isHidden = true
         for l in [elapsed, remaining] {
             l.font = RoundedFont.font(12, index: 5)
             l.textColor = UIColor(white: 1, alpha: 0.7)
@@ -62,6 +69,7 @@ final class LandscapeStage: UIView {
         prevBtn.tintColor = .white
         detail.addSubview(titleLabel)
         detail.addSubview(statsLabel)
+        detail.addSubview(nextLabel)
         detail.addSubview(progress)
         detail.addSubview(elapsed)
         detail.addSubview(remaining)
@@ -127,13 +135,15 @@ final class LandscapeStage: UIView {
         // Panel chi tiết: cột giữa dọc ở vùng phải (nơi lời đang chiếm).
         let dx = w * 0.44 + 24
         let dw = max(160, w - dx - max(safe.right, 12) - 8)
-        let colH: CGFloat = 30 + 6 + 15 + 12 + 30 + 8 + 14 + 16 + 64
+        let colH: CGFloat = 30 + 6 + 15 + 12 + 14 + 4 + 30 + 8 + 14 + 16 + 64
         let top = max(safe.top, 8) + 16
         var py = top + max(0, (h - top - max(safe.bottom, 10) - colH) / 2)
         titleLabel.frame = CGRect(x: dx, y: py, width: dw, height: 30)
         py += 36
         statsLabel.frame = CGRect(x: dx, y: py, width: dw, height: 15)
         py += 21
+        nextLabel.frame = CGRect(x: dx, y: py, width: dw, height: 14)
+        py += 18
         progress.frame = CGRect(x: dx, y: py, width: dw, height: 30)
         py += 38
         elapsed.frame = CGRect(x: dx, y: py, width: dw / 2, height: 14)
