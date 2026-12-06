@@ -292,6 +292,7 @@ final class InnerTube {
     static func isBotCheck(_ text: String) -> Bool {
         let t = text.lowercased()
         return t.contains("not a bot") || t.contains("confirm you") || t.contains("login_required")
+            || t.contains("xác minh") || t.contains("robot")
     }
 
     private func attempt(videoId: String,

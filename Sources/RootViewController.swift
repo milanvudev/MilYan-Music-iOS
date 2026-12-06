@@ -392,7 +392,36 @@ final class RootViewController: UIViewController {
 
     @objc private func playbackFailed(_ notification: Notification) {
         let message = (notification.userInfo?["message"] as? String) ?? L("Lỗi không rõ")
+        // YouTube bắt xác minh "không phải robot": cho người dùng tự xác minh trên trình duyệt
+        // (giải captcha / đăng nhập) rồi thử lại — không lách nữa.
+        if InnerTube.isBotCheck(message) {
+            showBotCheckAlert()
+            return
+        }
         showAlert(title: L("Không phát được"), message: message)
+    }
+
+    /// Hộp thoại xác minh: mở đúng bài hát trên YouTube trong Safari để người dùng tự xác minh,
+    /// sau đó quay lại app bấm "Thử lại".
+    private func showBotCheckAlert() {
+        let alert = UIAlertController(
+            title: L("YouTube yêu cầu xác minh"),
+            message: L("YouTube nghi kết nối này là robot (thường do IP VPN bị nghi ngờ). Hãy mở YouTube, hoàn tất xác minh hoặc đăng nhập, rồi quay lại thử phát lại."),
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Mở YouTube"), style: .default) { _ in
+            let videoId = PlayerEngine.shared.currentSong?.videoId ?? ""
+            let url = URL(string: videoId.isEmpty
+                ? "https://music.youtube.com"
+                : "https://music.youtube.com/watch?v=\(videoId)")!
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        })
+        alert.addAction(UIAlertAction(title: L("Thử lại"), style: .default) { _ in
+            PlayerEngine.shared.retryCurrent()
+        })
+        alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
+        var top: UIViewController = self
+        while let presented = top.presentedViewController { top = presented }
+        top.present(alert, animated: true, completion: nil)
     }
 
     @objc private func downloadFailed(_ notification: Notification) {

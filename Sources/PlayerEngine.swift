@@ -272,6 +272,13 @@ final class PlayerEngine: NSObject {
         advance()
     }
 
+    /// Phát lại bài hiện tại từ đầu — dùng khi người dùng vừa xác minh xong với YouTube.
+    func retryCurrent() {
+        guard currentSong != nil else { return }
+        index = max(0, min(index, queue.count - 1))
+        startCurrent()
+    }
+
     private func advance() {
         guard let ni = nextIndexForAdvance() else {
             pause()
