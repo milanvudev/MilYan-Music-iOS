@@ -508,40 +508,28 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
         tableView.refreshControl = refresh
-        // Chân trang: thẻ giữa màn hình gồm nút "Làm mới" + dòng credit.
-        let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 96))
+        // Chân trang: chỉ còn dòng credit (đã bỏ nút "Làm mới" — kéo xuống vẫn tải lại được).
+        let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 56))
         let card = UIView()
         card.backgroundColor = Theme.chip
         card.layer.cornerRadius = 22
-        card.frame = CGRect(x: 24, y: 6, width: 272, height: 84)
+        card.frame = CGRect(x: 24, y: 6, width: 272, height: 44)
         card.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin]
         footer.addSubview(card)
-        let refreshBtn = UIButton(type: .system)
-        refreshBtn.setTitle(L("Làm mới"), for: .normal)
-        refreshBtn.setImage(Icons.sfsymbol("arrow.clockwise", size: 15), for: .normal)
-        refreshBtn.titleLabel?.font = Theme.bold(15)
-        refreshBtn.tintColor = Theme.accent
-        refreshBtn.setTitleColor(Theme.accent, for: .normal)
-        refreshBtn.backgroundColor = Theme.accent.withAlphaComponent(0.14)
-        refreshBtn.layer.cornerRadius = 17
-        refreshBtn.frame = CGRect(x: 16, y: 10, width: 240, height: 34)
-        refreshBtn.autoresizingMask = [.flexibleWidth]
-        refreshBtn.addTarget(self, action: #selector(footerRefreshTapped), for: .touchUpInside)
         let credit = UILabel()
         credit.text = "MilYan Music"
         credit.font = Theme.bold(12)
         credit.textColor = Theme.primaryText
         credit.textAlignment = .center
-        credit.frame = CGRect(x: 16, y: 50, width: 240, height: 16)
+        credit.frame = CGRect(x: 16, y: 6, width: 240, height: 16)
         credit.autoresizingMask = [.flexibleWidth]
         let creditSub = UILabel()
         creditSub.text = L("Dựa trên Mochy Music (GPL-3.0) · milanvudev")
         creditSub.font = Theme.regular(11)
         creditSub.textColor = Theme.secondaryText
         creditSub.textAlignment = .center
-        creditSub.frame = CGRect(x: 16, y: 64, width: 240, height: 14)
+        creditSub.frame = CGRect(x: 16, y: 22, width: 240, height: 14)
         creditSub.autoresizingMask = [.flexibleWidth]
-        card.addSubview(refreshBtn)
         card.addSubview(credit)
         card.addSubview(creditSub)
         tableView.tableFooterView = footer
@@ -639,11 +627,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
-        load(force: true)
-    }
-
-    @objc private func footerRefreshTapped() {
-        Haptics.tap()
         load(force: true)
     }
 
