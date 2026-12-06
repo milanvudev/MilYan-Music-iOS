@@ -125,6 +125,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         BackupManager.autoBackupIfNeeded()
+        // Khôi phục một lần sau khi cài lại app từ bản sao lưu trong Tệp (nếu có).
+        AutoBackup.restoreIfNeeded()
+        // Đẩy bản sao lưu mới nhất ra file trong Tệp (tự throttle 60s).
+        AutoBackup.sync()
     }
 }
 

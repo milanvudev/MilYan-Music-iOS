@@ -89,6 +89,32 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
 
     // MARK: - Màn chào
 
+    /// Logo "G" 4 màu của Google vẽ bằng bezier — nhận diện ngay, đúng brand.
+    private static func googleLogo() -> UIImage {
+        let size: CGFloat = 24
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { ctx in
+            let c = CGPoint(x: size / 2, y: size / 2)
+            let r: CGFloat = 9.2
+            func arc(_ color: UIColor, _ start: CGFloat, _ end: CGFloat, _ clockwise: Bool) {
+                color.setStroke()
+                let p = UIBezierPath()
+                p.lineWidth = 2.6
+                p.lineCapStyle = .butt
+                p.addArc(withCenter: c, radius: r, startAngle: start, endAngle: end, clockwise: clockwise)
+                p.stroke()
+            }
+            // Xanh dương: cung lớn bên trái (từ trên qua trái xuống dưới-phải).
+            arc(UIColor(red: 0.26, green: 0.52, blue: 0.96, alpha: 1), 4.4, 0.9, false)
+            // Xanh lá: cung dưới-phải.
+            arc(UIColor(red: 0.20, green: 0.66, blue: 0.33, alpha: 1), 0.9, 1.9, true)
+            // Vàng: cung nhỏ trên-phải.
+            arc(UIColor(red: 0.98, green: 0.74, blue: 0.02, alpha: 1), 5.3, 6.0, true)
+            // Đỏ: thanh ngang bên phải.
+            UIColor(red: 0.92, green: 0.26, blue: 0.21, alpha: 1).setFill()
+            UIBezierPath(roundedRect: CGRect(x: 15.5, y: 10.4, width: 6.5, height: 3.2), cornerRadius: 1.6).fill()
+        }
+    }
+
     private func buildGate() {
         gateView.backgroundColor = Theme.background
 
@@ -115,30 +141,36 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
         tagline.translatesAutoresizingMaskIntoConstraints = false
         gateView.addSubview(tagline)
 
-        // Nút "Tiếp tục với Google" kiểu chuẩn Google: nền trắng, viền mảnh, chữ G xanh.
+        // Nút "Tiếp tục với Google" đúng brand: nền trắng, logo G 4 màu, chữ xám đậm.
+        // Nền trắng cố định ở cả dark mode — đúng guideline của Google.
         let googleButton = UIButton(type: .system)
-        googleButton.backgroundColor = Theme.card
-        googleButton.layer.cornerRadius = 12
+        googleButton.backgroundColor = .white
+        googleButton.layer.cornerRadius = 10
         googleButton.layer.borderWidth = 0.5
-        googleButton.layer.borderColor = Theme.separator.cgColor
+        googleButton.layer.borderColor = UIColor(white: 0, alpha: 0.12).cgColor
         googleButton.addTarget(self, action: #selector(googleTapped), for: .touchUpInside)
         googleButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let gLabel = UILabel()
-        gLabel.text = "G"
-        gLabel.font = .systemFont(ofSize: 20, weight: .bold)
-        gLabel.textColor = UIColor(red: 0.26, green: 0.52, blue: 0.96, alpha: 1) // Google blue
-        gLabel.textAlignment = .center
-        gLabel.translatesAutoresizingMaskIntoConstraints = false
-        googleButton.addSubview(gLabel)
+        let gImage = UIImageView(image: Self.googleLogo())
+        gImage.translatesAutoresizingMaskIntoConstraints = false
+        googleButton.addSubview(gImage)
 
         let gText = UILabel()
         gText.text = L("Tiếp tục với Google")
         gText.font = .systemFont(ofSize: 16, weight: .medium)
-        gText.textColor = Theme.primaryText
+        gText.textColor = UIColor(white: 0.24, alpha: 1) // #3C4043 của Google
         gText.translatesAutoresizingMaskIntoConstraints = false
         googleButton.addSubview(gText)
         gateView.addSubview(googleButton)
+
+        let caption = UILabel()
+        caption.text = L("Đăng nhập để YouTube nhận diện phiên — hết bị yêu cầu xác minh robot.")
+        caption.font = Theme.regular(13)
+        caption.textColor = Theme.secondaryText
+        caption.textAlignment = .center
+        caption.numberOfLines = 0
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        gateView.addSubview(caption)
 
         let later = UIButton(type: .system)
         if GoogleAuth.hasCookies {
@@ -155,31 +187,35 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
 
         NSLayoutConstraint.activate([
             logo.centerXAnchor.constraint(equalTo: gateView.centerXAnchor),
-            logo.centerYAnchor.constraint(equalTo: gateView.centerYAnchor, constant: -170),
+            logo.centerYAnchor.constraint(equalTo: gateView.centerYAnchor, constant: -190),
             logo.widthAnchor.constraint(equalToConstant: 96),
             logo.heightAnchor.constraint(equalToConstant: 96),
-            appName.topAnchor.constraint(equalTo: logo.bottomAnchor, constant: 18),
+            appName.topAnchor.constraint(equalTo: logo.bottomAnchor, constant: 20),
             appName.centerXAnchor.constraint(equalTo: gateView.centerXAnchor),
             tagline.topAnchor.constraint(equalTo: appName.bottomAnchor, constant: 6),
             tagline.centerXAnchor.constraint(equalTo: gateView.centerXAnchor),
-            googleButton.topAnchor.constraint(equalTo: tagline.bottomAnchor, constant: 44),
+            googleButton.topAnchor.constraint(equalTo: tagline.bottomAnchor, constant: 48),
             googleButton.centerXAnchor.constraint(equalTo: gateView.centerXAnchor),
-            googleButton.widthAnchor.constraint(equalToConstant: 280),
-            googleButton.heightAnchor.constraint(equalToConstant: 50),
-            gLabel.leadingAnchor.constraint(equalTo: googleButton.leadingAnchor, constant: 18),
-            gLabel.centerYAnchor.constraint(equalTo: googleButton.centerYAnchor),
-            gLabel.widthAnchor.constraint(equalToConstant: 24),
-            gText.leadingAnchor.constraint(equalTo: gLabel.trailingAnchor, constant: 12),
+            googleButton.widthAnchor.constraint(equalToConstant: 300),
+            googleButton.heightAnchor.constraint(equalToConstant: 52),
+            gImage.leadingAnchor.constraint(equalTo: googleButton.leadingAnchor, constant: 16),
+            gImage.centerYAnchor.constraint(equalTo: googleButton.centerYAnchor),
+            gImage.widthAnchor.constraint(equalToConstant: 22),
+            gImage.heightAnchor.constraint(equalToConstant: 22),
+            gText.leadingAnchor.constraint(equalTo: gImage.trailingAnchor, constant: 12),
             gText.centerYAnchor.constraint(equalTo: googleButton.centerYAnchor),
-            later.topAnchor.constraint(equalTo: googleButton.bottomAnchor, constant: 20),
+            caption.topAnchor.constraint(equalTo: googleButton.bottomAnchor, constant: 14),
+            caption.centerXAnchor.constraint(equalTo: gateView.centerXAnchor),
+            caption.widthAnchor.constraint(equalTo: gateView.widthAnchor, constant: -64),
+            later.topAnchor.constraint(equalTo: caption.bottomAnchor, constant: 24),
             later.centerXAnchor.constraint(equalTo: gateView.centerXAnchor)
         ])
 
         if GoogleAuth.hasCookies {
             let done = UILabel()
             done.text = L("Đã đăng nhập — YouTube sẽ không còn bắt xác minh robot.")
-            done.font = Theme.regular(14)
-            done.textColor = Theme.secondaryText
+            done.font = Theme.semibold(14)
+            done.textColor = Theme.accent
             done.textAlignment = .center
             done.numberOfLines = 0
             done.translatesAutoresizingMaskIntoConstraints = false

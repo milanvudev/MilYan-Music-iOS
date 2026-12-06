@@ -36,6 +36,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case downloadsInfo
         case clearDownloads
         case clearHistory
+        case autoBackupFiles
         case backup
         case restore
         case lastfm
@@ -113,8 +114,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                     rows: [.quality, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
             Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
-            Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app."),
-                    rows: [.backup, .restore]),
+            Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe, hồ sơ và cài đặt (không gồm tệp nhạc đã tải, không gồm đăng nhập Google). Bật \"Sao lưu tự động lên Tệp\" để dữ liệu còn sau khi xoá app cài lại — file nằm trong Tệp nên sống sót. Khôi phục luôn là gộp, không xoá dữ liệu đang có."),
+                    rows: [.autoBackupFiles, .backup, .restore]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
                 .info(L("Kênh của bản dựng"), builtChannel),
@@ -263,6 +264,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .clearHistory:
             cell.textLabel?.text = L("Xoá lịch sử nghe")
             cell.textLabel?.textColor = .systemRed
+
+        case .autoBackupFiles:
+            cell.textLabel?.text = L("Sao lưu tự động lên Tệp")
+            cell.detailTextLabel?.text = AutoBackup.isEnabled ? L("Đang bật — còn sau khi cài lại") : L("Giữ dữ liệu khi xoá app")
+            let toggle = UISwitch()
+            toggle.isOn = AutoBackup.isEnabled
+            toggle.addTarget(self, action: #selector(autoBackupChanged(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
 
         case .backup:
             cell.textLabel?.text = L("Sao lưu dữ liệu ngay…")
@@ -534,6 +544,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .clearDownloads: return ("trash", .systemRed)
         case .clearHistory: return ("clock", .systemOrange)
         case .backup: return ("square.and.arrow.up", .systemGreen)
+        case .autoBackupFiles: return ("externaldrive", .systemTeal)
         case .restore: return ("tray.and.arrow.down", .systemGreen)
         case .lastfm: return ("chart.bar", .systemRed)
         case .accounts: return ("person.2", .systemTeal)
@@ -693,6 +704,19 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func videoBackdropChanged(_ sender: UISwitch) {
         AppSettings.videoBackdrop = sender.isOn
+    }
+
+    /// Bật/tắt sao lưu tự động lên Tệp. Bật lần đầu mở bộ chọn để user chọn chỗ lưu
+    /// (iCloud Drive / On My iPhone); tắt chỉ ngừng ghi, file trong Tệp vẫn còn.
+    @objc private func autoBackupChanged(_ sender: UISwitch) {
+        if sender.isOn {
+            AutoBackup.chooseLocation(from: self) { [weak self] ok in
+                if !ok { AutoBackup.disable() }
+                self?.tableView.reloadData()
+            }
+        } else {
+            AutoBackup.disable()
+        }
     }
 
     private func open(_ string: String) {
