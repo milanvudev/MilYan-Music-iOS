@@ -117,11 +117,10 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
 
         // Nút "Tiếp tục với Google" kiểu chuẩn Google: nền trắng, viền mảnh, chữ G xanh.
         let googleButton = UIButton(type: .system)
-        googleButton.backgroundColor = UIColor { t in t.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.12) : .white }
+        googleButton.backgroundColor = Theme.card
         googleButton.layer.cornerRadius = 12
         googleButton.layer.borderWidth = 0.5
-        googleButton.layer.borderColor = UIColor.separator.cgColor
+        googleButton.layer.borderColor = Theme.separator.cgColor
         googleButton.addTarget(self, action: #selector(googleTapped), for: .touchUpInside)
         googleButton.translatesAutoresizingMaskIntoConstraints = false
 

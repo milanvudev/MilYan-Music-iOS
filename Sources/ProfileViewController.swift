@@ -76,7 +76,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
             let g = CAGradientLayer()
             g.frame = cover.bounds
             if guest {
-                g.colors = [UIColor.systemGray.cgColor, UIColor.systemGray2.cgColor]
+                g.colors = [UIColor(white: 0.55, alpha: 1).cgColor, UIColor(white: 0.4, alpha: 1).cgColor]
             } else {
                 g.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0.55).cgColor]
             }
@@ -87,7 +87,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
 
         // Avatar tròn chồng lên mép dưới ảnh bìa, viền trắng mảnh.
         let avatar = UIImageView(frame: CGRect(x: 16, y: coverH - 38, width: 76, height: 76))
-        avatar.backgroundColor = guest ? .systemGray3 : Theme.accent
+        avatar.backgroundColor = guest ? UIColor(white: 0.6, alpha: 1) : Theme.accent
         avatar.layer.cornerRadius = 38
         avatar.layer.borderWidth = 3
         avatar.layer.borderColor = UIColor.white.cgColor
