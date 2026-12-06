@@ -98,6 +98,16 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         }
         header.addSubview(avatar)
 
+        // Bút chì nhỏ ở góc avatar → chạm là đổi ảnh đại diện luôn.
+        let avatarPencil = UIButton(type: .system)
+        avatarPencil.setImage(Icons.sfsymbol("pencil", size: 11) ?? Icons.music(11), for: .normal)
+        avatarPencil.tintColor = Theme.primaryText
+        avatarPencil.backgroundColor = UIColor(white: 0, alpha: 0.4)
+        avatarPencil.layer.cornerRadius = 11
+        avatarPencil.frame = CGRect(x: avatar.frame.maxX - 24, y: avatar.frame.maxY - 24, width: 22, height: 22)
+        avatarPencil.addTarget(self, action: #selector(editAvatar), for: .touchUpInside)
+        header.addSubview(avatarPencil)
+
         let name = UILabel()
         name.text = UserProfile.resolvedName
         name.font = Theme.heavy(24)
@@ -114,18 +124,14 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         version.frame = CGRect(x: 104, y: coverH + 42, width: version.bounds.width, height: version.bounds.height)
         header.addSubview(version)
 
-        // Nút "Chỉnh sửa" nổi trên ảnh bìa góc phải.
+        // Nút bút chì nổi trên ảnh bìa góc phải → vào giao diện tuỳ chỉnh hồ sơ.
         let edit = UIButton(type: .system)
-        edit.setTitle(L("Chỉnh sửa"), for: .normal)
-        edit.titleLabel?.font = Theme.semibold(14)
-        edit.setTitleColor(Theme.primaryText, for: .normal)
+        edit.setImage(Icons.sfsymbol("square.and.pencil", size: 15) ?? Icons.music(15), for: .normal)
+        edit.tintColor = .white
         edit.backgroundColor = UIColor(white: 0, alpha: 0.35)
         edit.layer.cornerRadius = 15
-        edit.contentEdgeInsets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 14)
+        edit.frame = CGRect(x: width - 46, y: 12, width: 30, height: 30)
         edit.addTarget(self, action: #selector(editProfile), for: .touchUpInside)
-        edit.sizeToFit()
-        edit.frame = CGRect(x: width - edit.bounds.width - 16, y: 12,
-                            width: edit.bounds.width, height: 30)
         header.addSubview(edit)
         return header
     }
@@ -217,6 +223,12 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     // MARK: - Sửa hồ sơ: tên + ảnh đại diện
+
+    /// Bút chì trên avatar: vào thẳng chọn ảnh đại diện.
+    @objc private func editAvatar() {
+        pickKind = .avatar
+        pickPhoto()
+    }
 
     @objc private func editProfile() {
         let sheet = UIAlertController(title: UserProfile.resolvedName, message: nil, preferredStyle: .actionSheet)
