@@ -431,8 +431,14 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         switch mode {
         case .results: return rowCount(forSection: section)
         case .suggestions: return suggestions.count
-        case .recents: return AppSettings.recentSearches.count
+        // +1 hàng cuối: nút tròn xoá toàn bộ lịch sử tìm kiếm.
+        case .recents: return AppSettings.recentSearches.isEmpty ? 0 : AppSettings.recentSearches.count + 1
         }
+    }
+
+    /// Hàng cuối của mục Tìm gần đây là nút xoá hết (không phải một mục tìm kiếm).
+    private func isClearRow(_ indexPath: IndexPath) -> Bool {
+        return mode == .recents && indexPath.row == AppSettings.recentSearches.count
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -460,10 +466,37 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             let cell = tableView.dequeueReusableCell(withIdentifier: "recent", for: indexPath)
             Theme.style(cell: cell, grouped: false)
             glassify(cell)
-            cell.textLabel?.text = AppSettings.recentSearches[indexPath.row]
-            cell.textLabel?.font = Theme.regular(16)
-            cell.imageView?.image = Icons.clock(18)
-            cell.imageView?.tintColor = Theme.secondaryText
+            cell.accessoryView = nil
+            if isClearRow(indexPath) {
+                // Nút bo tròn ở hàng cuối: xoá toàn bộ lịch sử tìm kiếm.
+                cell.textLabel?.attributedText = nil
+                cell.textLabel?.text = nil
+                cell.imageView?.image = nil
+                let btn = UIButton(type: .system)
+                btn.setTitle(L("Xoá lịch sử"), for: .normal)
+                btn.setImage(Icons.sfsymbol("trash", size: 15) ?? Icons.close(15), for: .normal)
+                btn.titleLabel?.font = Theme.bold(15)
+                btn.tintColor = .white
+                btn.setTitleColor(.white, for: .normal)
+                btn.backgroundColor = Theme.accent
+                btn.layer.cornerRadius = 18
+                btn.clipsToBounds = true
+                btn.contentEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
+                btn.sizeToFit()
+                var f = btn.frame
+                f.size.height = 36
+                f.size.width = max(f.width, 150)
+                btn.frame = f
+                btn.isUserInteractionEnabled = false
+                cell.accessoryView = btn
+                cell.selectionStyle = .default
+            } else {
+                cell.textLabel?.text = AppSettings.recentSearches[indexPath.row]
+                cell.textLabel?.font = Theme.regular(16)
+                cell.imageView?.image = Icons.clock(18)
+                cell.imageView?.tintColor = Theme.secondaryText
+                cell.selectionStyle = .default
+            }
             return cell
         }
         let cell = tableView.dequeueReusableCell(withIdentifier: SongCell.reuseId, for: indexPath) as! SongCell
@@ -574,7 +607,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
 
     /// Vuốt trái một mục "Tìm gần đây" để xoá riêng mục đó.
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard mode == .recents else { return nil }
+        guard mode == .recents, !isClearRow(indexPath) else { return nil }
         let del = UIContextualAction(style: .destructive, title: L("Xoá")) { _, _, done in
             var recents = AppSettings.recentSearches
             guard indexPath.row < recents.count else { done(false); return }
@@ -596,6 +629,10 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             return
         }
         if mode == .recents {
+            if isClearRow(indexPath) {
+                clearRecents()
+                return
+            }
             let query = AppSettings.recentSearches[indexPath.row]
             searchBar.text = query
             runSearch(query)
