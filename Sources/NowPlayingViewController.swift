@@ -211,6 +211,7 @@ final class NowPlayingViewController: UIViewController {
     private var idleTimer: Timer?
     private var suppressSeekUntil = Date.distantPast
     private var videoReady = false
+    private var hasVideoBackdrop = false   // bài hiện tại có/đang tải video nền
 
     /// Ảnh bìa lớn (dùng cho hiệu ứng bay giữa thanh phát nhỏ và màn hình đang phát).
     var artImageView: UIImageView { return artView }
@@ -892,6 +893,8 @@ final class NowPlayingViewController: UIViewController {
             infoB.thumb.image = nil
             lyricsVideoId = nil
             video.stop()
+            hasVideoBackdrop = false
+            updateBackdropFill()
             if mode != .cover { loadLyrics() }
         }
         let liked = Library.shared.isLiked(song)
@@ -1054,6 +1057,8 @@ final class NowPlayingViewController: UIViewController {
         guard didAppearOnce else { return }
         let engine = PlayerEngine.shared
         guard AppSettings.videoBackdrop, let song = engine.currentSong else {
+            hasVideoBackdrop = false
+            updateBackdropFill()
             if video.key != nil { video.stop() }
             return
         }
@@ -1064,6 +1069,8 @@ final class NowPlayingViewController: UIViewController {
             if let known = state {
                 if let url = known {
                     let key = song.videoId + "|canvas|" + url.absoluteString
+                    hasVideoBackdrop = true
+                    updateBackdropFill()
                     if video.key != key { video.load(url: url, userAgent: LyricsHTTP.browserUA, key: key, position: 0, loop: true) }
                     return
                 }
@@ -1082,6 +1089,8 @@ final class NowPlayingViewController: UIViewController {
         if let known = mvState {
             if let mv = known {
                 let key = song.videoId + "|mvyt|" + mv.url.absoluteString
+                hasVideoBackdrop = true
+                updateBackdropFill()
                 if video.key != key { video.load(url: mv.url, userAgent: mv.userAgent, key: key, position: engine.livePosition) }
                 return
             }
@@ -1096,13 +1105,23 @@ final class NowPlayingViewController: UIViewController {
         // Cuối cùng: luồng video đi kèm link phát (MV thật hoặc bản Topic).
         if let stream = engine.streamInfo, let mv = stream.videoURL {
             let key = song.videoId + "|mv|" + mv.absoluteString
+            hasVideoBackdrop = true
+            updateBackdropFill()
             if video.key != key {
                 video.load(url: mv, userAgent: stream.userAgent, key: key, position: engine.livePosition)
             }
             return
         }
         // Cuối cùng mới giữ ảnh bìa.
+        hasVideoBackdrop = false
+        updateBackdropFill()
         if video.key != nil { video.stop() }
+    }
+
+    /// Bài không có video thì ẩn lớp bìa mờ phủ kín màn hình — ảnh vuông giữ nguyên nét,
+    /// không bị kéo giãn thành mảng mờ như "phóng to". Tắt hẳn tính năng video thì giữ nguyên nền mờ cũ.
+    private func updateBackdropFill() {
+        backFill.isHidden = AppSettings.videoBackdrop && !hasVideoBackdrop
     }
 
     private func loadLyrics() {
