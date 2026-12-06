@@ -43,6 +43,20 @@ enum GoogleAuth {
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
     }
 
+    /// Giá trị SAPISID để ký SAPISIDHASH — YouTube chỉ coi request là "đã đăng nhập"
+    /// khi có header Authorization SAPISIDHASH; chỉ gửi Cookie vẫn bị xem là ẩn danh.
+    /// Ưu tiên SAPISID, rồi tới biến thể __Secure-*PAPISID.
+    static func sapisid(for url: URL) -> String? {
+        guard let host = url.host?.lowercased(), !cookies.isEmpty else { return nil }
+        for name in ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"] {
+            for c in cookies where c.name == name {
+                let d = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if !d.isEmpty && (host == d || host.hasSuffix("." + d)) { return c.value }
+            }
+        }
+        return nil
+    }
+
     /// Chuỗi header `Cookie` cho request tới `url` — chỉ gồm cookie thuộc domain đó
     /// (cookie ".youtube.com" áp cho youtube.com và mọi subdomain, giống trình duyệt).
     static func cookieHeader(for url: URL) -> String? {

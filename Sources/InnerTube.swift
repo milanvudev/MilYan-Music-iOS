@@ -157,8 +157,18 @@ final class InnerTube {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Cookie + SAPISIDHASH của tài khoản YouTube Music đã liên kết (nil nếu chưa liên kết).
+    /// Cookie + SAPISIDHASH của phiên đăng nhập. Ưu tiên phiên Google đăng nhập trong app
+    /// (GoogleAuth); fallback cookie YouTube Music cũ liên kết từ trước.
+    /// YouTube chỉ coi request player/search là "đã đăng nhập" khi có SAPISIDHASH —
+    /// chỉ gắn Cookie thì vẫn bị xem là ẩn danh và dễ dính kiểm tra robot.
     fileprivate func authHeaders(origin: String = "https://music.youtube.com") -> [String: String]? {
+        if let url = URL(string: origin),
+           let cookie = GoogleAuth.cookieHeader(for: url),
+           let sapisid = GoogleAuth.sapisid(for: url) {
+            let now = Int(Date().timeIntervalSince1970)
+            let hash = InnerTube.sha1Hex("\(now) \(sapisid) \(origin)")
+            return ["Cookie": cookie, "Authorization": "SAPISIDHASH \(now)_\(hash)", "X-Goog-AuthUser": "0", "Origin": origin]
+        }
         guard let cookie = Keychain.get("youtube.cookie"),
               let sapisid = cookie.components(separatedBy: "; ").first(where: { $0.hasPrefix("SAPISID=") })?.dropFirst(8) else { return nil }
         let now = Int(Date().timeIntervalSince1970)
@@ -352,7 +362,8 @@ final class InnerTube {
 
     private func send(videoId: String, client: PlayerClient, visitor: String?,
                       clients: [PlayerClient], index: Int, notes: [String], fallback: StreamInfo?,
-                      completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+                      completion: @escaping (Result<StreamInfo, Error>) -> Void,
+                      authed: Bool = true) {
         var ctx = client.contextClient
         if let v = visitor { ctx["visitorData"] = v }
         let body: [String: Any] = [
@@ -367,12 +378,25 @@ final class InnerTube {
             "X-YouTube-Client-Version": client.version,
             "User-Agent": client.userAgent
         ]
+        // Gắn phiên đăng nhập Google (SAPISIDHASH) — request "đã đăng nhập" ít bị
+        // YouTube nghi ngờ robot hơn hẳn request ẩn danh.
+        let auth = authed ? authHeaders(origin: client.origin) : nil
+        if let auth = auth {
+            for (k, v) in auth { headers[k] = v }
+        }
         if let v = visitor { headers["X-Goog-Visitor-Id"] = v }
         let url = client.origin + "/youtubei/v1/player?prettyPrint=false"
         postJSON(url, headers: headers, body: body) { result in
             var next = notes
             switch result {
             case .failure(let error):
+                if auth != nil {
+                    // Phiên có thể hết hạn → thử lại ẩn danh một lần trước khi đổi client.
+                    self.send(videoId: videoId, client: client, visitor: visitor, clients: clients,
+                              index: index, notes: notes, fallback: fallback, completion: completion,
+                              authed: false)
+                    return
+                }
                 next.append("• \(client.name): \(error.localizedDescription)")
             case .success(let json):
                 if let info = InnerTube.pickStream(json, client: client) {
