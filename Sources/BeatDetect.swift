@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Accelerate
 
 /// Phát hiện nhịp bằng phân tích phổ FFT trên luồng âm thanh realtime.
@@ -52,8 +53,8 @@ final class BeatDetector {
     private var persistDirty = false
 
     private init() {
-        vDSP_hann_window(&hann, vDSP_Length(2048), vDSP_HANN_NORM)
-        fftSetup = vDSP_create_fftsetup(vDSP_Length(11), FFTRadix2)   // 2^11 = 2048
+        vDSP_hann_window(&hann, vDSP_Length(2048), Int32(vDSP_HANN_NORM))
+        fftSetup = vDSP_create_fftsetup(vDSP_Length(11), FFTRadix(kFFTRadix2))   // 2^11 = 2048
     }
 
     func prepare(sampleRate sr: Double, channels ch: Int, interleaved il: Bool) {
@@ -119,11 +120,13 @@ final class BeatDetector {
             idx = (idx + 1) & 4095
         }
         realBuf = timeDomain
-        imagBuf.withUnsafeMutableBufferPointer { ip in memset(ip.baseAddress, 0, 2048 * MemoryLayout<Float>.size) }
+        imagBuf.withUnsafeMutableBufferPointer { ip in
+            _ = memset(ip.baseAddress, 0, 2048 * MemoryLayout<Float>.size)
+        }
 
         realBuf.withUnsafeMutableBufferPointer { rp in
             imagBuf.withUnsafeMutableBufferPointer { ip in
-                var split = DSPSplitComplex(realp: rp.baseAddress, imagp: ip.baseAddress)
+                var split = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
                 vDSP_fft_zrip(setup, &split, 1, vDSP_Length(11), FFTDirection(kFFTDirection_Forward))
             }
         }

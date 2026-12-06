@@ -309,7 +309,7 @@ final class PlayerEngine: NSObject {
                 // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không onset sẽ lệch.
                 AudioEnergy.shared.anchor(position: max(0, seconds))
                 BeatDetector.shared.anchor(position: max(0, seconds))
-                pendingFadeAt = nil
+                self?.pendingFadeAt = nil
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
