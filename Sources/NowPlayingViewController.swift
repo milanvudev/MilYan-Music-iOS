@@ -212,6 +212,7 @@ final class NowPlayingViewController: UIViewController {
     private var suppressSeekUntil = Date.distantPast
     private var videoReady = false
     private var hasVideoBackdrop = false   // bài hiện tại có/đang tải video nền
+    private var deadVideoKeys = Set<String>()   // link video đã chết (throttle/403), không thử lại
 
     /// Ảnh bìa lớn (dùng cho hiệu ứng bay giữa thanh phát nhỏ và màn hình đang phát).
     var artImageView: UIImageView { return artView }
@@ -373,6 +374,15 @@ final class NowPlayingViewController: UIViewController {
             CATransaction.setAnimationDuration(0.6)
             self.video.layer.opacity = ready ? 1 : 0
             CATransaction.commit()
+        }
+        video.onFailed = { [weak self] in
+            // Link video chết (YouTube throttle): đánh dấu key chết, rơi về ảnh bìa nét —
+            // không để nền mờ phóng to và không reload lặp lại link đã chết.
+            guard let self = self else { return }
+            if let k = self.video.key { self.deadVideoKeys.insert(k) }
+            guard self.hasVideoBackdrop else { return }
+            self.hasVideoBackdrop = false
+            self.updateBackdropFill()
         }
 
         fluidView.frame = view.bounds
@@ -893,6 +903,7 @@ final class NowPlayingViewController: UIViewController {
             infoB.thumb.image = nil
             lyricsVideoId = nil
             video.stop()
+            deadVideoKeys.removeAll()
             hasVideoBackdrop = false
             updateBackdropFill()
             if mode != .cover { loadLyrics() }
@@ -1068,10 +1079,7 @@ final class NowPlayingViewController: UIViewController {
             let state = SpotifyCanvas.shared.cached(song.videoId)
             if let known = state {
                 if let url = known {
-                    let key = song.videoId + "|canvas|" + url.absoluteString
-                    hasVideoBackdrop = true
-                    updateBackdropFill()
-                    if video.key != key { video.load(url: url, userAgent: LyricsHTTP.browserUA, key: key, position: 0, loop: true) }
+                    playVideo(url: url, ua: LyricsHTTP.browserUA, key: song.videoId + "|canvas|" + url.absoluteString, position: 0, loop: true)
                     return
                 }
             } else {
@@ -1088,10 +1096,7 @@ final class NowPlayingViewController: UIViewController {
         let mvState = MusicVideoResolver.shared.cached(song.videoId)
         if let known = mvState {
             if let mv = known {
-                let key = song.videoId + "|mvyt|" + mv.url.absoluteString
-                hasVideoBackdrop = true
-                updateBackdropFill()
-                if video.key != key { video.load(url: mv.url, userAgent: mv.userAgent, key: key, position: engine.livePosition) }
+                playVideo(url: mv.url, ua: mv.userAgent, key: song.videoId + "|mvyt|" + mv.url.absoluteString, position: engine.livePosition)
                 return
             }
         } else {
@@ -1104,12 +1109,7 @@ final class NowPlayingViewController: UIViewController {
         }
         // Cuối cùng: luồng video đi kèm link phát (MV thật hoặc bản Topic).
         if let stream = engine.streamInfo, let mv = stream.videoURL {
-            let key = song.videoId + "|mv|" + mv.absoluteString
-            hasVideoBackdrop = true
-            updateBackdropFill()
-            if video.key != key {
-                video.load(url: mv, userAgent: stream.userAgent, key: key, position: engine.livePosition)
-            }
+            playVideo(url: mv, ua: stream.userAgent, key: song.videoId + "|mv|" + mv.absoluteString, position: engine.livePosition)
             return
         }
         // Cuối cùng mới giữ ảnh bìa.
@@ -1122,6 +1122,19 @@ final class NowPlayingViewController: UIViewController {
     /// không bị kéo giãn thành mảng mờ như "phóng to". Tắt hẳn tính năng video thì giữ nguyên nền mờ cũ.
     private func updateBackdropFill() {
         backFill.isHidden = AppSettings.videoBackdrop && !hasVideoBackdrop
+    }
+
+    /// Phát video nền cho một key; key đã chết (link bị throttle) thì rơi về ảnh bìa luôn.
+    private func playVideo(url: URL, ua: String, key: String, position: Double, loop: Bool = false) {
+        if deadVideoKeys.contains(key) {
+            hasVideoBackdrop = false
+            updateBackdropFill()
+            if video.key != nil { video.stop() }
+            return
+        }
+        hasVideoBackdrop = true
+        updateBackdropFill()
+        if video.key != key { video.load(url: url, userAgent: ua, key: key, position: position, loop: loop) }
     }
 
     private func loadLyrics() {

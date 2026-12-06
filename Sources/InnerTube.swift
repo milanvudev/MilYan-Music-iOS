@@ -690,6 +690,9 @@ final class InnerTube {
     static func pickVideos(_ json: [String: Any], _ all: [[String: Any]]) -> [URL] {
         let type = (dig(json, ["videoDetails", "musicVideoType"]) as? String) ?? ""
         if type == "MUSIC_VIDEO_TYPE_ATV" || type == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" { return [] }
+        // YouTube không còn trả musicVideoType: entry Topic (chỉ là ảnh tĩnh) nhận biết qua author "… - Topic".
+        let author = (dig(json, ["videoDetails", "author"]) as? String) ?? ""
+        if author.hasSuffix(" - Topic") { return [] }
         let candidates = all.filter { f in
             guard let mime = f["mimeType"] as? String, (f["url"] as? String) != nil else { return false }
             let h = (f["height"] as? Int) ?? 0

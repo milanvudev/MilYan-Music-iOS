@@ -553,6 +553,7 @@ final class VideoBackdrop {
     private var statusObservation: NSKeyValueObservation?
     private(set) var key: String?
     var onReadyChanged: ((Bool) -> Void)?
+    var onFailed: (() -> Void)?   // item.status == .failed: link video chết giữa chừng (throttle/403)
     private(set) var looping = false
     private var endObserver: NSObjectProtocol?
 
@@ -577,7 +578,12 @@ final class VideoBackdrop {
             DispatchQueue.main.async { self?.onReadyChanged?(l.isReadyForDisplay) }
         }
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] it, _ in
-            if it.status == .failed { DispatchQueue.main.async { self?.onReadyChanged?(false) } }
+            if it.status == .failed {
+                DispatchQueue.main.async {
+                    self?.onReadyChanged?(false)
+                    self?.onFailed?()
+                }
+            }
         }
         if loop {
             p.actionAtItemEnd = .none
