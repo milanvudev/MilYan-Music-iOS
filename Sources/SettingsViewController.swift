@@ -456,7 +456,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     static func crossfadeTitle(_ seconds: Int) -> String {
         if seconds < 0 { return L("Tắt") }
         if seconds == 0 { return L("Liền mạch") }
-        return Lf("%@ giây", seconds)
+        return L("Hoà âm nhẹ")
     }
 
     static func hidePastTitle(_ v: Int) -> String {
@@ -566,10 +566,13 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     /// Chọn kiểu chuyển bài: Tắt / Liền mạch (gapless) / hoà âm chồng tiếng N giây.
     private func chooseCrossfade() {
         let sheet = UIAlertController(title: L("Chuyển bài mượt"),
-                                      message: L("Bài mới tự tải sẵn; hoà âm làm hai bài chồng tiếng rồi tan vào nhau, mượt như Apple Music."),
+                                      message: L("Bài mới tự tải sẵn; hoà âm để đuôi bài cũ tan dần trong khi bài mới vào ngay — sạch, không bị hai bài đè nhau."),
                                       preferredStyle: .actionSheet)
-        for v in [-1, 0, 3, 5, 8, 12] {
-            let title = (v == CrossfadeSettings.effectiveSeconds ? "✓ " : "") + SettingsViewController.crossfadeTitle(v)
+        // >0 đều là cùng một kiểu "đuôi bài" (engine giới hạn ~2.5s) — chỉ còn 1 lựa chọn.
+        let cur = CrossfadeSettings.effectiveSeconds
+        for v in [-1, 0, 2] {
+            let isCurrent = (v < 0 && cur < 0) || (v == 0 && cur == 0) || (v > 0 && cur > 0)
+            let title = (isCurrent ? "✓ " : "") + SettingsViewController.crossfadeTitle(v)
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 CrossfadeSettings.enabled = v >= 0
                 CrossfadeSettings.seconds = max(0, v)

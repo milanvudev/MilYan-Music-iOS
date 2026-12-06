@@ -614,7 +614,9 @@ final class PlayerEngine: NSObject {
             if remaining <= 45 { prepareNextIfNeeded() }
             let fade = Double(CrossfadeSettings.effectiveSeconds)
             if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
-                let len = min(fade, max(1, duration / 3))
+                // Hoà âm kiểu "đuôi bài": bài mới vào full volume, bài cũ chỉ tắt dần tối đa 2.5s
+                // → hai bài không đè nhau to tiếng (khác crossfade đều dễ bị rối).
+                let len = min(fade, 2.5)
                 if remaining <= len + 0.1, switchToPrepared(fade: len) { return }
             }
         }
@@ -799,7 +801,9 @@ final class PlayerEngine: NSObject {
         attach(pr.player, item: pr.item)
         try? AVAudioSession.sharedInstance().setActive(true)
         if fade > 0.05 {
-            pr.player.volume = 0
+            // Đuôi bài: bài mới phát full ngay từ đầu (không bị fade-in làm nhỏ tiếng mở đầu),
+            // chỉ bài cũ tắt dần — overlap ngắn, không rối.
+            pr.player.volume = 1
             outgoing = old
             fadeStart = Date()
             fadeLength = fade
@@ -816,7 +820,7 @@ final class PlayerEngine: NSObject {
     private func fadeTick() {
         let x = min(1, Date().timeIntervalSince(fadeStart) / fadeLength)
         outgoing?.volume = Float(cos(x * Double.pi / 2))
-        player?.volume = Float(sin(x * Double.pi / 2))
+        player?.volume = 1
         if x >= 1 { finishFade() }
     }
 
