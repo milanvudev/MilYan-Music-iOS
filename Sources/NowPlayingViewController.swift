@@ -827,7 +827,7 @@ final class NowPlayingViewController: UIViewController {
         }
         let s = q[ni]
         var text = L("Tiếp theo:") + " " + s.title
-        if s.durationSeconds > 0 { text += " · " + formatTime(s.durationSeconds) }
+        if let d = s.duration, !d.isEmpty { text += " · " + d }
         stage.nextLabel.text = text
         stage.nextLabel.isHidden = false
     }
