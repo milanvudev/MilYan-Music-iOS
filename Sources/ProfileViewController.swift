@@ -61,9 +61,9 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         let header = UIView(frame: CGRect(x: 0, y: 0, width: width, height: coverH + 76))
         header.backgroundColor = Theme.groupedBackground
         header.clipsToBounds = true
-        // Tài khoản khách (chưa đăng nhập Google): vẫn dùng bình thường, chỉ khác
+        // Tài khoản khách (chưa đăng nhập MilYan): vẫn dùng bình thường, chỉ khác
         // tên mặc định là "Khách" — không làm mờ, không ẩn nút chỉnh sửa.
-        let guest = !GoogleAuth.hasCookies
+        let guest = !SupabaseAuth.shared.isSignedIn
 
         // Ảnh bìa tiểu sử; chưa chọn thì nền gradient màu nhấn.
         let cover = UIImageView(frame: CGRect(x: 0, y: 0, width: width, height: coverH))
@@ -189,8 +189,12 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
             cell.detailTextLabel?.text = Lf("%@ lượt nghe", library.history.count)
             setIcon(cell, "clock.fill", .systemPurple)
         case .google:
-            cell.textLabel?.text = L("Tài khoản Google")
-            cell.detailTextLabel?.text = GoogleAuth.hasCookies ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+            cell.textLabel?.text = L("Tài khoản MilYan")
+            if let email = SupabaseAuth.shared.currentEmail, !email.isEmpty {
+                cell.detailTextLabel?.text = email
+            } else {
+                cell.detailTextLabel?.text = SupabaseAuth.shared.isSignedIn ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+            }
             setIcon(cell, "person.crop.circle.badge.checkmark", .systemBlue)
         case .settings:
             cell.textLabel?.text = L("Cài đặt")
@@ -218,7 +222,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         case .downloads: push(SongListViewController(source: .downloads))
         case .history: push(SongListViewController(source: .history))
         case .google:
-            let vc = GoogleLoginViewController()
+            let vc = SupabaseLoginViewController()
             vc.modalPresentationStyle = .fullScreen
             present(vc, animated: true)
         case .settings: push(SettingsViewController())

@@ -575,7 +575,29 @@ enum EnglishStrings {
 "Spotify OK": "Spotify OK",
 "Spotify lỗi: %@": "Spotify error: %@",
 "Nhập Spotify Client ID và Secret trong Cài đặt → Nguồn nhạc.": "Enter a Spotify Client ID and Secret in Settings → Music sources.",
-"Nhập Spotify Client ID và Secret trước.": "Enter the Spotify Client ID and Secret first."
+"Nhập Spotify Client ID và Secret trước.": "Enter the Spotify Client ID and Secret first.",
+"Tài khoản MilYan": "MilYan Account",
+"Đăng nhập để đồng bộ tài khoản MilYan của bạn.": "Sign in to sync your MilYan account.",
+"Đã đăng nhập tài khoản MilYan.": "Signed in to your MilYan account.",
+"Đăng nhập thành công!": "Signed in!",
+"Email": "Email",
+"Chưa có tài khoản? Đăng ký": "No account? Sign up",
+"Đã có tài khoản? Đăng nhập": "Have an account? Sign in",
+"Nhập email và mật khẩu": "Enter your email and password",
+"Đang tạo tài khoản…": "Creating account…",
+"Đang đăng nhập…": "Signing in…",
+"Đã gửi email xác nhận — mở hộp thư rồi đăng nhập.": "Confirmation email sent — check your inbox, then sign in.",
+"Sai email hoặc mật khẩu": "Wrong email or password",
+"Email chưa được xác nhận — kiểm tra hộp thư": "Email not confirmed yet — check your inbox",
+"Email này đã có tài khoản — hãy đăng nhập": "This email already has an account — sign in instead",
+"Mật khẩu quá yếu — cần ít nhất 6 ký tự": "Password too weak — needs at least 6 characters",
+"Thử lại sau ít phút": "Try again in a few minutes",
+"Chưa đăng nhập": "Not signed in",
+"Đã đăng nhập — tài khoản MilYan của bạn đã sẵn sàng.": "Signed in — your MilYan account is ready.",
+"URL Supabase không hợp lệ": "Invalid Supabase URL",
+"Phản hồi không đọc được": "Couldn't read the response",
+"Phản hồi thiếu thông tin phiên": "Response missing session info",
+"Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot.": "Your MilYan account signs in via Supabase. 'Open YouTube' helps verify when YouTube suspects a bot."
 }
 """#
 }

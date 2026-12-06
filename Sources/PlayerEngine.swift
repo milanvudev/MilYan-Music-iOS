@@ -638,7 +638,7 @@ final class PlayerEngine: NSObject {
             if let at = pendingFadeAt, outgoing == nil {
                 if seconds >= at || remaining <= 0.8 {
                     pendingFadeAt = nil
-                    let len = min(fade, 8, max(0.8, remaining - 0.3))
+                    let len = min(fade, 12, max(0.8, remaining - 0.3))
                     if switchToPrepared(fade: len) { return }
                 }
             }
@@ -662,13 +662,13 @@ final class PlayerEngine: NSObject {
                 // bắt đầu blend ngay tại điểm đó, co độ dài để phần hoà kết thúc sát cuối bài.
                 if fade > 0, outgoing == nil, lowLevelStreak >= 2, remaining <= fade + 0.5,
                    let pr = prepared, pr.ready {
-                    let len = min(fade, 8, max(0.8, remaining - 0.3))
+                    let len = min(fade, 12, max(0.8, remaining - 0.3))
                     if armFade(len: len, seconds: seconds) { return }
                 }
             }
             if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
                 // Fallback cố định khi không đo được mức âm.
-                let len = min(fade, 8, max(0.8, remaining - 0.3))
+                let len = min(fade, 12, max(0.8, remaining - 0.3))
                 if remaining <= len + 0.1, armFade(len: len, seconds: seconds) { return }
             }
         }

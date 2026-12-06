@@ -106,7 +106,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Đăng nhập Google để YouTube nhận diện phiên — hết bị yêu cầu xác minh robot."), rows: [.googleAccount, .verifyYouTube])]
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot."), rows: [.googleAccount, .verifyYouTube])]
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
@@ -289,8 +289,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 let n = AccountSync.shared.linkedServices.count
                 cell.detailTextLabel?.text = n == 0 ? L("Chưa liên kết") : Lf("%@ tài khoản", n)
             case .googleAccount:
-                cell.textLabel?.text = L("Tài khoản Google")
-                cell.detailTextLabel?.text = GoogleAuth.hasCookies ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+                cell.textLabel?.text = L("Tài khoản MilYan")
+                if let email = SupabaseAuth.shared.currentEmail, !email.isEmpty {
+                    cell.detailTextLabel?.text = email
+                } else {
+                    cell.detailTextLabel?.text = SupabaseAuth.shared.isSignedIn ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+                }
             case .verifyYouTube:
                 cell.textLabel?.text = L("Xác minh YouTube")
                 cell.detailTextLabel?.text = L("Mở YouTube để giải xác minh")
@@ -368,7 +372,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .accounts:
             AccountsSheetViewController.present(from: self)
         case .googleAccount:
-            let vc = GoogleLoginViewController()
+            let vc = SupabaseLoginViewController()
             vc.modalPresentationStyle = .fullScreen
             present(vc, animated: true)
         case .verifyYouTube:
@@ -591,9 +595,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         let sheet = UIAlertController(title: L("Chuyển bài mượt"),
                                       message: L("Bài mới tự tải sẵn; hoà âm làm hai bài chồng tiếng rồi tan vào nhau, mượt như Apple Music."),
                                       preferredStyle: .actionSheet)
-        // Ba mức hoà âm: 3s vừa đủ nghe rõ hai bài đè nhau, 6s là mix dài.
+        // Các mức hoà âm: 3s vừa đủ nghe rõ hai bài đè nhau, 6/10s là mix dài.
         let cur = CrossfadeSettings.effectiveSeconds
-        for v in [-1, 0, 3, 6] {
+        for v in [-1, 0, 3, 6, 10] {
             let isCurrent = (v < 0 && cur < 0) || (v == cur)
             let title = (isCurrent ? "✓ " : "") + SettingsViewController.crossfadeTitle(v)
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
