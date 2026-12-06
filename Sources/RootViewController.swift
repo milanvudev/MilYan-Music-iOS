@@ -428,6 +428,15 @@ final class RootViewController: UIViewController {
             // Chờ alert đóng hẳn rồi mới mở màn đăng nhập.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.presentGoogleLogin() }
         })
+        // Mở đúng bài hát trên YouTube trong Safari: giải captcha / xác minh tại đó
+        // (captcha gắn với IP nên thường mở được luôn), xong bấm "Thử lại".
+        alert.addAction(UIAlertAction(title: L("Mở YouTube"), style: .default) { _ in
+            let videoId = PlayerEngine.shared.currentSong?.videoId ?? ""
+            let url = URL(string: videoId.isEmpty
+                ? "https://music.youtube.com"
+                : "https://music.youtube.com/watch?v=\(videoId)")!
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        })
         alert.addAction(UIAlertAction(title: L("Thử lại"), style: .default) { _ in
             PlayerEngine.shared.retryCurrent()
         })

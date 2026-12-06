@@ -41,6 +41,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case lastfm
         case accounts
         case googleAccount
+        case verifyYouTube
         case advanced
         case importList
         case recap
@@ -104,7 +105,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Đăng nhập Google để YouTube nhận diện phiên — hết bị yêu cầu xác minh robot."), rows: [.googleAccount])]
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Đăng nhập Google để YouTube nhận diện phiên — hết bị yêu cầu xác minh robot."), rows: [.googleAccount, .verifyYouTube])]
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
@@ -271,7 +272,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .googleAccount, .recap, .importList, .lastfm, .advanced:
+        case .accounts, .googleAccount, .verifyYouTube, .recap, .importList, .lastfm, .advanced:
             switch row {
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
@@ -280,6 +281,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             case .googleAccount:
                 cell.textLabel?.text = L("Tài khoản Google")
                 cell.detailTextLabel?.text = GoogleAuth.hasCookies ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+            case .verifyYouTube:
+                cell.textLabel?.text = L("Xác minh YouTube")
+                cell.detailTextLabel?.text = L("Mở YouTube để giải xác minh")
             case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
             case .recap: cell.textLabel?.text = "Recap"
             case .importList: cell.textLabel?.text = L("Nhập playlist từ link")
@@ -357,6 +361,14 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let vc = GoogleLoginViewController()
             vc.modalPresentationStyle = .fullScreen
             present(vc, animated: true)
+        case .verifyYouTube:
+            // Mở YouTube trên Safari — giải captcha/đăng nhập tại đó (gắn với IP),
+            // xong quay lại app là request hết bị nghi robot.
+            let videoId = PlayerEngine.shared.currentSong?.videoId ?? ""
+            let url = URL(string: videoId.isEmpty
+                ? "https://music.youtube.com"
+                : "https://music.youtube.com/watch?v=\(videoId)")!
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
         case .equalizer:
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
@@ -526,6 +538,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .lastfm: return ("chart.bar", .systemRed)
         case .accounts: return ("person.2", .systemTeal)
         case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
+        case .verifyYouTube: return ("checkmark.shield", .systemGreen)
         case .advanced: return ("hammer", .systemOrange)
         case .importList: return ("link", .systemBlue)
         case .recap: return ("calendar", .systemRed)
