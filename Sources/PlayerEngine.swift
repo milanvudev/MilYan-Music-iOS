@@ -689,6 +689,7 @@ final class PlayerEngine: NSObject {
         let player: AVPlayer
         let item: AVPlayerItem
         let stream: StreamInfo?
+        let loader: ChunkedLoader?   // giữ loader sống cho asset mochunk:// (như chunkLoader của bài chính)
         let local: Bool
         let realDuration: Double
         var ready: Bool
@@ -743,13 +744,24 @@ final class PlayerEngine: NSObject {
 
         func build(url: URL, headers: [String: String]?, stream: StreamInfo?, local: Bool, real: Double) {
             guard token == self.requestToken, self.preparing == song.videoId else { return }
-            var options: [String: Any]? = nil
-            if let headers = headers { options = ["AVURLAssetHTTPHeaderFieldsKey": headers] }
-            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+            // Stream YouTube phải đi qua ChunkedLoader (mochunk://) như bài chính —
+            // link googlevideo trực tiếp bị cắt sau ~1MB nên player thường không bao giờ ready.
+            let asset: AVURLAsset
+            var loader: ChunkedLoader?
+            if let stream = stream, let l = ChunkedLoader(stream: stream) {
+                loader = l
+                asset = AVURLAsset(url: l.assetURL, options: nil)
+                asset.resourceLoader.setDelegate(l, queue: l.delegateQueue)
+            } else {
+                var options: [String: Any]? = nil
+                if let headers = headers { options = ["AVURLAssetHTTPHeaderFieldsKey": headers] }
+                asset = AVURLAsset(url: url, options: options)
+            }
+            let item = AVPlayerItem(asset: asset)
             let p = AVPlayer(playerItem: item)
             p.automaticallyWaitsToMinimizeStalling = false
             p.volume = 0
-            self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, local: local, realDuration: real, ready: false)
+            self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, loader: loader, local: local, realDuration: real, ready: false)
             self.preparing = nil
             self.preparedObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 DispatchQueue.main.async {
@@ -788,6 +800,7 @@ final class PlayerEngine: NSObject {
         guard let ni = nextIndexForAdvance(), let pr = prepared, pr.ready, queue[ni].videoId == pr.song.videoId else { return false }
         finishFade()
         let old = player
+        let newLoader = pr.loader   // giữ lại trước khi huỷ prepared, rồi gán cho chunkLoader bên dưới
         detachObservers()
         preparedObservation?.invalidate()
         preparedObservation = nil
@@ -805,6 +818,7 @@ final class PlayerEngine: NSObject {
         currentTime = 0
         loadArtwork(for: pr.song, token: requestToken)
         player = pr.player
+        chunkLoader = newLoader
         attach(pr.player, item: pr.item)
         try? AVAudioSession.sharedInstance().setActive(true)
         if fade > 0.05 {
