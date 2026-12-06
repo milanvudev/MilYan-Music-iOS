@@ -74,6 +74,170 @@ final class SongCardCell: UICollectionViewCell {
     }
 }
 
+/// Thẻ nghệ sĩ trong hàng ngang: avatar tròn + tên.
+final class ArtistCardCell: UICollectionViewCell {
+    static let reuseId = "ArtistCardCell"
+    static let size = CGSize(width: 88, height: 116)
+
+    private let art = UIImageView()
+    private let nameLabel = UILabel()
+    private var representedURL: URL?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        art.translatesAutoresizingMaskIntoConstraints = false
+        art.contentMode = .scaleAspectFill
+        art.clipsToBounds = true
+        art.backgroundColor = Theme.placeholder
+        art.layer.cornerRadius = 34
+        contentView.addSubview(art)
+        nameLabel.font = UIStyle.appleMusic ? Theme.semibold(14) : Theme.bold(13)
+        nameLabel.textColor = Theme.primaryText
+        nameLabel.textAlignment = .center
+        nameLabel.numberOfLines = 2
+        nameLabel.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(nameLabel)
+        NSLayoutConstraint.activate([
+            art.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            art.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            art.widthAnchor.constraint(equalToConstant: 68),
+            art.heightAnchor.constraint(equalTo: art.widthAnchor),
+            nameLabel.topAnchor.constraint(equalTo: art.bottomAnchor, constant: 8),
+            nameLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 2),
+            nameLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -2)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        representedURL = nil
+        art.image = nil
+    }
+
+    func configure(name: String, imageURL: URL?) {
+        nameLabel.text = name
+        representedURL = imageURL
+        art.image = nil
+        guard let url = imageURL else { return }
+        ImageLoader.shared.load(url) { [weak self] image in
+            guard let self = self, self.representedURL == url else { return }
+            self.art.alpha = 0
+            self.art.image = image
+            UIView.animate(withDuration: 0.3) { self.art.alpha = 1 }
+        }
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            let pressed = isHighlighted
+            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.transform = pressed ? CGAffineTransform(scaleX: 0.94, y: 0.94) : CGAffineTransform.identity
+            }, completion: nil)
+        }
+    }
+}
+
+/// Hàng ngang nghệ sĩ: avatar tròn, chạm mở trang nghệ sĩ.
+final class ArtistShelfCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
+    static let reuseId = "ArtistShelfCell"
+
+    private let collectionView: UICollectionView
+    private var artists: [HomeViewController.RecentArtist] = []
+    var onSelect: ((Int) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.itemSize = ArtistCardCell.size
+        layout.minimumLineSpacing = 12
+        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = Theme.background
+        selectionStyle = .none
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = Theme.background
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(ArtistCardCell.self, forCellWithReuseIdentifier: ArtistCardCell.reuseId)
+        contentView.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(artists: [HomeViewController.RecentArtist]) {
+        self.artists = artists
+        collectionView.setContentOffset(.zero, animated: false)
+        collectionView.reloadData()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        return artists.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ArtistCardCell.reuseId, for: indexPath) as! ArtistCardCell
+        let artist = artists[indexPath.item]
+        cell.configure(name: artist.name, imageURL: ArtistAvatarCache.shared.photoURL(for: artist.name) ?? artist.thumb)
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        Haptics.tap()
+        onSelect?(indexPath.item)
+    }
+}
+
+/// Ảnh nghệ sĩ đã tải, lưu lâu dài (ảnh nghệ sĩ ít đổi): tên chuẩn hoá → URL ảnh.
+final class ArtistAvatarCache {
+    static let shared = ArtistAvatarCache()
+    private static let key = "artist.avatars.v1"
+    private var map: [String: String] = [:]
+    private let lock = NSLock()
+
+    private init() {
+        if let raw = UserDefaults.standard.string(forKey: ArtistAvatarCache.key),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            map = decoded
+        }
+    }
+
+    private static func norm(_ name: String) -> String {
+        return SongMatcher.normalize(name)
+    }
+
+    func photoURL(for name: String) -> URL? {
+        lock.lock(); defer { lock.unlock() }
+        return map[ArtistAvatarCache.norm(name)].flatMap { URL(string: $0) }
+    }
+
+    func learn(_ name: String, url: URL) {
+        lock.lock()
+        map[ArtistAvatarCache.norm(name)] = url.absoluteString
+        let snapshot = map
+        lock.unlock()
+        if let data = try? JSONEncoder().encode(snapshot),
+           let raw = String(data: data, encoding: .utf8) {
+            UserDefaults.standard.set(raw, forKey: ArtistAvatarCache.key)
+        }
+    }
+}
+
 /// Một dòng của bảng chứa hàng ngang bài hát.
 final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
     static let reuseId = "ShelfCell"
@@ -249,8 +413,20 @@ final class HeroView: UIView {
     }
 }
 
-/// Tab "Trang chủ": thẻ gợi ý hôm nay, nghe gần đây, nhạc mới, bảng xếp hạng, "Vì bạn nghe …".
+/// Tab "Trang chủ": thẻ gợi ý hôm nay, nghe gần đây, nghệ sĩ gần đây, nhạc mới, bảng xếp hạng, "Vì bạn nghe …".
 final class HomeViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    /// Một nghệ sĩ trong kệ "Nghệ sĩ gần đây" (lấy từ lịch sử nghe).
+    struct RecentArtist {
+        let name: String
+        let artistId: String?
+        let thumb: URL?
+    }
+
+    private enum Section {
+        case shelf(Shelf)
+        case artists
+    }
+
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let headerContainer = UIView()
     private let hero = HeroView()
@@ -259,6 +435,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
     private var shelves: [Shelf] = []
+    private var sections: [Section] = []
+    private var recentArtists: [RecentArtist] = []
+    private var artistPhotosRequested = false
     /// Kệ "Music Haptics": các bài trong thư viện/lịch sử có bản nhạc xúc giác của Apple.
     private var hapticsSongs: [Song] = []
     private var hapticsShelfRequested = false
@@ -298,7 +477,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         CategorySheetViewController.present(from: self, shelfItems: items,
             onShelf: { [weak self] title in
                 guard let self = self,
-                      let i = self.shelves.firstIndex(where: { $0.title == title }) else { return }
+                      let i = self.sections.firstIndex(where: {
+                          if case .shelf(let s) = $0 { return s.title == title }
+                          return false
+                      }) else { return }
                 self.tableView.scrollToRow(at: IndexPath(row: 0, section: i), at: .top, animated: true)
             })
     }
@@ -318,6 +500,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
+        tableView.register(ArtistShelfCell.self, forCellReuseIdentifier: ArtistShelfCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -494,6 +677,23 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             list.insert(Shelf(title: L("Music Haptics"), songs: hapticsSongs), at: min(1, list.count))
         }
         shelves = list
+        // Nghệ sĩ gần đây: nhóm lịch sử theo nghệ sĩ, bài mới nhất của mỗi nghệ sĩ làm đại diện.
+        var seenArtists = Set<String>()
+        recentArtists = []
+        for entry in Library.shared.history {
+            let name = entry.song.artist.trimmingCharacters(in: .whitespaces)
+            let key = name.lowercased()
+            guard !name.isEmpty, seenArtists.insert(key).inserted else { continue }
+            recentArtists.append(RecentArtist(name: name, artistId: entry.song.artistId, thumb: entry.song.thumbnailURL))
+            if recentArtists.count >= 12 { break }
+        }
+        requestArtistPhotos()
+        // Thứ tự: bài đã nghe → nghệ sĩ gần đây → các kệ gợi ý.
+        sections = shelves.map { Section.shelf($0) }
+        if recentArtists.count >= 3 {
+            let idx = (shelves.first?.title == resumeTitle) ? 1 : 0
+            sections.insert(.artists, at: idx)
+        }
         requestHapticsShelf()
         let pool = HomeFeed.shared.heroPool()
         let same = pool.count == heroPool.count && zip(pool, heroPool).allSatisfy { $0.song.videoId == $1.song.videoId }
@@ -516,6 +716,27 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         if animated && !didAnimate && !shelves.isEmpty {
             didAnimate = true
             tableView.animateRowsIn()
+        }
+    }
+
+    /// Tải ảnh nghệ sĩ một lần mỗi phiên cho các nghệ sĩ chưa có trong cache.
+    private func requestArtistPhotos() {
+        guard !artistPhotosRequested, !recentArtists.isEmpty else { return }
+        artistPhotosRequested = true
+        for artist in recentArtists {
+            guard let id = artist.artistId, !id.isEmpty,
+                  ArtistAvatarCache.shared.photoURL(for: artist.name) == nil else { continue }
+            InnerTube.shared.artistPage(id: id) { result in
+                guard case .success(let page) = result, let thumb = page.thumbnail else { return }
+                ArtistAvatarCache.shared.learn(artist.name, url: thumb)
+                DispatchQueue.main.async {
+                    // Vẽ lại kệ nghệ sĩ nếu đang hiện và không cuộn.
+                    guard !self.tableView.isDragging, !self.tableView.isDecelerating else { return }
+                    if let i = self.sections.firstIndex(where: { if case .artists = $0 { return true }; return false }) {
+                        self.tableView.reloadRows(at: [IndexPath(row: 0, section: i)], with: .none)
+                    }
+                }
+            }
         }
     }
 
@@ -601,7 +822,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     // MARK: - Bảng
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return shelves.count
+        return sections.count
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -609,6 +830,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if case .artists = sections[indexPath.section] { return ArtistCardCell.size.height + 12 }
         return SongCardCell.size.height + 8
     }
 
@@ -621,12 +843,17 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let title: String
+        switch sections[section] {
+        case .shelf(let shelf): title = shelf.title
+        case .artists: title = L("Nghệ sĩ gần đây")
+        }
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
         label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
-        label.text = shelves[section].title
+        label.text = title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
@@ -634,12 +861,24 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
-        let songs = shelves[indexPath.section].songs
-        cell.configure(songs: songs)
-        cell.onSelect = { index in
-            PlayerEngine.shared.play(queue: songs, index: index)
+        switch sections[indexPath.section] {
+        case .artists:
+            let cell = tableView.dequeueReusableCell(withIdentifier: ArtistShelfCell.reuseId, for: indexPath) as! ArtistShelfCell
+            cell.configure(artists: recentArtists)
+            cell.onSelect = { [weak self] index in
+                guard let self = self, index < self.recentArtists.count else { return }
+                let artist = self.recentArtists[index]
+                self.navigationController?.pushViewController(
+                    ArtistViewController(id: artist.artistId, name: artist.name), animated: true)
+            }
+            return cell
+        case .shelf(let shelf):
+            let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
+            cell.configure(songs: shelf.songs)
+            cell.onSelect = { index in
+                PlayerEngine.shared.play(queue: shelf.songs, index: index)
+            }
+            return cell
         }
-        return cell
     }
 }

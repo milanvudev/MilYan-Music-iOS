@@ -1,0 +1,270 @@
+import UIKit
+
+/// Nguồn cho tab Khám phá: toàn bộ bảng xếp hạng YouTube Music + nhiều thể loại/nhạc mới.
+/// Cache theo ngày giống HomeFeed; mỗi kệ tới 30 bài.
+final class ExploreFeed {
+    static let shared = ExploreFeed()
+
+    private(set) var shelves: [Shelf] = []
+    private(set) var isLoading = false
+    private(set) var lastError: String?
+
+    private struct Cache: Codable {
+        let day: String
+        let shelves: [Shelf]
+    }
+
+    private init() {
+        if let data = try? Data(contentsOf: cacheURL), let cache = try? JSONDecoder().decode(Cache.self, from: data) {
+            shelves = cache.shelves
+        }
+    }
+
+    private var cacheURL: URL {
+        return Library.supportDirectory.appendingPathComponent("explore.json")
+    }
+
+    private static func dayString() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: Date())
+    }
+
+    private func cachedForToday() -> Bool {
+        guard let data = try? Data(contentsOf: cacheURL),
+              let cache = try? JSONDecoder().decode(Cache.self, from: data) else { return false }
+        return cache.day == ExploreFeed.dayString() && !cache.shelves.isEmpty
+    }
+
+    func load(force: Bool, completion: @escaping () -> Void) {
+        if isLoading { completion(); return }
+        if !force && cachedForToday() {
+            completion()
+            return
+        }
+        isLoading = true
+        lastError = nil
+        if force { shelves = [] }
+
+        var charts: [Shelf] = []
+        var genreSongs: [Int: [Song]] = [:]
+        var errors: [String] = []
+        let lock = NSLock()
+        func add(_ error: Error) { lock.lock(); errors.append(error.localizedDescription); lock.unlock() }
+        let group = DispatchGroup()
+
+        // Bảng xếp hạng: Việt Nam + toàn cầu (mỗi call trả nhiều kệ: top bài hát, thịnh hành, mới…).
+        for form in [["selectedValues": ["VN"]] as [String: Any], nil as [String: Any]?] {
+            group.enter()
+            InnerTube.shared.browse("FEmusic_charts", formData: form) { result in
+                if case .success(let found) = result {
+                    lock.lock()
+                    for shelf in found where shelf.songs.count >= 3 {
+                        charts.append(Shelf(title: shelf.title, songs: Array(HomeFeed.clean(shelf.songs, requireYoung: false).prefix(30))))
+                    }
+                    lock.unlock()
+                }
+                group.leave()
+            }
+        }
+
+        // Thể loại / tâm trạng — nhiều nhạc hơn trang chủ.
+        let queries: [(query: String, title: String)] = [
+            ("top hits mới nhất", L("Hits mới")),
+            ("edm festival music", L("EDM")),
+            ("hip hop rap hay", L("Hip-Hop")),
+            ("r&b soul music", L("R&B")),
+            ("jazz piano", L("Jazz")),
+            ("classical music", L("Classical")),
+            ("nhạc thiếu nhi", L("Thiếu nhi")),
+            ("nhạc cổ truyền việt nam", L("Cổ truyền")),
+            ("nhạc tết", L("Nhạc Tết")),
+            ("bolero trữ tình hay", L("Bolero")),
+            ("reggaeton latin hits", L("Latin")),
+            ("country music", L("Country")),
+            ("indie alternative rock", L("Indie")),
+            ("nhạc phim bollywood", L("Nhạc phim Ấn")),
+            ("anime opening", L("Anime")),
+            ("kpop ballad", L("K-pop Ballad")),
+            ("workout gym music", L("Workout")),
+            ("lofi chill", L("Lo-fi Chill")),
+            ("phonk drift", L("Phonk"))
+        ]
+
+        var jobs: [(@escaping () -> Void) -> Void] = []
+        for (i, entry) in queries.enumerated() {
+            jobs.append { done in
+                InnerTube.shared.search(entry.query) { result in
+                    switch result {
+                    case .success(let songs):
+                        let ok = HomeFeed.clean(songs, requireYoung: false)
+                        lock.lock(); genreSongs[i] = Array(ok.prefix(30)); lock.unlock()
+                    case .failure(let error): add(error)
+                    }
+                    done()
+                }
+            }
+        }
+
+        var nextJob = 0
+        var running = 0
+        func pump() {
+            while running < 4 && nextJob < jobs.count {
+                running += 1
+                let job = jobs[nextJob]
+                nextJob += 1
+                group.enter()
+                job {
+                    running -= 1
+                    group.leave()
+                    pump()
+                }
+            }
+        }
+        pump()
+
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.isLoading = false
+            var list = charts
+            // Bỏ bài trùng giữa các kệ thể loại.
+            var used = Set(list.flatMap { $0.songs.map { $0.videoId } })
+            for (i, entry) in queries.enumerated() {
+                let ok = (genreSongs[i] ?? []).filter { used.insert($0.videoId).inserted }
+                if ok.count >= 3 { list.append(Shelf(title: entry.title, songs: ok)) }
+            }
+            if list.isEmpty {
+                self.lastError = errors.first ?? L("Không tải được. Kéo xuống để thử lại.")
+            } else {
+                self.shelves = list
+                let cache = Cache(day: ExploreFeed.dayString(), shelves: list)
+                if let data = try? JSONEncoder().encode(cache) {
+                    try? data.write(to: self.cacheURL, options: .atomic)
+                }
+            }
+            completion()
+        }
+    }
+}
+
+/// Tab "Khám phá": bảng xếp hạng + nhiều thể loại nhạc, dạng các hàng bài hát ngang.
+final class ExploreViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let statusLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = L("Khám phá")
+        view.backgroundColor = Theme.background
+
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = Theme.background
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
+        tableView.separatorStyle = .none
+        tableView.allowsSelection = false
+        tableView.tableFooterView = UIView()
+        tableView.estimatedSectionHeaderHeight = 0
+        tableView.estimatedSectionFooterHeight = 0
+        let refresh = UIRefreshControl()
+        refresh.addTarget(self, action: #selector(pulledToRefresh(_:)), for: .valueChanged)
+        tableView.refreshControl = refresh
+        view.addSubview(tableView)
+
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        statusLabel.numberOfLines = 0
+        statusLabel.textAlignment = .center
+        statusLabel.font = Theme.regular(15)
+        statusLabel.textColor = Theme.secondaryText
+        view.addSubview(statusLabel)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(spinner)
+
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: 24),
+            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
+            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
+            spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            spinner.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -12)
+        ])
+        load(force: false)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        tableView.reloadData()
+    }
+
+    private func load(force: Bool) {
+        if ExploreFeed.shared.shelves.isEmpty {
+            spinner.startAnimating()
+            statusLabel.text = L("Đang tải nhạc khám phá…")
+        }
+        ExploreFeed.shared.load(force: force) { [weak self] in
+            guard let self = self else { return }
+            self.tableView.refreshControl?.endRefreshing()
+            self.spinner.stopAnimating()
+            self.tableView.reloadData()
+            let feed = ExploreFeed.shared
+            self.statusLabel.text = feed.shelves.isEmpty
+                ? (feed.lastError ?? L("Chưa có nội dung. Kéo xuống để tải.")) : nil
+        }
+    }
+
+    @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
+        load(force: true)
+    }
+
+    // MARK: - Bảng
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        return ExploreFeed.shared.shelves.count
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return 1
+    }
+
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        return SongCardCell.size.height + 8
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        return 48
+    }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
+
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let container = UIView()
+        container.backgroundColor = Theme.background
+        let label = UILabel()
+        label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
+        label.textColor = Theme.primaryText
+        label.text = ExploreFeed.shared.shelves[section].title
+        label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
+        label.autoresizingMask = [.flexibleWidth]
+        container.addSubview(label)
+        return container
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
+        let shelf = ExploreFeed.shared.shelves[indexPath.section]
+        cell.configure(songs: shelf.songs)
+        cell.onSelect = { index in
+            PlayerEngine.shared.play(queue: shelf.songs, index: index)
+        }
+        return cell
+    }
+}

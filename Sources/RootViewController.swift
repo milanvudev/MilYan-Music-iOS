@@ -1,17 +1,19 @@
 import UIKit
 
-/// Khung chính: 3 tab (Trang chủ / Thư viện / Hồ sơ), thanh tab nổi, thanh phát nhỏ,
+/// Khung chính: 4 tab (Trang chủ / Khám phá / Thư viện / Hồ sơ), thanh tab nổi, thanh phát nhỏ,
 /// hộp thoại báo lỗi phát nhạc, lỗi tải xuống và bản cập nhật.
 final class RootViewController: UIViewController {
     static weak var shared: RootViewController?
 
     private let contentView = UIView()
     private let tabBar: UIView & TabBarControl = {
+        let exploreIcon = Icons.sfsymbol("safari", size: 24) ?? Icons.search(24)
         if Mat.active {
-            return MaterialNavBar(icons: [Icons.home(24), Icons.library(24), Icons.person(24)],
-                                  titles: [L("Trang chủ"), L("Thư viện"), L("Hồ sơ")])
+            return MaterialNavBar(icons: [Icons.home(24), exploreIcon, Icons.library(24), Icons.person(24)],
+                                  titles: [L("Trang chủ"), L("Khám phá"), L("Thư viện"), L("Hồ sơ")])
         }
-        return FloatingTabBar(icons: [Icons.home(25), Icons.library(25), Icons.person(25)])
+        let exploreIcon25 = Icons.sfsymbol("safari", size: 25) ?? Icons.search(25)
+        return FloatingTabBar(icons: [Icons.home(25), exploreIcon25, Icons.library(25), Icons.person(25)])
     }()
     /// Nút Tìm kiếm tròn: đã bỏ — tìm kiếm nằm trong ô search trên đầu Trang chủ.
     private let mini = MiniPlayerView()
@@ -57,10 +59,10 @@ final class RootViewController: UIViewController {
         RootViewController.shared = self
         view.backgroundColor = Theme.background
 
-        // 3 tab: Trang chủ / Thư viện / Hồ sơ — Tìm kiếm mở từ ô search đầu Trang chủ,
+        // 4 tab: Trang chủ / Khám phá / Thư viện / Hồ sơ — Tìm kiếm mở từ ô search đầu Trang chủ,
         // Cài đặt nằm trong tab Hồ sơ (icon bánh răng).
-        let roots: [UIViewController] = [HomeViewController(), LibraryViewController(),
-                                         ProfileViewController()]
+        let roots: [UIViewController] = [HomeViewController(), ExploreViewController(),
+                                         LibraryViewController(), ProfileViewController()]
         controllers = roots.map { vc in
             let nav = GlassNavigationController(rootViewController: vc)
             Theme.style(navigationBar: nav.navigationBar)
