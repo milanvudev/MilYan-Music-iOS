@@ -65,4 +65,41 @@ enum UserProfile {
         }
         NotificationCenter.default.post(name: .userProfileChanged, object: nil)
     }
+
+    // MARK: - Ảnh bìa tiểu sử (JPEG ~1200×480, crop giữa)
+
+    private static var coverURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("profile-cover.jpg")
+    }
+
+    static var hasCover: Bool {
+        guard let url = coverURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    static var coverImage: UIImage? {
+        guard let url = coverURL,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
+    }
+
+    static func setCover(_ image: UIImage?) {
+        guard let url = coverURL else { return }
+        if let image = image {
+            // Crop giữa về tỉ lệ banner ~2.5:1 rồi thu về 1200×480.
+            let size = CGSize(width: 1200, height: 480)
+            let resized = UIGraphicsImageRenderer(size: size).image { _ in
+                let scale = max(size.width / image.size.width, size.height / image.size.height)
+                let w = image.size.width * scale, h = image.size.height * scale
+                image.draw(in: CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h))
+            }
+            if let data = resized.jpegData(compressionQuality: 0.82) {
+                try? data.write(to: url)
+            }
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+        NotificationCenter.default.post(name: .userProfileChanged, object: nil)
+    }
 }

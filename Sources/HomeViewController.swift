@@ -447,9 +447,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private var didAnimate = false
 
     @objc private func openAccount() {
-        let vc = GoogleLoginViewController()
-        vc.modalPresentationStyle = .fullScreen
-        present(vc, animated: true)
+        // Icon avatar nhỏ → mở màn Hồ sơ (chỉnh tên/ảnh/tài khoản Google trong đó).
+        navigationController?.pushViewController(ProfileViewController(), animated: true)
     }
 
     /// Ô tìm kiếm to kiểu Spotify: mở màn tìm kiếm ngay trên trang chủ (không nhảy tab).

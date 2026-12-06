@@ -519,13 +519,10 @@ final class PlayerEngine: NSObject {
             _ = NotificationCenter.default.addObserver(forName: .karaokeChanged, object: nil, queue: .main) { [weak self] _ in
                 self?.refreshReverb()
             }
-            _ = NotificationCenter.default.addObserver(forName: FlashlightFX.changed, object: nil, queue: .main) { [weak self] _ in
-                self?.refreshReverb()
-            }
         }
         guard let item = player?.currentItem else { return }
         let wantReverb = ReverbSettings.enabled
-        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled || FlashlightFX.enabled
+        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled
         // Đảm bảo reverb thật sự tắt khi tap chỉ gắn cho EQ/cảm ứng/karaoke.
         ReverbParams.shared.wet = wantReverb ? ReverbSettings.amount : 0
         guard wantReverb || wantTap else {

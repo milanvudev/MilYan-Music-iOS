@@ -175,8 +175,7 @@ final class NowPlayingViewController: UIViewController {
     /// Nút tròn nhỏ trên hàng trên: tải xuống + thêm vào playlist (cạnh nút nghệ sĩ).
     private let dlGlass = GlassView(tint: nil)
     private let listGlass = GlassView(tint: nil)
-    /// Nút đèn pin + cảm ứng nhạc ở góc phải ngoài cùng.
-    private let flashlightGlass = GlassView(tint: nil)
+    /// Nút cảm ứng nhạc ở góc phải ngoài cùng.
     private let hapticsGlass = GlassView(tint: nil)
     /// Quầng sáng sau nút phát, đập theo nhạc — ở cả chế độ dọc lẫn ngang.
     private let beatRing = BeatRing()
@@ -453,9 +452,6 @@ final class NowPlayingViewController: UIViewController {
         listGlass.translatesAutoresizingMaskIntoConstraints = false
         listGlass.iconView.image = Icons.sfsymbol("text.badge.plus", size: 17) ?? Icons.plus(17)
         listGlass.onTap = { [weak self] in self?.playlistTapped() }
-        flashlightGlass.translatesAutoresizingMaskIntoConstraints = false
-        flashlightGlass.iconView.image = Icons.sfsymbol("flashlight.on.fill", size: 17) ?? Icons.music(17)
-        flashlightGlass.onTap = { [weak self] in self?.flashlightGlassTapped() }
         hapticsGlass.translatesAutoresizingMaskIntoConstraints = false
         hapticsGlass.iconView.image = Icons.sfsymbol("waveform", size: 17) ?? Icons.music(17)
         hapticsGlass.onTap = { [weak self] in self?.hapticsTapped() }
@@ -474,8 +470,8 @@ final class NowPlayingViewController: UIViewController {
         karaokeBar.addSubview(karaokeKnob)
         karaokePan = UIPanGestureRecognizer(target: self, action: #selector(karaokePanned(_:)))
         karaokeBar.addGestureRecognizer(karaokePan!)
-        [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar].forEach { view.addSubview($0) }
-        chromeTop = [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar]
+        [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar].forEach { view.addSubview($0) }
+        chromeTop = [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar]
 
         // Tiến trình.
         progress.translatesAutoresizingMaskIntoConstraints = false
@@ -546,11 +542,7 @@ final class NowPlayingViewController: UIViewController {
             listGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
             listGlass.widthAnchor.constraint(equalToConstant: 32),
             listGlass.heightAnchor.constraint(equalToConstant: 32),
-            flashlightGlass.trailingAnchor.constraint(equalTo: moreGlass.leadingAnchor, constant: -8),
-            flashlightGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            flashlightGlass.widthAnchor.constraint(equalToConstant: 32),
-            flashlightGlass.heightAnchor.constraint(equalToConstant: 32),
-            hapticsGlass.trailingAnchor.constraint(equalTo: flashlightGlass.leadingAnchor, constant: -6),
+            hapticsGlass.trailingAnchor.constraint(equalTo: moreGlass.leadingAnchor, constant: -8),
             hapticsGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
             hapticsGlass.widthAnchor.constraint(equalToConstant: 32),
             hapticsGlass.heightAnchor.constraint(equalToConstant: 32),
@@ -689,7 +681,7 @@ final class NowPlayingViewController: UIViewController {
         let chromeViews = chromeTop + chromeBottom
         if new != .immersive { chromeViews.forEach { $0.isUserInteractionEnabled = true } }
         // Back + nghệ sĩ + haptics + karaoke luôn hiện — chỉ ẩn contextPill khi immersive.
-        let alwaysVisible: [UIView] = [chevron, artistGlass, dlGlass, listGlass, moreGlass, flashlightGlass, hapticsGlass, karaokeBar]
+        let alwaysVisible: [UIView] = [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar]
         fluidView.setReveal(lyr ? .full : .band, animated: animated)
         if lyr { video.pause() }   // lời phủ kín thì không cần giải mã video phía sau
         let changes = {
@@ -1205,12 +1197,6 @@ final class NowPlayingViewController: UIViewController {
         showRoutePicker()
     }
 
-    @objc private func flashlightGlassTapped() {
-        FlashlightFX.enabled.toggle()
-        let name = FlashlightFX.enabled ? L("Đèn pin theo nhạc: Bật") : L("Đèn pin theo nhạc: Tắt")
-        Toast.show(name)
-    }
-
     @objc private func reverbTapped() {
         ReverbPanelViewController.present(from: self)
     }
@@ -1332,9 +1318,6 @@ final class NowPlayingViewController: UIViewController {
         })
         sheet.addAction(UIAlertAction(title: hapticsMenuTitle(for: song), style: .default) { [weak self] _ in
             self?.chooseSongHaptics(song)
-        })
-        sheet.addAction(UIAlertAction(title: FlashlightFX.enabled ? L("Đèn pin theo nhạc (đang bật)") : L("Đèn pin theo nhạc"), style: .default) { _ in
-            FlashlightFX.enabled.toggle()
         })
         sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {

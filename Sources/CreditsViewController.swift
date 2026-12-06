@@ -1,13 +1,14 @@
 import UIKit
 
-/// Đầu trang Credit: logo app + tên + phiên bản + hai nút liên kết phẳng.
+/// Đầu trang Credit: logo app + tên + phiên bản + tagline + hai nút liên kết phẳng.
 private final class CreditsHeaderView: UIView {
     var onMilan: (() -> Void)?
     var onMinh: (() -> Void)?
 
     private let logo = UIImageView()
     private let nameLabel = UILabel()
-    private let versionLabel = UILabel()
+    private let versionPill = UILabel()
+    private let taglineLabel = UILabel()
     private let milanButton = UIButton(type: .system)
     private let minhButton = UIButton(type: .system)
 
@@ -16,20 +17,28 @@ private final class CreditsHeaderView: UIView {
 
         logo.image = UIImage(named: "MilYanLogo")
         logo.contentMode = .scaleAspectFit
-        logo.layer.cornerRadius = 18
+        logo.layer.cornerRadius = 22
         logo.clipsToBounds = true
         logo.backgroundColor = Theme.placeholder
         addSubview(logo)
 
         nameLabel.text = "MilYan"
-        nameLabel.font = Theme.bold(26)
+        nameLabel.font = Theme.heavy(28)
         nameLabel.textColor = Theme.primaryText
         addSubview(nameLabel)
 
-        versionLabel.font = Theme.regular(14)
-        versionLabel.textColor = Theme.secondaryText
-        versionLabel.text = Lf("Phiên bản %@ (%@)", AppInfo.version, "\(AppInfo.build)")
-        addSubview(versionLabel)
+        versionPill.font = Theme.semibold(13)
+        versionPill.textColor = Theme.secondaryText
+        versionPill.backgroundColor = Theme.chip
+        versionPill.layer.cornerRadius = 11
+        versionPill.textAlignment = .center
+        versionPill.text = Lf("v%@ (%@)", AppInfo.version, "\(AppInfo.build)")
+        addSubview(versionPill)
+
+        taglineLabel.text = L("Nghe nhạc YouTube Music trên iOS")
+        taglineLabel.font = Theme.regular(14)
+        taglineLabel.textColor = Theme.secondaryText
+        addSubview(taglineLabel)
 
         for (button, title, action) in [(milanButton, "MilanVu", #selector(milanTapped)),
                                         (minhButton, "Minhhozhang", #selector(minhTapped))] {
@@ -49,13 +58,17 @@ private final class CreditsHeaderView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let cx = bounds.midX
-        logo.frame = CGRect(x: cx - 34, y: 28, width: 68, height: 68)
-        let nameSize = nameLabel.sizeThatFits(CGSize(width: bounds.width, height: 34))
-        nameLabel.frame = CGRect(x: 0, y: logo.frame.maxY + 14, width: bounds.width, height: nameSize.height)
-        versionLabel.frame = CGRect(x: 0, y: nameLabel.frame.maxY + 4, width: bounds.width, height: 20)
+        logo.frame = CGRect(x: cx - 42, y: 26, width: 84, height: 84)
+        let nameSize = nameLabel.sizeThatFits(CGSize(width: bounds.width, height: 36))
+        nameLabel.frame = CGRect(x: 0, y: logo.frame.maxY + 12, width: bounds.width, height: nameSize.height)
+        let pillSize = versionPill.sizeThatFits(CGSize(width: bounds.width, height: 24))
+        versionPill.frame = CGRect(x: cx - pillSize.width / 2 - 10, y: nameLabel.frame.maxY + 6,
+                                   width: pillSize.width + 20, height: 22)
+        taglineLabel.sizeToFit()
+        taglineLabel.frame = CGRect(x: 0, y: versionPill.frame.maxY + 6, width: bounds.width, height: taglineLabel.bounds.height)
         let w: CGFloat = 150, h: CGFloat = 40, gap: CGFloat = 12
         let total = w * 2 + gap
-        milanButton.frame = CGRect(x: (bounds.width - total) / 2, y: bounds.height - h - 22, width: w, height: h)
+        milanButton.frame = CGRect(x: (bounds.width - total) / 2, y: bounds.height - h - 20, width: w, height: h)
         minhButton.frame = CGRect(x: milanButton.frame.maxX + gap, y: milanButton.frame.minY, width: w, height: h)
     }
 
@@ -133,7 +146,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         ])
         header.onMilan = { [weak self] in self?.open("https://github.com/milanvudev") }
         header.onMinh = { [weak self] in self?.open("https://git.jbjflab.top/Minhhozhang") }
-        header.frame = CGRect(x: 0, y: 0, width: 320, height: 240)
+        header.frame = CGRect(x: 0, y: 0, width: 320, height: 272)
         tableView.tableHeaderView = header
     }
 
@@ -141,7 +154,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         super.viewDidLayoutSubviews()
         let width = tableView.bounds.width
         if header.frame.width != width {
-            header.frame = CGRect(x: 0, y: 0, width: width, height: 240)
+            header.frame = CGRect(x: 0, y: 0, width: width, height: 272)
             tableView.tableHeaderView = header
         }
     }
@@ -175,13 +188,41 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.secondaryText
     }
 
+    /// Icon + màu cho từng dòng credit (kiểu hàng cài đặt iOS).
+    private func iconInfo(for item: Item) -> (name: String, color: UIColor) {
+        switch item.title {
+        case "Mochy Music": return ("music.note", .systemRed)
+        case "MilanVu", "Minhhozhang": return ("person.crop.rectangle", .systemBlue)
+        case "YouTube Music": return ("play.rectangle.fill", .systemRed)
+        case "Deezer": return ("waveform", .systemPurple)
+        case "Tidal": return ("bolt.fill", .systemBlue)
+        case "Spotify": return ("music.note", .systemGreen)
+        case "Apple Music": return ("music.note.list", .systemPink)
+        case "AutoEq": return ("slider.horizontal.3", .systemOrange)
+        case "LRCLIB": return ("text.book.closed", .systemTeal)
+        case "Musixmatch": return ("text.quote", .systemIndigo)
+        case "NetEase": return ("music.note.house", .systemRed)
+        case "QQ Music": return ("message.fill", .systemGreen)
+        case "KuGou": return ("headphones", .systemBlue)
+        case "Genius": return ("text.badge.star", .systemYellow)
+        case "Last.fm": return ("dot.radiowaves.left.and.right", .systemRed)
+        case "GPL-3.0": return ("doc.text", .systemGray)
+        default: return ("link", .systemGray)
+        }
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let item = blocks[indexPath.section].items[indexPath.row]
-        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: "credit")
         cell.textLabel?.text = item.title
         cell.detailTextLabel?.text = item.detail
         cell.accessoryType = item.url != nil ? .disclosureIndicator : .none
         cell.selectionStyle = item.url != nil ? .default : .none
+        Theme.style(cell: cell, grouped: true)
+        let icon = iconInfo(for: item)
+        let image = Icons.sfsymbol(icon.name, size: 20) ?? Icons.music(20)
+        cell.imageView?.image = image.withRenderingMode(.alwaysTemplate)
+        cell.imageView?.tintColor = icon.color
         return cell
     }
 

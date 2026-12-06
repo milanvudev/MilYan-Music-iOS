@@ -6,7 +6,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
     UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private enum Row {
         case liked, downloads, history
-        case settings, credits
+        case google, settings, credits
     }
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
@@ -49,17 +49,40 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         tableView.tableHeaderView = makeHeader()
     }
 
-    // MARK: - Đầu trang: avatar + tên + phiên bản
+    // MARK: - Đầu trang: ảnh bìa + avatar + tên + nút Chỉnh sửa
+
+    private enum PickKind { case avatar, cover }
+    private var pickKind: PickKind = .avatar
 
     private func makeHeader() -> UIView {
         let width = UIScreen.main.bounds.width
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 96))
+        let coverH: CGFloat = 132
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: width, height: coverH + 76))
         header.backgroundColor = Theme.groupedBackground
+        header.clipsToBounds = true
 
-        // Avatar tròn: ảnh tự chọn nếu có, không thì chữ cái đầu tên trên nền nhấn.
-        let avatar = UIImageView(frame: CGRect(x: 16, y: 10, width: 76, height: 76))
+        // Ảnh bìa tiểu sử; chưa chọn thì nền gradient màu nhấn.
+        let cover = UIImageView(frame: CGRect(x: 0, y: 0, width: width, height: coverH))
+        cover.contentMode = .scaleAspectFill
+        cover.clipsToBounds = true
+        if let photo = UserProfile.coverImage {
+            cover.image = photo
+        } else {
+            let g = CAGradientLayer()
+            g.frame = cover.bounds
+            g.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0.55).cgColor]
+            cover.layer.addSublayer(g)
+        }
+        // Bo góc dưới nhẹ cho ảnh bìa.
+        cover.layer.cornerRadius = 0
+        header.addSubview(cover)
+
+        // Avatar tròn chồng lên mép dưới ảnh bìa, viền trắng mảnh.
+        let avatar = UIImageView(frame: CGRect(x: 16, y: coverH - 38, width: 76, height: 76))
         avatar.backgroundColor = Theme.accent
         avatar.layer.cornerRadius = 38
+        avatar.layer.borderWidth = 3
+        avatar.layer.borderColor = UIColor.white.cgColor
         avatar.clipsToBounds = true
         avatar.contentMode = .scaleAspectFill
         if let photo = UserProfile.avatarImage {
@@ -73,8 +96,6 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
             letter.frame = avatar.bounds
             avatar.addSubview(letter)
         }
-        avatar.isUserInteractionEnabled = true
-        avatar.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(editProfile)))
         header.addSubview(avatar)
 
         let name = UILabel()
@@ -82,9 +103,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         name.font = Theme.heavy(24)
         name.textColor = Theme.primaryText
         name.sizeToFit()
-        name.frame = CGRect(x: 104, y: 26, width: name.bounds.width, height: name.bounds.height)
-        name.isUserInteractionEnabled = true
-        name.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(editProfile)))
+        name.frame = CGRect(x: 104, y: coverH + 8, width: min(name.bounds.width, width - 200), height: name.bounds.height)
         header.addSubview(name)
 
         let version = UILabel()
@@ -92,8 +111,22 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         version.font = Theme.regular(14)
         version.textColor = Theme.secondaryText
         version.sizeToFit()
-        version.frame = CGRect(x: 104, y: 58, width: version.bounds.width, height: version.bounds.height)
+        version.frame = CGRect(x: 104, y: coverH + 42, width: version.bounds.width, height: version.bounds.height)
         header.addSubview(version)
+
+        // Nút "Chỉnh sửa" nổi trên ảnh bìa góc phải.
+        let edit = UIButton(type: .system)
+        edit.setTitle(L("Chỉnh sửa"), for: .normal)
+        edit.titleLabel?.font = Theme.semibold(14)
+        edit.setTitleColor(Theme.primaryText, for: .normal)
+        edit.backgroundColor = UIColor(white: 0, alpha: 0.35)
+        edit.layer.cornerRadius = 15
+        edit.contentEdgeInsets = UIEdgeInsets(top: 6, left: 14, bottom: 6, right: 14)
+        edit.addTarget(self, action: #selector(editProfile), for: .touchUpInside)
+        edit.sizeToFit()
+        edit.frame = CGRect(x: width - edit.bounds.width - 16, y: 12,
+                            width: edit.bounds.width, height: 30)
+        header.addSubview(edit)
         return header
     }
 
@@ -102,6 +135,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
     private var sections: [(title: String?, rows: [Row])] {
         return [
             (L("Thư viện của tôi"), [.liked, .downloads, .history]),
+            (L("Tài khoản"), [.google]),
             (nil, [.settings, .credits])
         ]
     }
@@ -144,6 +178,10 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
             cell.textLabel?.text = L("Lịch sử nghe")
             cell.detailTextLabel?.text = Lf("%@ lượt nghe", library.history.count)
             setIcon(cell, "clock.fill", .systemPurple)
+        case .google:
+            cell.textLabel?.text = L("Tài khoản Google")
+            cell.detailTextLabel?.text = GoogleAuth.hasCookies ? L("Đã đăng nhập") : L("Chưa đăng nhập")
+            setIcon(cell, "person.crop.circle.badge.checkmark", .systemBlue)
         case .settings:
             cell.textLabel?.text = L("Cài đặt")
             setIcon(cell, "gearshape.fill", .systemGray)
@@ -169,6 +207,10 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         case .liked: push(SongListViewController(source: .liked))
         case .downloads: push(SongListViewController(source: .downloads))
         case .history: push(SongListViewController(source: .history))
+        case .google:
+            let vc = GoogleLoginViewController()
+            vc.modalPresentationStyle = .fullScreen
+            present(vc, animated: true)
         case .settings: push(SettingsViewController())
         case .credits: push(CreditsViewController())
         }
@@ -179,16 +221,28 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
     @objc private func editProfile() {
         let sheet = UIAlertController(title: UserProfile.resolvedName, message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: L("Đổi tên"), style: .default) { [weak self] _ in self?.editName() })
-        sheet.addAction(UIAlertAction(title: L("Chọn ảnh đại diện"), style: .default) { [weak self] _ in self?.pickAvatar() })
+        sheet.addAction(UIAlertAction(title: L("Ảnh đại diện"), style: .default) { [weak self] _ in
+            self?.pickKind = .avatar
+            self?.pickPhoto()
+        })
+        sheet.addAction(UIAlertAction(title: L("Ảnh bìa tiểu sử"), style: .default) { [weak self] _ in
+            self?.pickKind = .cover
+            self?.pickPhoto()
+        })
         if UserProfile.hasAvatar {
             sheet.addAction(UIAlertAction(title: L("Xoá ảnh đại diện"), style: .destructive) { _ in
                 UserProfile.setAvatar(nil)
             })
         }
+        if UserProfile.hasCover {
+            sheet.addAction(UIAlertAction(title: L("Xoá ảnh bìa"), style: .destructive) { _ in
+                UserProfile.setCover(nil)
+            })
+        }
         sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = view
-            popover.sourceRect = CGRect(x: view.bounds.midX, y: 120, width: 0, height: 0)
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: 140, width: 0, height: 0)
         }
         present(sheet, animated: true)
     }
@@ -207,11 +261,11 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         present(alert, animated: true)
     }
 
-    private func pickAvatar() {
+    private func pickPhoto() {
         guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else { return }
         let picker = UIImagePickerController()
         picker.sourceType = .photoLibrary
-        picker.allowsEditing = true   // cắt vuông ngay trong bộ chọn
+        picker.allowsEditing = pickKind == .avatar   // avatar cắt vuông; ảnh bìa giữ nguyên tỉ lệ
         picker.delegate = self
         present(picker, animated: true)
     }
@@ -220,7 +274,10 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
         picker.dismiss(animated: true)
         guard let image = image else { return }
-        UserProfile.setAvatar(image)
+        switch pickKind {
+        case .avatar: UserProfile.setAvatar(image)
+        case .cover: UserProfile.setCover(image)
+        }
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
