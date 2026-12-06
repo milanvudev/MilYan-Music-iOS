@@ -18,7 +18,7 @@ enum GoogleAuth {
     }
 
     static var cookies: [Cookie] {
-        guard let raw = AppInfo.keychainRead(cookieAccount), !raw.isEmpty,
+        guard let raw = AppSettings.keychainRead(cookieAccount), !raw.isEmpty,
               let data = raw.data(using: .utf8) else { return [] }
         return (try? JSONDecoder().decode([Cookie].self, from: data)) ?? []
     }
@@ -33,12 +33,12 @@ enum GoogleAuth {
     static func save(_ list: [Cookie]) {
         guard let data = try? JSONEncoder().encode(list),
               let raw = String(data: data, encoding: .utf8), !raw.isEmpty else { return }
-        AppInfo.keychainWrite(raw, account: cookieAccount)
+        AppSettings.keychainWrite(raw, account: cookieAccount)
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
     }
 
     static func clear() {
-        AppInfo.keychainWrite("", account: cookieAccount)
+        AppSettings.keychainWrite("", account: cookieAccount)
         skipped = false
         NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
     }
