@@ -585,7 +585,7 @@ final class PlayerEngine: NSObject {
                 restoreOnReady = false
                 player?.pause()
             }
-            if recoveries == 0, let song = currentSong { Library.shared.addHistory(song); PlayLog.shared.record(song) }
+            if recoveries == 0, let song = currentSong { Library.shared.addHistory(song); PlayLog.shared.record(song, duration: duration) }
             postState()
             updateNowPlayingInfo()
         }

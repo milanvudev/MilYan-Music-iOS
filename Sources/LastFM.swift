@@ -179,6 +179,30 @@ final class LastFM {
         let c = clean(song)
         post(loved ? "track.love" : "track.unlove", ["artist": c.artist, "track": c.track], session: sessionKey) { _ in }
     }
+
+    /// Collaborative filtering: nghệ sĩ "người nghe giống bạn cũng nghe" theo dữ liệu Last.fm.
+    /// Chỉ gọi khi đã liên kết tài khoản; trả về danh sách tên nghệ sĩ tương tự.
+    func similarArtists(_ artist: String, completion: @escaping (Result<[String], Error>) -> Void) {
+        guard isLoggedIn, !apiKey.isEmpty, !secret.isEmpty else {
+            completion(.failure(UpdateError(L("Chưa liên kết Last.fm."))))
+            return
+        }
+        post("artist.getSimilar", ["artist": artist, "limit": "6"]) { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let json):
+                var names: [String] = []
+                if let sim = json["similarartists"] as? [String: Any],
+                   let list = sim["artist"] as? [[String: Any]] {
+                    for a in list {
+                        if let n = a["name"] as? String, !n.isEmpty { names.append(n) }
+                    }
+                }
+                completion(.success(names))
+            }
+        }
+    }
 }
 
 /// Theo dõi bài đang phát để báo "đang nghe" và ghi nhận khi đã nghe đủ lâu (một nửa bài hoặc 4 phút, bài dài hơn 30 giây).

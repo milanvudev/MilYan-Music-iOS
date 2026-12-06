@@ -153,27 +153,15 @@ final class HomeFeed {
         let year = Calendar.current.component(.year, from: Date())
         let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
         let lock = NSLock()
-        var personal: [Shelf] = []
         var charts: [Shelf] = []
         var tiktok: [Song] = []
         var errors: [String] = []
 
         func add(_ error: Error) { lock.lock(); errors.append(error.localizedDescription); lock.unlock() }
 
-        // Giai đoạn A (5 request): đủ nhanh để hiện trang chủ ngay — phần còn lại đổ về sau.
+        // Giai đoạn A (4 request): đủ nhanh để hiện trang chủ ngay — phần còn lại đổ về sau.
+        // Kệ "Vì bạn nghe …" không còn nằm ở đây: recommendPersonal() chạy song song và merge sau.
         let groupA = DispatchGroup()
-        if let artist = Library.shared.topArtists(limit: 1).first {
-            groupA.enter()
-            InnerTube.shared.search(artist) { result in
-                switch result {
-                case .success(let songs):
-                    let ok = HomeFeed.clean(songs, requireYoung: false)
-                    if ok.count >= 3 { lock.lock(); personal = [Shelf(title: Lf("Vì bạn nghe %@", artist), songs: Array(ok.prefix(20)))]; lock.unlock() }
-                case .failure(let error): add(error)
-                }
-                groupA.leave()
-            }
-        }
 
         groupA.enter()
         InnerTube.shared.browse("FEmusic_charts", formData: ["selectedValues": ["VN"]]) { result in
@@ -297,9 +285,15 @@ final class HomeFeed {
         pump()
 
         /// Nối các mục mới vào danh sách (bỏ mục trùng tên), lưu cache rồi báo UI vẽ lại.
+        /// Kệ "Vì bạn nghe …" chỉ giữ bản mới nhất — nghệ sĩ top đổi thì kệ cũ bị thay.
         func merge(_ newShelves: [Shelf]) {
             var shelves = self.shelves
             var changed = false
+            if newShelves.contains(where: { $0.title.hasPrefix(L("Vì bạn nghe")) }) {
+                let kept = shelves.filter { !$0.title.hasPrefix(L("Vì bạn nghe")) }
+                changed = kept.count != shelves.count
+                shelves = kept
+            }
             for shelf in newShelves where !shelves.contains(where: { $0.title == shelf.title }) {
                 shelves.append(shelf)
                 changed = true
@@ -313,10 +307,76 @@ final class HomeFeed {
             completion()
         }
 
+        /// Gợi ý cá nhân hoá bằng RecommendationEngine: dựng hồ sơ gu từ hành vi nghe →
+        /// search các nghệ sĩ top (cộng thêm nghệ sĩ tương tự từ Last.fm nếu đã liên kết —
+        /// đó là phần collaborative filtering) → chấm điểm, lọc bài 48h, xếp lại rồi merge.
+        /// Chạy song song với nhóm A/B; xong lúc nào merge lúc đó.
+        func recommendPersonal() {
+            var taste = RecommendationEngine.shared.buildTaste()
+            guard !taste.isCold else { return }
+            let artists = RecommendationEngine.shared.topArtists(taste, limit: 6)
+            guard !artists.isEmpty else { return }
+
+            func run(names: [String], taste: RecommendationEngine.Taste) {
+                var seenNames = Set<String>()
+                let all = Array(names.filter { seenNames.insert($0.lowercased()).inserted }.prefix(8))
+                guard !all.isEmpty else { return }
+                var candidates: [Song] = []
+                let plock = NSLock()
+                var idx = 0, running = 0, completed = 0, finished = false
+
+                func finish() {
+                    guard !finished else { return }
+                    finished = true
+                    let pool = HomeFeed.clean(candidates, requireYoung: false)
+                    let trending = charts.flatMap { $0.songs } + HomeFeed.clean(tiktok, requireYoung: false)
+                    let ranked = RecommendationEngine.shared.rank(pool, taste: taste, trending: trending)
+                    if ranked.count >= 3 {
+                        merge([Shelf(title: Lf("Vì bạn nghe %@", artists.first ?? ""), songs: ranked)])
+                    }
+                }
+                func pump() {
+                    while running < 3 && idx < all.count {
+                        running += 1
+                        let name = all[idx]
+                        idx += 1
+                        InnerTube.shared.search(name + " bài hát") { result in
+                            if case .success(let songs) = result {
+                                plock.lock(); candidates += songs; plock.unlock()
+                            }
+                            running -= 1
+                            completed += 1
+                            if completed >= all.count { finish() } else { pump() }
+                        }
+                    }
+                }
+                pump()
+            }
+
+            if LastFM.shared.isLoggedIn, let top = artists.first {
+                LastFM.shared.similarArtists(top) { result in
+                    if case .success(let names) = result, !names.isEmpty {
+                        // Nghệ sĩ tương tự (collaborative filtering) được cộng điểm nhẹ vào gu.
+                        for n in names.prefix(6) {
+                            let key = "name:" + SongMatcher.normalize(n)
+                            taste.artist[key, default: 0] += 1.5
+                            taste.names[key] = n
+                        }
+                        run(names: artists + names.prefix(4).map { $0 }, taste: taste)
+                    } else {
+                        run(names: artists, taste: taste)
+                    }
+                }
+            } else {
+                run(names: artists, taste: taste)
+            }
+        }
+        recommendPersonal()
+
         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
         groupA.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
-            var shelves = personal
+            var shelves: [Shelf] = []
             let hot = HomeFeed.clean(tiktok, requireYoung: false)
             if hot.count >= 3 { shelves.append(Shelf(title: L("Hot TikTok"), songs: Array(hot.prefix(20)))) }
             shelves += charts

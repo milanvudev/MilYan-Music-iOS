@@ -5,9 +5,11 @@ struct PlayRecord: Codable {
     let id: String
     let title: String
     let artist: String
+    let artistId: String?
     let thumb: String?
     let date: Date
     var seconds: Double
+    var duration: Double?   // độ dài bài lúc phát — bản ghi cũ không có (decode = nil)
 }
 
 final class PlayLog {
@@ -29,9 +31,10 @@ final class PlayLog {
     }
 
     /// Ghi một lượt nghe mới (gọi khi bài bắt đầu phát).
-    func record(_ song: Song) {
+    func record(_ song: Song, duration: Double = 0) {
         records.append(PlayRecord(id: song.videoId, title: song.title, artist: song.artist,
-                                  thumb: song.thumbnailURL?.absoluteString, date: Date(), seconds: 0))
+                                  artistId: song.artistId, thumb: song.thumbnailURL?.absoluteString,
+                                  date: Date(), seconds: 0, duration: duration > 0 ? duration : nil))
         if records.count > limit { records.removeFirst(records.count - limit) }
         markDirty()
     }
