@@ -12,6 +12,7 @@ final class AccountAvatarButton: UIButton {
         heightAnchor.constraint(equalToConstant: AccountAvatarButton.size).isActive = true
         refresh()
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .cloudStateChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .userProfileChanged, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
@@ -19,9 +20,17 @@ final class AccountAvatarButton: UIButton {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc func refresh() {
-        // Avatar giờ là phiên Google: đăng nhập rồi hiện chữ "G" trên nền gradient, chưa thì hình người.
-        let letter = GoogleAuth.hasCookies ? "G" : nil
-        setImage(AccountAvatarButton.render(letter: letter, photo: nil), for: .normal)
+        // Ưu tiên ảnh/tên tự đặt trong Hồ sơ; không thì chữ "G" khi đã đăng nhập Google.
+        let photo = UserProfile.avatarImage
+        let letter: String?
+        if photo != nil {
+            letter = nil
+        } else if !UserProfile.displayName.isEmpty {
+            letter = UserProfile.letter
+        } else {
+            letter = GoogleAuth.hasCookies ? "G" : nil
+        }
+        setImage(AccountAvatarButton.render(letter: letter, photo: photo), for: .normal)
     }
 
     /// Tick đen đã xác minh: hình tròn đen, dấu ✓ trắng, viền trắng mảnh để vẫn thấy trên nền tối.

@@ -2,7 +2,8 @@ import UIKit
 
 /// Tab "Hồ sơ" (góc phải thanh tab, kiểu tab "You" của Apple Music):
 /// danh tính app + lối tắt thư viện + nút Cài đặt (icon bánh răng) mở màn cài đặt.
-final class ProfileViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class ProfileViewController: UIViewController, UITableViewDataSource, UITableViewDelegate,
+    UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private enum Row {
         case liked, downloads, history
         case settings, credits
@@ -31,15 +32,21 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .libraryChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(profileChanged), name: .userProfileChanged, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        tableView.tableHeaderView = makeHeader()
         tableView.reloadData()
     }
 
     @objc private func reload() {
         tableView.reloadData()
+    }
+
+    @objc private func profileChanged() {
+        tableView.tableHeaderView = makeHeader()
     }
 
     // MARK: - Đầu trang: avatar + tên + phiên bản
@@ -49,24 +56,35 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         let header = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 96))
         header.backgroundColor = Theme.groupedBackground
 
-        // Vòng tròn avatar màu nhấn với glyph người trắng.
-        let avatar = UIView(frame: CGRect(x: 16, y: 10, width: 76, height: 76))
+        // Avatar tròn: ảnh tự chọn nếu có, không thì chữ cái đầu tên trên nền nhấn.
+        let avatar = UIImageView(frame: CGRect(x: 16, y: 10, width: 76, height: 76))
         avatar.backgroundColor = Theme.accent
         avatar.layer.cornerRadius = 38
         avatar.clipsToBounds = true
-        let glyph = UIImageView(image: Icons.person(44))
-        glyph.tintColor = .white
-        glyph.contentMode = .scaleAspectFit
-        glyph.frame = avatar.bounds.insetBy(dx: 14, dy: 14)
-        avatar.addSubview(glyph)
+        avatar.contentMode = .scaleAspectFill
+        if let photo = UserProfile.avatarImage {
+            avatar.image = photo
+        } else {
+            let letter = UILabel()
+            letter.text = UserProfile.letter
+            letter.font = Theme.heavy(30)
+            letter.textColor = .white
+            letter.textAlignment = .center
+            letter.frame = avatar.bounds
+            avatar.addSubview(letter)
+        }
+        avatar.isUserInteractionEnabled = true
+        avatar.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(editProfile)))
         header.addSubview(avatar)
 
         let name = UILabel()
-        name.text = "MilYan"
+        name.text = UserProfile.resolvedName
         name.font = Theme.heavy(24)
         name.textColor = Theme.primaryText
         name.sizeToFit()
         name.frame = CGRect(x: 104, y: 26, width: name.bounds.width, height: name.bounds.height)
+        name.isUserInteractionEnabled = true
+        name.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(editProfile)))
         header.addSubview(name)
 
         let version = UILabel()
@@ -154,6 +172,59 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         case .settings: push(SettingsViewController())
         case .credits: push(CreditsViewController())
         }
+    }
+
+    // MARK: - Sửa hồ sơ: tên + ảnh đại diện
+
+    @objc private func editProfile() {
+        let sheet = UIAlertController(title: UserProfile.resolvedName, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: L("Đổi tên"), style: .default) { [weak self] _ in self?.editName() })
+        sheet.addAction(UIAlertAction(title: L("Chọn ảnh đại diện"), style: .default) { [weak self] _ in self?.pickAvatar() })
+        if UserProfile.hasAvatar {
+            sheet.addAction(UIAlertAction(title: L("Xoá ảnh đại diện"), style: .destructive) { _ in
+                UserProfile.setAvatar(nil)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: 120, width: 0, height: 0)
+        }
+        present(sheet, animated: true)
+    }
+
+    private func editName() {
+        let alert = UIAlertController(title: L("Tên hiển thị"), message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = UserProfile.displayName
+            field.placeholder = "MilYan"
+            field.autocapitalizationType = .words
+        }
+        alert.addAction(UIAlertAction(title: L("Lưu"), style: .default) { _ in
+            UserProfile.displayName = alert.textFields?.first?.text ?? ""
+        })
+        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        present(alert, animated: true)
+    }
+
+    private func pickAvatar() {
+        guard UIImagePickerController.isSourceTypeAvailable(.photoLibrary) else { return }
+        let picker = UIImagePickerController()
+        picker.sourceType = .photoLibrary
+        picker.allowsEditing = true   // cắt vuông ngay trong bộ chọn
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
+        picker.dismiss(animated: true)
+        guard let image = image else { return }
+        UserProfile.setAvatar(image)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        picker.dismiss(animated: true)
     }
 
     private func push(_ vc: UIViewController) {

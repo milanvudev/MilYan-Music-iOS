@@ -10,6 +10,10 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
     private var pollTimer: Timer?
     private var finished = false
 
+    /// Trang đăng nhập Google → tự chuyển sang youtube.com sau khi đăng nhập.
+    private static let loginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
+        "https%3A%2F%2Fwww.youtube.com%2F"
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.background
@@ -85,7 +89,9 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
         } else {
             statusLabel.text = L("Đăng nhập tài khoản Google trên trang YouTube bên dưới. App chỉ lưu cookie phiên để YouTube nhận diện — không thấy mật khẩu của bạn.")
         }
-        webView.load(URLRequest(url: URL(string: "https://www.youtube.com")!))
+        // Mở thẳng trang đăng nhập Google; sau khi đăng nhập Google chuyển tiếp sang
+        // youtube.com để YouTube đặt cookie phiên (SAPISID...) cho app thu lại.
+        webView.load(URLRequest(url: URL(string: Self.loginURL)!))
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.harvest() }
     }
 
@@ -130,7 +136,7 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
             for c in cookies { self.webView.configuration.websiteDataStore.httpCookieStore.delete(c) }
         }
-        webView.load(URLRequest(url: URL(string: "https://www.youtube.com")!))
+        webView.load(URLRequest(url: URL(string: Self.loginURL)!))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { harvest() }
