@@ -148,11 +148,23 @@ final class ExploreFeed {
     }
 }
 
-/// Tab "Khám phá": bảng xếp hạng + nhiều thể loại nhạc, dạng các hàng bài hát ngang.
+/// Tab "Khám phá": toàn bộ nhạc khám phá — kệ gợi ý của HomeFeed (Vì bạn nghe, Hot TikTok,
+/// charts, thể loại) + kệ riêng của ExploreFeed (BXH VN/toàn cầu + 19 thể loại), gộp khử trùng.
 final class ExploreViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
+
+    /// Gộp kệ từ cả hai feed, bỏ trùng tiêu đề (feed cá nhân lên trước).
+    private var allShelves: [Shelf] {
+        var seen = Set<String>()
+        var out: [Shelf] = []
+        for shelf in HomeFeed.shared.shelves + ExploreFeed.shared.shelves
+        where seen.insert(shelf.title).inserted {
+            out.append(shelf)
+        }
+        return out
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -196,6 +208,11 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
             spinner.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -12)
         ])
         load(force: false)
+        // HomeFeed cũng nạp ở đây (cache chung theo ngày) để tab Khám phá đủ nội dung
+        // kể cả khi người dùng chưa từng mở tab Trang chủ.
+        HomeFeed.shared.load(force: false) { [weak self] in
+            self?.tableView.reloadData()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -204,18 +221,22 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     private func load(force: Bool) {
-        if ExploreFeed.shared.shelves.isEmpty {
+        if ExploreFeed.shared.shelves.isEmpty && HomeFeed.shared.shelves.isEmpty {
             spinner.startAnimating()
             statusLabel.text = L("Đang tải nhạc khám phá…")
         }
+        if force { HomeFeed.shared.load(force: true) { [weak self] in self?.tableView.reloadData() } }
         ExploreFeed.shared.load(force: force) { [weak self] in
             guard let self = self else { return }
             self.tableView.refreshControl?.endRefreshing()
             self.spinner.stopAnimating()
             self.tableView.reloadData()
-            let feed = ExploreFeed.shared
-            self.statusLabel.text = feed.shelves.isEmpty
-                ? (feed.lastError ?? L("Chưa có nội dung. Kéo xuống để tải.")) : nil
+            if self.allShelves.isEmpty {
+                let feed = ExploreFeed.shared
+                self.statusLabel.text = feed.lastError ?? L("Chưa có nội dung. Kéo xuống để tải.")
+            } else {
+                self.statusLabel.text = nil
+            }
         }
     }
 
@@ -226,7 +247,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     // MARK: - Bảng
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return ExploreFeed.shared.shelves.count
+        return allShelves.count
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -251,7 +272,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
         let label = UILabel()
         label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
-        label.text = ExploreFeed.shared.shelves[section].title
+        label.text = allShelves[section].title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
@@ -260,7 +281,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
-        let shelf = ExploreFeed.shared.shelves[indexPath.section]
+        let shelf = allShelves[indexPath.section]
         cell.configure(songs: shelf.songs)
         cell.onSelect = { index in
             PlayerEngine.shared.play(queue: shelf.songs, index: index)

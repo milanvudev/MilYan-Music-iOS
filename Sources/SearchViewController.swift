@@ -572,6 +572,20 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         showRecents()
     }
 
+    /// Vuốt trái một mục "Tìm gần đây" để xoá riêng mục đó.
+    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard mode == .recents else { return nil }
+        let del = UIContextualAction(style: .destructive, title: L("Xoá")) { _, _, done in
+            var recents = AppSettings.recentSearches
+            guard indexPath.row < recents.count else { done(false); return }
+            recents.remove(at: indexPath.row)
+            AppSettings.recentSearches = recents
+            tableView.reloadData()
+            done(true)
+        }
+        return UISwipeActionsConfiguration(actions: [del])
+    }
+
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if mode == .suggestions {

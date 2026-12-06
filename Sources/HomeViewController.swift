@@ -471,18 +471,17 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     /// Nút "Danh mục" ở góc trái sát mép: tấm kính liệt kê các danh sách đang có + thể loại nhạc.
+    /// Trang chủ giờ chỉ còn nội dung cá nhân nên bấm vào mở thẳng danh sách bài của kệ đó.
     @objc private func openCategories() {
         Haptics.tap()
-        let items = shelves.map { CategoryShelfItem(title: $0.title, image: $0.songs.first?.thumbnailURL) }
-        CategorySheetViewController.present(from: self, shelfItems: items,
-            onShelf: { [weak self] title in
-                guard let self = self,
-                      let i = self.sections.firstIndex(where: {
-                          if case .shelf(let s) = $0 { return s.title == title }
-                          return false
-                      }) else { return }
-                self.tableView.scrollToRow(at: IndexPath(row: 0, section: i), at: .top, animated: true)
-            })
+        let feedShelves = HomeFeed.shared.shelves
+        let items = feedShelves.map { CategoryShelfItem(title: $0.title, image: $0.songs.first?.thumbnailURL) }
+        CategorySheetViewController.present(from: self, shelfItems: items) { [weak self] title in
+            guard let self = self,
+                  let shelf = HomeFeed.shared.shelves.first(where: { $0.title == title }) else { return }
+            self.navigationController?.pushViewController(
+                SongListViewController(title: shelf.title, songs: shelf.songs, artists: []), animated: true)
+        }
     }
 
     override func viewDidLoad() {
@@ -656,23 +655,22 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func reload(animated: Bool) {
-        // Bỏ các hàng cá nhân hoá kiểu "Nghe gần đây", "Vì bạn nghe …", "Bạn đã nghe …".
-        let hidden = ["vì bạn nghe", "bạn đã nghe", "nghe gần đây", "nghe lại", "because you", "listen again", "recently"]
-        var list = HomeFeed.shared.shelves.filter { shelf in
-            let t = shelf.title.lowercased()
-            return !hidden.contains { t.contains($0) }
-        }
+        // Trang chủ chỉ còn nội dung của riêng bạn: bài đã nghe, nghệ sĩ gần đây, nhạc xúc giác,
+        // bài yêu thích. Mọi kệ gợi ý chung (charts, thể loại, hot) nằm ở tab Khám phá.
+        var list: [Shelf] = []
         // "Bài hát đã nghe": luôn dựng mới từ lịch sử nghe — bài vừa phát xong hiện ngay đầu trang.
         let resumeTitle = L("Bài hát đã nghe")
-        list.removeAll { $0.title == resumeTitle }
         var seenResume = Set<String>()
         var resumeSongs: [Song] = []
         for entry in Library.shared.history {
             if seenResume.insert(entry.song.videoId).inserted { resumeSongs.append(entry.song) }
             if resumeSongs.count >= 15 { break }
         }
-        if resumeSongs.count >= 3 { list.insert(Shelf(title: resumeTitle, songs: resumeSongs), at: 0) }
-        // Kệ Music Haptics: ngay sau "Đang nghe dở" khi đã lọc xong.
+        if resumeSongs.count >= 3 { list.append(Shelf(title: resumeTitle, songs: resumeSongs)) }
+        // "Bài hát yêu thích": bài bạn đã thả tim.
+        let likedSongs = Array(Library.shared.liked.prefix(20))
+        if likedSongs.count >= 3 { list.append(Shelf(title: L("Bài hát yêu thích"), songs: likedSongs)) }
+        // Kệ Music Haptics: các bài trong thư viện/lịch sử có bản nhạc xúc giác của Apple.
         if hapticsSongs.count >= 3 {
             list.insert(Shelf(title: L("Music Haptics"), songs: hapticsSongs), at: min(1, list.count))
         }
@@ -688,7 +686,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             if recentArtists.count >= 12 { break }
         }
         requestArtistPhotos()
-        // Thứ tự: bài đã nghe → nghệ sĩ gần đây → các kệ gợi ý.
+        // Thứ tự: bài đã nghe → nghệ sĩ gần đây → các kệ cá nhân còn lại.
         sections = shelves.map { Section.shelf($0) }
         if recentArtists.count >= 3 {
             let idx = (shelves.first?.title == resumeTitle) ? 1 : 0
@@ -707,7 +705,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             hero.configure(song: cur.song, kicker: cur.kicker)
         }
         if shelves.isEmpty {
-            statusLabel.text = HomeFeed.shared.lastError ?? (HomeFeed.shared.isLoading ? L("Đang tìm nhạc mới cho bạn…") : L("Chưa có gợi ý. Kéo xuống để tải."))
+            statusLabel.text = Library.shared.history.isEmpty
+                ? L("Nghe vài bài hát để trang chủ gợi ý theo gu của bạn.")
+                : L("Chưa có mục nào. Kéo xuống để tải lại.")
         } else {
             statusLabel.text = nil
         }
