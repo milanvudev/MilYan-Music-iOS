@@ -483,7 +483,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             Theme.style(cell: cell, grouped: false)
             glassify(cell)
             cell.accessoryView = nil
-            cell.textLabel?.attributedText = AppSettings.recentSearches[indexPath.row]
+            cell.textLabel?.attributedText = nil
+            cell.textLabel?.text = AppSettings.recentSearches[indexPath.row]
             cell.textLabel?.font = Theme.regular(16)
             cell.textLabel?.textColor = Theme.primaryText
             cell.imageView?.image = Icons.clock(18)
