@@ -1,393 +1,202 @@
 import UIKit
 
-/// Màn hình bộ chỉnh âm: công tắc, 8 preset (port từ LovelyMusic) và hai thanh Bass/Treble.
+/// Màn hình bộ chỉnh âm: công tắc, preset và EQ đồ hoạ — dựng bằng UITableView
+/// (tự co giãn, cuộn mượt) thay cho layout scroll+stack thủ công trước đây.
 /// EQ chạy trên cùng tap âm thanh với reverb/cảm ứng nhạc nên áp dụng từ ngay khi đang phát.
-final class EqualizerViewController: UIViewController {
-    private let scroll = UIScrollView()
-    private let stack = UIStackView()
-    private var presetButtons: [UIButton] = []
-    private var bassValue = UILabel()
-    private var trebleValue = UILabel()
-    private var bassSlider = UISlider()
-    private var trebleSlider = UISlider()
-    private var enabledSwitch = M3Switch()
-    private var eqFaders: [GraphicFader] = []
-    private var eqValues: [UILabel] = []
-    private var autoEqLabel = UILabel()
+final class EqualizerViewController: UITableViewController {
+    /// tag của slider → khoá cài đặt: 0 = bass, 1 = treble, 2+i = dải graphic thứ i.
+    private var valueLabels: [Int: UILabel] = [:]
+
+    init() { super.init(style: .grouped) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Bộ chỉnh âm")
         navigationItem.largeTitleDisplayMode = .never
         view.backgroundColor = Theme.groupedBackground
-
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.alwaysBounceVertical = true
-        view.addSubview(scroll)
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor)
-        ])
-
-        stack.axis = .vertical
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
-            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -30),
-            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -20)
-        ])
-
-        buildEnableCard()
-        buildAutoEqCard()
-        buildPresetCard()
-        // Trả view về rồi mới gán vào property — tránh truyền self.property vào method của self
-        // (gây xung đột exclusivity động → crash SIGABRT trên một số máy).
-        let bass = buildBandCard(title: L("Bass"), key: "bass")
-        bassValue = bass.value
-        bassSlider = bass.slider
-        let treble = buildBandCard(title: L("Treble"), key: "treble")
-        trebleValue = treble.value
-        trebleSlider = treble.slider
-        buildGraphicEQCard()
-        buildReverbCard()
-        buildHint()
-        refresh()
-
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
-                                               name: EQManager.changed, object: nil)
+        tableView.backgroundColor = Theme.groupedBackground
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        tableView.register(EQSliderCell.self, forCellReuseIdentifier: "slider")
+        tableView.estimatedRowHeight = 52
+        tableView.rowHeight = UITableView.automaticDimension
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: EQManager.changed, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    // MARK: - Các khối giao diện
+    // MARK: - Cấu trúc bảng
 
-    private func card() -> UIView {
-        let v = UIView()
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.backgroundColor = Theme.card
-        v.layer.cornerRadius = 20
-        v.layer.borderWidth = 0.5
-        v.layer.borderColor = Theme.separator.cgColor
-        return v
+    override func numberOfSections(in tableView: UITableView) -> Int { return 5 }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        switch section {
+        case 0: return L("Bộ chỉnh âm")
+        case 1: return "Preset"
+        case 2: return L("Bass & Treble")
+        case 3: return L("Graphic EQ (10 dải)")
+        default: return nil
+        }
     }
 
-    private func buildEnableCard() {
-        let c = card()
-        let row = UIView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: c.topAnchor, constant: 14),
-            row.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -14),
-            row.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -16)
-        ])
-        let icon = UIImageView(image: Icons.sfsymbol("slider.horizontal.3")?.withRenderingMode(.alwaysTemplate))
-        icon.tintColor = Theme.accent
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(icon)
-        let label = UILabel()
-        label.text = L("Bật bộ chỉnh âm")
-        label.font = Theme.bold(16)
-        label.textColor = Theme.primaryText
-        label.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(label)
-        enabledSwitch.translatesAutoresizingMaskIntoConstraints = false
-        enabledSwitch.isOn = EQManager.enabled
-        enabledSwitch.addTarget(self, action: #selector(enableChanged(_:)), for: .valueChanged)
-        row.addSubview(enabledSwitch)
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            icon.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 26),
-            icon.heightAnchor.constraint(equalToConstant: 26),
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
-            label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            enabledSwitch.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            enabledSwitch.centerYAnchor.constraint(equalTo: row.centerYAnchor)
-        ])
-        stack.addArrangedSubview(c)
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        return section == 4
+            ? L("EQ xử lý trực tiếp trên luồng âm thanh — áp dụng ngay cả khi đang phát. Chỉ hoạt động với bài phát qua app (YouTube, Deezer, Tidal).")
+            : nil
     }
 
-    /// Thẻ chọn profile AutoEq (hiệu chỉnh theo mẫu tai nghe) — datanic EQ tham số, chạy cùng kernel.
-    private func buildAutoEqCard() {
-        let c = card()
-        let tap = UITapGestureRecognizer(target: self, action: #selector(autoEqTapped))
-        c.addGestureRecognizer(tap)
-        c.isUserInteractionEnabled = true
-
-        let icon = UIImageView(image: Icons.sfsymbol("headphones")?.withRenderingMode(.alwaysTemplate))
-        icon.tintColor = Theme.accent
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(icon)
-
-        let title = UILabel()
-        title.text = "AutoEq"
-        title.font = Theme.bold(16)
-        title.textColor = Theme.primaryText
-        title.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(title)
-
-        autoEqLabel.font = Theme.regular(13)
-        autoEqLabel.textColor = Theme.secondaryText
-        autoEqLabel.numberOfLines = 0
-        autoEqLabel.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(autoEqLabel)
-
-        let chevron = UIImageView(image: Icons.sfsymbol("chevron.right")?.withRenderingMode(.alwaysTemplate))
-        chevron.tintColor = Theme.secondaryText
-        chevron.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(chevron)
-
-        NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16),
-            icon.centerYAnchor.constraint(equalTo: c.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 26),
-            icon.heightAnchor.constraint(equalToConstant: 26),
-            title.topAnchor.constraint(equalTo: c.topAnchor, constant: 12),
-            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
-            autoEqLabel.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-            autoEqLabel.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            autoEqLabel.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -8),
-            autoEqLabel.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -12),
-            chevron.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -16),
-            chevron.centerYAnchor.constraint(equalTo: c.centerYAnchor),
-            chevron.widthAnchor.constraint(equalToConstant: 12),
-            chevron.heightAnchor.constraint(equalToConstant: 20)
-        ])
-        stack.addArrangedSubview(c)
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        switch section {
+        case 0: return 2          // bật/tắt + AutoEq
+        case 1: return EQPreset.all.count
+        case 2: return 2          // bass, treble
+        case 3: return EQKernel.frequencies.count
+        default: return 1         // reverb
+        }
     }
 
-    private func buildPresetCard() {
-        let c = card()
-        let title = UILabel()
-        title.text = L("Preset")
-        title.font = Theme.bold(15)
-        title.textColor = Theme.secondaryText
-        title.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(title)
-        NSLayoutConstraint.activate([
-            title.topAnchor.constraint(equalTo: c.topAnchor, constant: 14),
-            title.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16)
-        ])
+    // MARK: - Cell
 
-        let grid = UIStackView()
-        grid.axis = .vertical
-        grid.spacing = 8
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(grid)
-        NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
-            grid.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -14),
-            grid.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 12),
-            grid.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -12)
-        ])
-
-        var rowStack: UIStackView?
-        for (i, preset) in EQPreset.all.enumerated() {
-            if i % 2 == 0 {
-                let rs = UIStackView()
-                rs.axis = .horizontal
-                rs.spacing = 8
-                rs.distribution = .fillEqually
-                grid.addArrangedSubview(rs)
-                rowStack = rs
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        switch indexPath.section {
+        case 0:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+            cell.backgroundColor = Theme.card
+            if indexPath.row == 0 {
+                cell.textLabel?.text = L("Bật bộ chỉnh âm")
+                cell.selectionStyle = .none
+                let sw = M3Switch()
+                sw.isOn = EQManager.enabled
+                sw.addTarget(self, action: #selector(enableChanged(_:)), for: .valueChanged)
+                cell.accessoryView = sw
+            } else {
+                let detail = UITableViewCell(style: .value1, reuseIdentifier: "eqDetail")
+                detail.backgroundColor = Theme.card
+                detail.selectionStyle = .default
+                detail.accessoryType = .disclosureIndicator
+                detail.textLabel?.text = "AutoEq"
+                if let p = AutoEq.profile(id: EQManager.autoEqId) {
+                    detail.detailTextLabel?.text = p.name
+                } else {
+                    detail.detailTextLabel?.text = L("Chọn mẫu tai nghe")
+                }
+                detail.textLabel?.font = Theme.semibold(16)
+                detail.textLabel?.textColor = Theme.primaryText
+                detail.detailTextLabel?.font = Theme.regular(13)
+                detail.detailTextLabel?.textColor = Theme.secondaryText
+                return detail
             }
-            let b = UIButton(type: .system)
-            b.tag = i
-            b.setTitle("  \(preset.name)", for: .normal)
-            b.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-            b.setImage(Icons.sfsymbol(preset.icon, size: 15), for: .normal)
-            b.tintColor = .white
-            b.backgroundColor = Theme.secondaryText.withAlphaComponent(0.15)
-            b.layer.cornerRadius = 12
-            b.contentEdgeInsets = UIEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
-            b.addTarget(self, action: #selector(presetTapped(_:)), for: .touchUpInside)
-            rowStack?.addArrangedSubview(b)
-            presetButtons.append(b)
+            cell.textLabel?.font = Theme.semibold(16)
+            cell.textLabel?.textColor = Theme.primaryText
+            cell.detailTextLabel?.font = Theme.regular(13)
+            cell.detailTextLabel?.textColor = Theme.secondaryText
+            return cell
+
+        case 1:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+            cell.backgroundColor = Theme.card
+            let preset = EQPreset.all[indexPath.row]
+            cell.textLabel?.text = preset.name
+            cell.textLabel?.font = Theme.semibold(16)
+            cell.textLabel?.textColor = Theme.primaryText
+            cell.accessoryType = preset.id == EQManager.preset.id ? .checkmark : .none
+            cell.tintColor = Theme.accent
+            return cell
+
+        case 4:
+            let cell = UITableViewCell(style: .value1, reuseIdentifier: "eqReverb")
+            cell.backgroundColor = Theme.card
+            cell.textLabel?.text = "Reverb"
+            cell.textLabel?.font = Theme.semibold(16)
+            cell.textLabel?.textColor = Theme.primaryText
+            cell.detailTextLabel?.text = ReverbSettings.enabled ? L("Đang bật") : L("Tắt")
+            cell.detailTextLabel?.font = Theme.regular(13)
+            cell.detailTextLabel?.textColor = Theme.secondaryText
+            cell.accessoryType = .disclosureIndicator
+            return cell
+
+        default:
+            // Section 2 (bass/treble) và 3 (graphic EQ): hàng slider.
+            let cell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! EQSliderCell
+            let tag: Int
+            let title: String
+            let value: Float
+            let stepText: (Float) -> String
+            if indexPath.section == 2 {
+                tag = indexPath.row            // 0 = bass, 1 = treble
+                title = indexPath.row == 0 ? "Bass" : "Treble"
+                value = indexPath.row == 0 ? EQManager.bass : EQManager.treble
+                stepText = { String(format: "%+.1f dB", $0) }
+            } else {
+                tag = 2 + indexPath.row        // 2...11 = 10 dải graphic
+                title = eqFreqLabel(indexPath.row)
+                value = EQManager.bandOffsets[indexPath.row]
+                stepText = { $0 == 0 ? "0" : String(format: "%+.0f", $0) }
+            }
+            cell.configure(title: title, tag: tag, value: value, text: stepText(value), onChange: sliderChanged)
+            valueLabels[tag] = cell.valueLabel
+            return cell
         }
-        stack.addArrangedSubview(c)
     }
 
-    private func buildBandCard(title: String, key: String) -> (value: UILabel, slider: UISlider) {
-        let valueLabel = UILabel()
-        let slider = UISlider()
-        let c = card()
-        let t = UILabel()
-        t.text = title
-        t.font = Theme.bold(15)
-        t.textColor = Theme.primaryText
-        t.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(t)
-        valueLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-        valueLabel.textColor = Theme.accent
-        valueLabel.textAlignment = .right
-        valueLabel.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(valueLabel)
-        slider.minimumValue = -12
-        slider.maximumValue = 12
-        slider.value = key == "bass" ? EQManager.bass : EQManager.treble
-        slider.minimumTrackTintColor = Theme.accent
-        slider.translatesAutoresizingMaskIntoConstraints = false
-        slider.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
-        c.addSubview(slider)
-        NSLayoutConstraint.activate([
-            t.topAnchor.constraint(equalTo: c.topAnchor, constant: 14),
-            t.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16),
-            valueLabel.centerYAnchor.constraint(equalTo: t.centerYAnchor),
-            valueLabel.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -16),
-            valueLabel.widthAnchor.constraint(equalToConstant: 52),
-            slider.topAnchor.constraint(equalTo: t.bottomAnchor, constant: 10),
-            slider.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16),
-            slider.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -16),
-            slider.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -14)
-        ])
-        stack.addArrangedSubview(c)
-        return (valueLabel, slider)
-    }
+    // MARK: - Tương tác
 
-    /// Graphic EQ 10 dải: mỗi cột một fader dọc ±12 dB, nhãn tần số bên dưới.
-    private func buildGraphicEQCard() {
-        let c = card()
-        let title = UILabel()
-        title.text = L("Graphic EQ (10 dải)")
-        title.font = Theme.bold(15)
-        title.textColor = Theme.secondaryText
-        title.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(title)
-        NSLayoutConstraint.activate([
-            title.topAnchor.constraint(equalTo: c.topAnchor, constant: 14),
-            title.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 16)
-        ])
-
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.distribution = .fillEqually
-        row.spacing = 2
-        row.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 10),
-            row.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -14),
-            row.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -10),
-            row.heightAnchor.constraint(equalToConstant: 190)
-        ])
-
-        for i in 0..<EQKernel.frequencies.count {
-            let col = UIStackView()
-            col.axis = .vertical
-            col.spacing = 2
-
-            let val = UILabel()
-            val.font = UIFont.systemFont(ofSize: 9, weight: .semibold)
-            val.textColor = Theme.accent
-            val.textAlignment = .center
-            val.text = "0"
-
-            let fader = GraphicFader()
-            fader.tag = i
-            fader.addTarget(self, action: #selector(eqFaderChanged(_:)), for: .valueChanged)
-
-            let freq = UILabel()
-            freq.font = UIFont.systemFont(ofSize: 9, weight: .medium)
-            freq.textColor = Theme.secondaryText
-            freq.textAlignment = .center
-            freq.text = eqFreqLabel(i)
-
-            col.addArrangedSubview(val)
-            col.addArrangedSubview(fader)
-            col.addArrangedSubview(freq)
-            row.addArrangedSubview(col)
-            eqFaders.append(fader)
-            eqValues.append(val)
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        switch indexPath.section {
+        case 0 where indexPath.row == 1:
+            navigationController?.pushViewController(AutoEqPickerViewController(), animated: true)
+        case 1:
+            EQManager.presetId = EQPreset.all[indexPath.row].id
+            EQManager.bandOffsets = EQManager.zeroBands
+        case 4:
+            ReverbPanelViewController.present(from: self)
+        default:
+            break
         }
-        stack.addArrangedSubview(c)
-    }
-
-    /// Thẻ reverb dùng chung với bảng nổi ở Now Playing — điều khiển trực tiếp trên luồng âm thanh.
-    private func buildReverbCard() {
-        let c = card()
-        let controls = ReverbControlsView()
-        controls.translatesAutoresizingMaskIntoConstraints = false
-        c.addSubview(controls)
-        NSLayoutConstraint.activate([
-            controls.topAnchor.constraint(equalTo: c.topAnchor, constant: 10),
-            controls.bottomAnchor.constraint(equalTo: c.bottomAnchor, constant: -10),
-            controls.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 12),
-            controls.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -12)
-        ])
-        stack.addArrangedSubview(c)
-    }
-
-    private func buildHint() {
-        let l = UILabel()
-        l.text = L("EQ xử lý trực tiếp trên luồng âm thanh — áp dụng ngay cả khi đang phát, không cần tải lại bài. Chỉ hoạt động với bài phát qua app (YouTube, Deezer, Tidal).")
-        l.font = Theme.regular(12)
-        l.textColor = Theme.secondaryText
-        l.numberOfLines = 0
-        stack.addArrangedSubview(l)
-    }
-
-    // MARK: - Sự kiện
-
-    @objc private func autoEqTapped() {
-        navigationController?.pushViewController(AutoEqPickerViewController(), animated: true)
     }
 
     @objc private func enableChanged(_ sender: M3Switch) {
         EQManager.enabled = sender.isOn
     }
 
-    @objc private func presetTapped(_ sender: UIButton) {
-        EQManager.presetId = EQPreset.all[sender.tag].id
-        EQManager.bandOffsets = EQManager.zeroBands
-    }
-
-    @objc private func eqFaderChanged(_ sender: GraphicFader) {
-        var bands = EQManager.bandOffsets
-        bands[sender.tag] = sender.value
-        EQManager.bandOffsets = bands
-        eqValues[sender.tag].text = sender.value == 0 ? "0" : String(format: "%+.0f", sender.value)
-    }
-
     @objc private func sliderChanged(_ sender: UISlider) {
         let db = (sender.value * 10).rounded() / 10
-        if sender === bassSlider {
+        switch sender.tag {
+        case 0:
             EQManager.bass = db
-            bassValue.text = String(format: "%+.1f dB", db)
-        } else {
+            valueLabels[0]?.text = String(format: "%+.1f dB", db)
+        case 1:
             EQManager.treble = db
-            trebleValue.text = String(format: "%+.1f dB", db)
+            valueLabels[1]?.text = String(format: "%+.1f dB", db)
+        default:
+            let i = sender.tag - 2
+            guard i >= 0, i < EQManager.bandOffsets.count else { return }
+            var bands = EQManager.bandOffsets
+            bands[i] = db
+            EQManager.bandOffsets = bands
+            valueLabels[sender.tag]?.text = db == 0 ? "0" : String(format: "%+.0f", db)
         }
     }
 
+    /// Cập nhật chỗ nhìn thấy được mà không reload cả bảng — reload giữa chừng sẽ
+    /// giật slider đang kéo. Chỉ reload section Preset (checkmark) khi cần.
     @objc private func refresh() {
-        enabledSwitch.isOn = EQManager.enabled
-        if let p = AutoEq.profile(id: EQManager.autoEqId) {
-            autoEqLabel.text = L("Đang dùng: ") + p.name
-        } else {
-            autoEqLabel.text = L("Chọn mẫu tai nghe để hiệu chỉnh theo đường tần AutoEq (bù đúng độ lệch của tai nghe đó).")
+        if let c = tableView.cellForRow(at: IndexPath(row: 0, section: 0)),
+           let sw = c.accessoryView as? M3Switch {
+            sw.isOn = EQManager.enabled
         }
-        let current = EQManager.preset.id
-        for (i, b) in presetButtons.enumerated() {
-            let on = EQPreset.all[i].id == current
-            b.backgroundColor = on ? Theme.accent : Theme.secondaryText.withAlphaComponent(0.15)
-            b.setTitleColor(on ? .white : Theme.primaryText, for: .normal)
+        if let c = tableView.cellForRow(at: IndexPath(row: 1, section: 0)) {
+            if let p = AutoEq.profile(id: EQManager.autoEqId) {
+                c.detailTextLabel?.text = p.name
+            } else {
+                c.detailTextLabel?.text = L("Chọn mẫu tai nghe")
+            }
         }
-        bassValue.text = String(format: "%+.1f dB", EQManager.bass)
-        trebleValue.text = String(format: "%+.1f dB", EQManager.treble)
-        bassSlider.value = EQManager.bass
-        trebleSlider.value = EQManager.treble
-        for (i, fader) in eqFaders.enumerated() {
-            fader.value = EQManager.bandOffsets[i]
-            eqValues[i].text = fader.value == 0 ? "0" : String(format: "%+.0f", fader.value)
+        if let c = tableView.cellForRow(at: IndexPath(row: 0, section: 4)) {
+            c.detailTextLabel?.text = ReverbSettings.enabled ? L("Đang bật") : L("Tắt")
         }
+        tableView.reloadSections(IndexSet(integer: 1), with: .none)
     }
 }
 
@@ -396,6 +205,64 @@ private func eqFreqLabel(_ i: Int) -> String {
     let hz = EQKernel.frequencies[i]
     if hz >= 1000 { return String(format: "%.0fK", hz / 1000) }
     return String(format: "%.0f", hz)
+}
+
+/// Ô bảng chứa một slider ngang ±12 dB + nhãn giá trị — dùng cho Bass/Treble/Graphic EQ.
+private final class EQSliderCell: UITableViewCell {
+    let valueLabel = UILabel()
+    let slider = UISlider()
+    private let nameLabel = UILabel()
+    var onChange: ((UISlider) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = Theme.card
+        selectionStyle = .none
+
+        nameLabel.font = Theme.semibold(15)
+        nameLabel.textColor = Theme.primaryText
+        nameLabel.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(nameLabel)
+
+        valueLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        valueLabel.textColor = Theme.accent
+        valueLabel.textAlignment = .right
+        valueLabel.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(valueLabel)
+
+        slider.minimumValue = -12
+        slider.maximumValue = 12
+        slider.minimumTrackTintColor = Theme.accent
+        slider.addTarget(self, action: #selector(sliderMoved(_:)), for: .valueChanged)
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(slider)
+
+        NSLayoutConstraint.activate([
+            nameLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            nameLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+            valueLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            valueLabel.centerYAnchor.constraint(equalTo: nameLabel.centerYAnchor),
+            valueLabel.widthAnchor.constraint(equalToConstant: 56),
+            slider.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 8),
+            slider.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            slider.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            slider.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func sliderMoved(_ slider: UISlider) {
+        onChange?(slider)
+    }
+
+    func configure(title: String, tag: Int, value: Float, text: String, onChange: ((UISlider) -> Void)?) {
+        nameLabel.text = title
+        slider.tag = tag
+        slider.value = value
+        valueLabel.text = text
+        self.onChange = onChange
+    }
 }
 
 /// Màn chọn mẫu tai nghe cho AutoEq: "Không dùng" + danh sách over-ear / in-ear.
@@ -463,67 +330,5 @@ final class AutoEqPickerViewController: UITableViewController {
         EQManager.autoEqId = profile(at: indexPath)?.id ?? ""
         tableView.reloadData()
         navigationController?.popViewController(animated: true)
-    }
-}
-
-/// Fader dọc tối giản cho graphic EQ: kéo lên = tăng, kéo xuống = giảm, 0 dB ở giữa.
-/// Dùng UIControl + pan thay vì xoay UISlider để giữ hit-test và cuộn trang ổn định.
-private final class GraphicFader: UIControl {
-    var value: Float = 0 {
-        didSet {
-            value = max(-12, min(12, value))
-            layoutThumb()
-        }
-    }
-    private let track = UIView()
-    private let thumb = UIView()
-    private var startValue: Float = 0
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        track.backgroundColor = Theme.separator
-        track.layer.cornerRadius = 1
-        thumb.backgroundColor = Theme.accent
-        thumb.layer.cornerRadius = 3
-        thumb.layer.shadowColor = UIColor.black.cgColor
-        thumb.layer.shadowOpacity = 0.25
-        thumb.layer.shadowRadius = 2
-        thumb.layer.shadowOffset = CGSize(width: 0, height: 1)
-        addSubview(track)
-        addSubview(thumb)
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
-        addGestureRecognizer(pan)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let w = bounds.width
-        track.frame = CGRect(x: (w - 3) / 2, y: 0, width: 3, height: bounds.height)
-        thumb.frame = CGRect(x: 0, y: 0, width: w, height: 14)
-        layoutThumb()
-    }
-
-    private func layoutThumb() {
-        guard bounds.height > 0 else { return }
-        // value -12 → đáy, +12 → đỉnh
-        let t = CGFloat(0.5 - Double(value) / 24.0)
-        thumb.center = CGPoint(x: bounds.midX, y: t * bounds.height)
-    }
-
-    @objc private func panned(_ g: UIPanGestureRecognizer) {
-        switch g.state {
-        case .began:
-            startValue = value
-            sendActions(for: .touchDown)
-        case .changed:
-            let dy = g.translation(in: self).y
-            let range = max(1, bounds.height - thumb.bounds.height)
-            value = startValue + Float(-dy / range * 24)
-            sendActions(for: .valueChanged)
-        default:
-            sendActions(for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        }
     }
 }
