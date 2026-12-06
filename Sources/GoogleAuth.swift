@@ -23,7 +23,14 @@ enum GoogleAuth {
         return (try? JSONDecoder().decode([Cookie].self, from: data)) ?? []
     }
 
-    static var hasCookies: Bool { !cookies.isEmpty }
+    /// "Đã đăng nhập" = có cookie SAPISID-family trên youtube.com — thứ duy nhất
+    /// đủ để ký SAPISIDHASH. Cookie Google trần (.google.com) không tính.
+    static var hasCookies: Bool {
+        cookies.contains { c in
+            c.domain.contains("youtube.com") &&
+            ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"].contains(c.name)
+        }
+    }
 
     static var skipped: Bool {
         get { UserDefaults.standard.bool(forKey: skippedKey) }

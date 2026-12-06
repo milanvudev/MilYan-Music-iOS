@@ -13,9 +13,14 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
     private let gateView = UIView()
     private var webStarted = false
 
-    /// Trang đăng nhập Google → tự chuyển sang youtube.com sau khi đăng nhập.
-    private static let loginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=" +
-        "https%3A%2F%2Fwww.youtube.com%2F"
+    /// Trang đăng nhập Google trần — user chỉ thấy Google, không thấy YouTube.
+    /// Sau khi đăng nhập xong app TỰ load youtube.com một nhịp trong nền để YouTube
+    /// đặt cookie phiên (SAPISID…) rồi thu lại — user không phải làm gì với YouTube.
+    private static let loginURL = "https://accounts.google.com/"
+    private static let youtubeURL = "https://www.youtube.com/"
+    /// Đã thấy cookie phiên Google → đang chờ YouTube đặt cookie của nó.
+    private var googlePhase = false
+    private var phaseStart = Date()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -252,16 +257,31 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.harvest() }
     }
 
-    /// Lấy toàn bộ cookie youtube.com/google.com trong data store; coi như đăng nhập khi có
-    /// cookie phiên YouTube (SAPISID / __Secure-3PSID / __Secure-1PSID).
+    /// Hai giai đoạn: (1) thấy cookie phiên Google (SID trên .google.com) → tự load
+    /// youtube.com nền để YouTube cấp cookie phiên; (2) thấy SAPISID/__Secure-PSID
+    /// trên .youtube.com → lưu toàn bộ cookie rồi đóng.
     private func harvest() {
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             guard let self = self, !self.finished, self.webStarted else { return }
+            if !self.googlePhase {
+                let googleIn = cookies.contains { c in
+                    c.domain.contains("google.com") && (c.name == "SID" || c.name == "HSID" || c.name == "SSID")
+                }
+                guard googleIn else { return }
+                self.googlePhase = true
+                self.phaseStart = Date()
+                self.statusLabel.text = L("Đang hoàn tất đăng nhập…")
+                // YouTube phải "thấy" trình duyệt một lần để cấp cookie phiên —
+                // load nền, user không cần đọc/làm gì trên trang này.
+                self.webView.load(URLRequest(url: URL(string: Self.youtubeURL)!))
+                return
+            }
             let loggedIn = cookies.contains { c in
                 c.domain.contains("youtube.com") &&
                 (c.name == "SAPISID" || c.name == "__Secure-3PSID" || c.name == "__Secure-1PSID")
             }
-            guard loggedIn else { return }
+            // Chờ YouTube cấp cookie; quá 15s vẫn chưa có thì đóng luôn (đã có phiên Google).
+            if !loggedIn && Date().timeIntervalSince(self.phaseStart) < 15 { return }
             let ours = cookies.compactMap { c -> GoogleAuth.Cookie? in
                 let d = c.domain.lowercased()
                 guard d.contains("youtube.com") || d.contains("google.com") else { return nil }

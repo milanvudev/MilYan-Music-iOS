@@ -128,12 +128,7 @@ final class RootViewController: UIViewController {
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
 
-        // Lần đầu mở app (chưa đăng nhập Google và chưa bấm "Để sau") thì bắt đăng nhập trước.
-        if !GoogleAuth.hasCookies && !GoogleAuth.skipped {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                self?.presentGoogleLogin()
-            }
-        }
+        // Đăng nhập Google là tuỳ chọn (Hồ sơ / Cài đặt) — không bắt lúc mở app nữa.
     }
 
     /// Màn đăng nhập Google — dùng chung cho lần đầu mở app, nút avatar và hộp báo robot-check.

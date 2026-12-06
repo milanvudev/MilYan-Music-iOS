@@ -67,6 +67,14 @@ struct PlayerClient {
         origin: "https://music.youtube.com",
         osName: "iPhone", osVersion: "18.2.22C152", deviceMake: "Apple", deviceModel: "iPhone16,2", androidSdkVersion: nil)
 
+    /// App YouTube Music Android chính chủ (clientId 21) — client "sạch",
+    /// ít bị YouTube flag bot-check hơn các client VR/web.
+    static let androidMusic = PlayerClient(
+        name: "ANDROID_MUSIC", clientId: "21", version: "7.14.52",
+        userAgent: "com.google.android.apps.youtube.music/7.14.52 (Linux; U; Android 11) gzip",
+        origin: "https://music.youtube.com",
+        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30")
+
     /// App YouTube Android chính chủ (clientId 3): thường ít bị chặn bot-check hơn các client VR,
     /// trả link trực tiếp không cần chữ ký — phương án cuối khi IP bị YouTube nghi ngờ.
     static let android = PlayerClient(
@@ -282,8 +290,11 @@ final class InnerTube {
         // Mỗi link được kiểm tra bằng cách xin byte cuối tệp (giống Mochy Music): link bị cắt sẽ bị từ chối ở đó,
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
         var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
-                                       PlayerClient.androidVR161, PlayerClient.androidVR143,
-                                       PlayerClient.ios, PlayerClient.android]
+                                       PlayerClient.androidMusic, PlayerClient.androidVR161,
+                                       PlayerClient.androidVR143, PlayerClient.ios, PlayerClient.android]
+        // Xáo trộn thứ tự mỗi lần resolve — không luôn đập request vào cùng một client
+        // (YouTube flag theo từng client+IP, đổi thứ tự giúp request "né" điểm bị để mắt).
+        clients.shuffle()
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
         attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil) { [weak self] result in
