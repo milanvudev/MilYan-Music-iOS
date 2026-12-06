@@ -65,7 +65,17 @@ final class SupabaseAuth {
     func signIn(email: String, password: String, completion: @escaping (Result<Session, Error>) -> Void) {
         request(path: "/auth/v1/token?grant_type=password",
                 body: ["email": email, "password": password],
-                needsAuth: false, completion: completion)
+                needsAuth: false) { result in
+            switch result {
+            case .success(let json):
+                guard let access = json["access_token"] as? String else {
+                    completion(.failure(AuthError.badRequest(L("Phản hồi thiếu thông tin phiên"))))
+                    return
+                }
+                self.finishSession(json: json, access: access, completion: completion)
+            case .failure(let e): completion(.failure(e))
+            }
+        }
     }
 
     func signUp(email: String, password: String, completion: @escaping (Result<Session?, Error>) -> Void) {
