@@ -409,6 +409,7 @@ final class NowPlayingViewController: UIViewController {
         stage.isHidden = true
         stage.close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         stage.playBtn.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
+        stage.nextBtn.addTarget(self, action: #selector(nextTapped), for: .touchUpInside)
         stage.progress.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
         stage.onToggleExpand = { [weak self] open in self?.landscapeDetailToggled(open) }
         view.addSubview(stage)
@@ -970,7 +971,28 @@ final class NowPlayingViewController: UIViewController {
         }
         let text = parts.joined(separator: " · ")
         statsLabel.text = text
-        stage.statsLabel.text = text
+        // Panel ngang hiện codec + kHz + kbps (kiểu "stats for nerds");
+        // bài offline không có streamInfo thì ước lượng bitrate từ dung lượng/thời lượng.
+        var stageParts: [String] = []
+        if let info = engine.streamInfo {
+            stageParts.append(info.codecLabel)
+            if info.sampleRate > 0 {
+                stageParts.append(String(format: "%.1f kHz", Double(info.sampleRate) / 1000).replacingOccurrences(of: ".", with: ","))
+            }
+            if info.bitrate > 0 { stageParts.append("\(info.bitrate / 1000) kbps") }
+        } else {
+            let sampleRate = DownloadStore.meta(song.videoId)?.sampleRate ?? 0
+            if sampleRate > 0 {
+                stageParts.append(String(format: "%.1f kHz", Double(sampleRate) / 1000).replacingOccurrences(of: ".", with: ","))
+            }
+            let bytes = Library.shared.fileSize(of: song)
+            let dur = engine.duration
+            if bytes > 0, dur > 0 {
+                stageParts.append("≈\(Int((Double(bytes) * 8 / dur) / 1000)) kbps")
+                stageParts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+            }
+        }
+        stage.statsLabel.text = stageParts.isEmpty ? text : stageParts.joined(separator: " · ")
     }
 
     /// Thanh tiến trình, nhãn thời gian và các icon lấy màu từ bìa.
