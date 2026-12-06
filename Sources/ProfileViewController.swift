@@ -33,6 +33,7 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .libraryChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(profileChanged), name: .userProfileChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(profileChanged), name: .cloudStateChanged, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -60,36 +61,44 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         let header = UIView(frame: CGRect(x: 0, y: 0, width: width, height: coverH + 76))
         header.backgroundColor = Theme.groupedBackground
         header.clipsToBounds = true
+        // Tài khoản khách (chưa đăng nhập Google): làm mờ toàn bộ phần hồ sơ,
+        // tên hiển thị "Khách", ẩn các nút chỉnh sửa.
+        let guest = !GoogleAuth.hasCookies
+        let dim: CGFloat = guest ? 0.45 : 1
 
-        // Ảnh bìa tiểu sử; chưa chọn thì nền gradient màu nhấn.
+        // Ảnh bìa tiểu sử; chưa chọn thì nền gradient màu nhấn (khách: xám).
         let cover = UIImageView(frame: CGRect(x: 0, y: 0, width: width, height: coverH))
         cover.contentMode = .scaleAspectFill
         cover.clipsToBounds = true
-        if let photo = UserProfile.coverImage {
+        if !guest, let photo = UserProfile.coverImage {
             cover.image = photo
         } else {
             let g = CAGradientLayer()
             g.frame = cover.bounds
-            g.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0.55).cgColor]
+            if guest {
+                g.colors = [UIColor.systemGray.cgColor, UIColor.systemGray2.cgColor]
+            } else {
+                g.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0.55).cgColor]
+            }
             cover.layer.addSublayer(g)
         }
-        // Bo góc dưới nhẹ cho ảnh bìa.
-        cover.layer.cornerRadius = 0
+        cover.alpha = dim
         header.addSubview(cover)
 
         // Avatar tròn chồng lên mép dưới ảnh bìa, viền trắng mảnh.
         let avatar = UIImageView(frame: CGRect(x: 16, y: coverH - 38, width: 76, height: 76))
-        avatar.backgroundColor = Theme.accent
+        avatar.backgroundColor = guest ? .systemGray3 : Theme.accent
         avatar.layer.cornerRadius = 38
         avatar.layer.borderWidth = 3
         avatar.layer.borderColor = UIColor.white.cgColor
         avatar.clipsToBounds = true
         avatar.contentMode = .scaleAspectFill
-        if let photo = UserProfile.avatarImage {
+        avatar.alpha = dim
+        if !guest, let photo = UserProfile.avatarImage {
             avatar.image = photo
         } else {
             let letter = UILabel()
-            letter.text = UserProfile.letter
+            letter.text = guest ? "K" : UserProfile.letter
             letter.font = Theme.heavy(30)
             letter.textColor = .white
             letter.textAlignment = .center
@@ -98,41 +107,47 @@ final class ProfileViewController: UIViewController, UITableViewDataSource, UITa
         }
         header.addSubview(avatar)
 
-        // Bút chì nhỏ ở góc avatar → chạm là đổi ảnh đại diện luôn.
-        let avatarPencil = UIButton(type: .system)
-        avatarPencil.setImage(Icons.sfsymbol("pencil", size: 11) ?? Icons.music(11), for: .normal)
-        avatarPencil.tintColor = Theme.primaryText
-        avatarPencil.backgroundColor = UIColor(white: 0, alpha: 0.4)
-        avatarPencil.layer.cornerRadius = 11
-        avatarPencil.frame = CGRect(x: avatar.frame.maxX - 24, y: avatar.frame.maxY - 24, width: 22, height: 22)
-        avatarPencil.addTarget(self, action: #selector(editAvatar), for: .touchUpInside)
-        header.addSubview(avatarPencil)
+        if !guest {
+            // Bút chì nhỏ ở góc avatar → chạm là đổi ảnh đại diện luôn.
+            let avatarPencil = UIButton(type: .system)
+            avatarPencil.setImage(Icons.sfsymbol("pencil", size: 11) ?? Icons.music(11), for: .normal)
+            avatarPencil.tintColor = Theme.primaryText
+            avatarPencil.backgroundColor = UIColor(white: 0, alpha: 0.4)
+            avatarPencil.layer.cornerRadius = 11
+            avatarPencil.frame = CGRect(x: avatar.frame.maxX - 24, y: avatar.frame.maxY - 24, width: 22, height: 22)
+            avatarPencil.addTarget(self, action: #selector(editAvatar), for: .touchUpInside)
+            header.addSubview(avatarPencil)
+        }
 
         let name = UILabel()
-        name.text = UserProfile.resolvedName
+        name.text = guest ? L("Khách") : UserProfile.resolvedName
         name.font = Theme.heavy(24)
         name.textColor = Theme.primaryText
+        name.alpha = dim
         name.sizeToFit()
         name.frame = CGRect(x: 104, y: coverH + 8, width: min(name.bounds.width, width - 200), height: name.bounds.height)
         header.addSubview(name)
 
         let version = UILabel()
-        version.text = "\(L("Phiên bản")) \(AppInfo.version) (build \(AppInfo.build))"
+        version.text = guest ? L("Chưa đăng nhập") : "\(L("Phiên bản")) \(AppInfo.version) (build \(AppInfo.build))"
         version.font = Theme.regular(14)
         version.textColor = Theme.secondaryText
+        version.alpha = dim
         version.sizeToFit()
         version.frame = CGRect(x: 104, y: coverH + 42, width: version.bounds.width, height: version.bounds.height)
         header.addSubview(version)
 
-        // Nút bút chì nổi trên ảnh bìa góc phải → vào giao diện tuỳ chỉnh hồ sơ.
-        let edit = UIButton(type: .system)
-        edit.setImage(Icons.sfsymbol("square.and.pencil", size: 15) ?? Icons.music(15), for: .normal)
-        edit.tintColor = .white
-        edit.backgroundColor = UIColor(white: 0, alpha: 0.35)
-        edit.layer.cornerRadius = 15
-        edit.frame = CGRect(x: width - 46, y: 12, width: 30, height: 30)
-        edit.addTarget(self, action: #selector(editProfile), for: .touchUpInside)
-        header.addSubview(edit)
+        if !guest {
+            // Nút bút chì nổi trên ảnh bìa góc phải → vào giao diện tuỳ chỉnh hồ sơ.
+            let edit = UIButton(type: .system)
+            edit.setImage(Icons.sfsymbol("square.and.pencil", size: 15) ?? Icons.music(15), for: .normal)
+            edit.tintColor = .white
+            edit.backgroundColor = UIColor(white: 0, alpha: 0.35)
+            edit.layer.cornerRadius = 15
+            edit.frame = CGRect(x: width - 46, y: 12, width: 30, height: 30)
+            edit.addTarget(self, action: #selector(editProfile), for: .touchUpInside)
+            header.addSubview(edit)
+        }
         return header
     }
 
