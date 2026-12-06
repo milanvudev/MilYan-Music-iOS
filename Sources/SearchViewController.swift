@@ -467,35 +467,34 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             Theme.style(cell: cell, grouped: false)
             glassify(cell)
             cell.accessoryView = nil
+            // Dọn nút xoá của lần cấu hình trước (cell được tái dùng giữa các hàng).
+            cell.contentView.viewWithTag(777)?.removeFromSuperview()
             if isClearRow(indexPath) {
-                // Nút bo tròn ở hàng cuối: xoá toàn bộ lịch sử tìm kiếm.
+                // Nút kính nhỏ căn giữa ở hàng cuối: xoá toàn bộ lịch sử tìm kiếm.
                 cell.textLabel?.attributedText = nil
                 cell.textLabel?.text = nil
                 cell.imageView?.image = nil
-                let btn = UIButton(type: .system)
+                let btn = GlassPillButton(type: .system)
+                btn.tag = 777
                 btn.setTitle(L("Xoá lịch sử"), for: .normal)
-                btn.setImage(Icons.sfsymbol("trash", size: 15) ?? Icons.close(15), for: .normal)
-                btn.titleLabel?.font = Theme.bold(15)
-                btn.tintColor = .white
-                btn.setTitleColor(.white, for: .normal)
-                btn.backgroundColor = Theme.accent
-                btn.layer.cornerRadius = 18
-                btn.clipsToBounds = true
-                btn.contentEdgeInsets = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
-                btn.sizeToFit()
-                var f = btn.frame
-                f.size.height = 36
-                f.size.width = max(f.width, 150)
-                btn.frame = f
+                btn.setImage(Icons.sfsymbol("trash", size: 13) ?? Icons.close(13), for: .normal)
+                btn.titleLabel?.font = Theme.semibold(13)
+                btn.tintColor = Theme.secondaryText
+                btn.setTitleColor(Theme.secondaryText, for: .normal)
+                btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: -4, bottom: 0, right: 4)
                 btn.isUserInteractionEnabled = false
-                cell.accessoryView = btn
-                cell.selectionStyle = .default
+                btn.translatesAutoresizingMaskIntoConstraints = false
+                cell.contentView.addSubview(btn)
+                NSLayoutConstraint.activate([
+                    btn.centerXAnchor.constraint(equalTo: cell.contentView.centerXAnchor),
+                    btn.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
+                    btn.heightAnchor.constraint(equalToConstant: 30)
+                ])
             } else {
                 cell.textLabel?.text = AppSettings.recentSearches[indexPath.row]
                 cell.textLabel?.font = Theme.regular(16)
                 cell.imageView?.image = Icons.clock(18)
                 cell.imageView?.tintColor = Theme.secondaryText
-                cell.selectionStyle = .default
             }
             return cell
         }
