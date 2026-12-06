@@ -40,7 +40,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case restore
         case lastfm
         case accounts
-        case mochyAccount
+        case googleAccount
         case advanced
         case importList
         case recap
@@ -104,10 +104,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        var accountSections: [Section] = []
-        if MochyCloud.shared.isConfigured {
-            accountSections = [Section(title: L("Tài khoản"), footer: L("Đăng nhập để đồng bộ yêu thích, playlist, lịch sử nghe, cài đặt và danh sách bài đã tải giữa các máy."), rows: [.mochyAccount])]
-        }
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Đăng nhập Google để YouTube nhận diện phiên — hết bị yêu cầu xác minh robot."), rows: [.googleAccount])]
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
@@ -274,15 +271,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .mochyAccount, .recap, .importList, .lastfm, .advanced:
+        case .accounts, .googleAccount, .recap, .importList, .lastfm, .advanced:
             switch row {
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
                 let n = AccountSync.shared.linkedServices.count
                 cell.detailTextLabel?.text = n == 0 ? L("Chưa liên kết") : Lf("%@ tài khoản", n)
-            case .mochyAccount:
-                cell.textLabel?.text = L("Tài khoản MilYan")
-                cell.detailTextLabel?.text = MochyCloud.shared.isLoggedIn ? "@" + (MochyCloud.shared.username ?? "") : L("Chưa đăng nhập")
+            case .googleAccount:
+                cell.textLabel?.text = L("Tài khoản Google")
+                cell.detailTextLabel?.text = GoogleAuth.hasCookies ? L("Đã đăng nhập") : L("Chưa đăng nhập")
             case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
             case .recap: cell.textLabel?.text = "Recap"
             case .importList: cell.textLabel?.text = L("Nhập playlist từ link")
@@ -356,8 +353,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             linkMusicAccount(service)
         case .accounts:
             AccountsSheetViewController.present(from: self)
-        case .mochyAccount:
-            navigationController?.pushViewController(MochyAccountViewController(), animated: true)
+        case .googleAccount:
+            let vc = GoogleLoginViewController()
+            vc.modalPresentationStyle = .fullScreen
+            present(vc, animated: true)
         case .equalizer:
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
@@ -526,7 +525,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .restore: return ("tray.and.arrow.down", .systemGreen)
         case .lastfm: return ("chart.bar", .systemRed)
         case .accounts: return ("person.2", .systemTeal)
-        case .mochyAccount: return ("person.crop.circle", .systemBlue)
+        case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
         case .advanced: return ("hammer", .systemOrange)
         case .importList: return ("link", .systemBlue)
         case .recap: return ("calendar", .systemRed)

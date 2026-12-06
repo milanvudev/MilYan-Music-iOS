@@ -19,9 +19,9 @@ final class AccountAvatarButton: UIButton {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     @objc func refresh() {
-        let cloud = MochyCloud.shared
-        let letter = cloud.isLoggedIn ? String((cloud.username ?? "?").prefix(1)).uppercased() : nil
-        setImage(AccountAvatarButton.render(letter: letter, photo: cloud.avatarImage), for: .normal)
+        // Avatar giờ là phiên Google: đăng nhập rồi hiện chữ "G" trên nền gradient, chưa thì hình người.
+        let letter = GoogleAuth.hasCookies ? "G" : nil
+        setImage(AccountAvatarButton.render(letter: letter, photo: nil), for: .normal)
     }
 
     /// Tick đen đã xác minh: hình tròn đen, dấu ✓ trắng, viền trắng mảnh để vẫn thấy trên nền tối.

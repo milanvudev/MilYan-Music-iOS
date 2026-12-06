@@ -165,7 +165,7 @@ final class LyricTranslator {
     private func run(chunk: [String], source: String, target: String, from: Int, depth: Int = 0,
                      completion: @escaping ([String]?, Int, String?) -> Void) {
         let providers: [(String, ([String], String, String, @escaping ([String]?) -> Void) -> Void)] = [
-            ("Google", google), ("Mochy", mochy), ("MyMemory", myMemory)
+            ("Google", google), ("MyMemory", myMemory)
         ]
         func attempt(_ i: Int) {
             guard i < providers.count else { completion(nil, i, L("Không dịch được (các nguồn dịch đều lỗi hoặc hết lượt). Thử lại sau.")) ; return }
@@ -244,10 +244,6 @@ final class LyricTranslator {
             }
             launch()
         }
-    }
-
-    private func mochy(_ lines: [String], _ source: String, _ target: String, _ done: @escaping ([String]?) -> Void) {
-        MochyCloud.shared.translate(lines: lines, from: source, to: target) { result in done(result) }
     }
 
     private func myMemory(_ lines: [String], _ source: String, _ target: String, _ done: @escaping ([String]?) -> Void) {

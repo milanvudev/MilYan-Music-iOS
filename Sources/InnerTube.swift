@@ -109,6 +109,9 @@ final class InnerTube {
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
+        if let cookie = GoogleAuth.cookieHeader(for: url) {
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        }
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
         } catch {

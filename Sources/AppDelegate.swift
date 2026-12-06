@@ -121,12 +121,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidEnterBackground(_ application: UIApplication) {
         PlayerEngine.shared.persistQueue()
         PlayLog.shared.flush()
-        MochyCloud.shared.syncNow()
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         BackupManager.autoBackupIfNeeded()
-        MochyCloud.shared.syncNow()
     }
 }
 

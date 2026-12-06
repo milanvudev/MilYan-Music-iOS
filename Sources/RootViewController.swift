@@ -128,6 +128,23 @@ final class RootViewController: UIViewController {
         playerChanged()
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
+
+        // Lần đầu mở app (chưa đăng nhập Google và chưa bấm "Để sau") thì bắt đăng nhập trước.
+        if !GoogleAuth.hasCookies && !GoogleAuth.skipped {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                self?.presentGoogleLogin()
+            }
+        }
+    }
+
+    /// Màn đăng nhập Google — dùng chung cho lần đầu mở app, nút avatar và hộp báo robot-check.
+    func presentGoogleLogin() {
+        var top: UIViewController = self
+        while let presented = top.presentedViewController { top = presented }
+        guard !(top is GoogleLoginViewController) else { return }
+        let vc = GoogleLoginViewController()
+        vc.modalPresentationStyle = .fullScreen
+        top.present(vc, animated: true)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -401,19 +418,16 @@ final class RootViewController: UIViewController {
         showAlert(title: L("Không phát được"), message: message)
     }
 
-    /// Hộp thoại xác minh: mở đúng bài hát trên YouTube trong Safari để người dùng tự xác minh,
-    /// sau đó quay lại app bấm "Thử lại".
+    /// Hộp thoại xác minh: đăng nhập Google ngay trong app (cookie phiên làm request hết bị
+    /// nghi robot) hoặc mở YouTube trên Safari để tự xác minh, rồi bấm "Thử lại".
     private func showBotCheckAlert() {
         let alert = UIAlertController(
             title: L("YouTube yêu cầu xác minh"),
-            message: L("YouTube nghi kết nối này là robot (thường do IP VPN bị nghi ngờ). Hãy mở YouTube, hoàn tất xác minh hoặc đăng nhập, rồi quay lại thử phát lại."),
+            message: L("YouTube nghi kết nối này là robot (thường do IP VPN bị nghi ngờ). Đăng nhập Google trong app hoặc mở YouTube để xác minh, rồi quay lại thử phát lại."),
             preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Mở YouTube"), style: .default) { _ in
-            let videoId = PlayerEngine.shared.currentSong?.videoId ?? ""
-            let url = URL(string: videoId.isEmpty
-                ? "https://music.youtube.com"
-                : "https://music.youtube.com/watch?v=\(videoId)")!
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        alert.addAction(UIAlertAction(title: L("Đăng nhập Google"), style: .default) { [weak self] _ in
+            // Chờ alert đóng hẳn rồi mới mở màn đăng nhập.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self?.presentGoogleLogin() }
         })
         alert.addAction(UIAlertAction(title: L("Thử lại"), style: .default) { _ in
             PlayerEngine.shared.retryCurrent()

@@ -1,0 +1,57 @@
+import Foundation
+
+extension Notification.Name {
+    /// Đổi trạng thái đăng nhập (Google) — avatar trang chủ và màn cài đặt nghe để vẽ lại.
+    static let cloudStateChanged = Notification.Name("MochyiOSCloudStateChanged")
+}
+
+/// Cookie phiên đăng nhập Google/YouTube lấy từ màn đăng nhập trong app (GoogleLoginViewController),
+/// gắn vào mọi request InnerTube để YouTube coi request là "đã đăng nhập" — hết báo xác minh robot.
+enum GoogleAuth {
+    private static let cookieAccount = "google.cookies.v1"
+    private static let skippedKey = "google.login.skipped"
+
+    struct Cookie: Codable {
+        let name: String
+        let value: String
+        let domain: String
+    }
+
+    static var cookies: [Cookie] {
+        guard let raw = AppInfo.keychainRead(cookieAccount), !raw.isEmpty,
+              let data = raw.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([Cookie].self, from: data)) ?? []
+    }
+
+    static var hasCookies: Bool { !cookies.isEmpty }
+
+    static var skipped: Bool {
+        get { UserDefaults.standard.bool(forKey: skippedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: skippedKey) }
+    }
+
+    static func save(_ list: [Cookie]) {
+        guard let data = try? JSONEncoder().encode(list),
+              let raw = String(data: data, encoding: .utf8), !raw.isEmpty else { return }
+        AppInfo.keychainWrite(raw, account: cookieAccount)
+        NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
+    }
+
+    static func clear() {
+        AppInfo.keychainWrite("", account: cookieAccount)
+        skipped = false
+        NotificationCenter.default.post(name: .cloudStateChanged, object: nil)
+    }
+
+    /// Chuỗi header `Cookie` cho request tới `url` — chỉ gồm cookie thuộc domain đó
+    /// (cookie ".youtube.com" áp cho youtube.com và mọi subdomain, giống trình duyệt).
+    static func cookieHeader(for url: URL) -> String? {
+        guard let host = url.host?.lowercased(), !cookies.isEmpty else { return nil }
+        let pairs = cookies.compactMap { c -> String? in
+            let d = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            guard !d.isEmpty, host == d || host.hasSuffix("." + d) else { return nil }
+            return "\(c.name)=\(c.value)"
+        }
+        return pairs.isEmpty ? nil : pairs.joined(separator: "; ")
+    }
+}

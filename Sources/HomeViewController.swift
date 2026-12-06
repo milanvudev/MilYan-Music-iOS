@@ -447,16 +447,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private var didAnimate = false
 
     @objc private func openAccount() {
-        let vc = MochyAccountViewController()
-        vc.navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Xong"), style: .done, target: self, action: #selector(closeAccount))
-        let nav = GlassNavigationController(rootViewController: vc)
-        Theme.style(navigationBar: nav.navigationBar)
-        nav.view.backgroundColor = Theme.background
-        present(nav, animated: true)
-    }
-
-    @objc private func closeAccount() {
-        dismiss(animated: true)
+        let vc = GoogleLoginViewController()
+        vc.modalPresentationStyle = .fullScreen
+        present(vc, animated: true)
     }
 
     /// Ô tìm kiếm to kiểu Spotify: mở màn tìm kiếm ngay trên trang chủ (không nhảy tab).
