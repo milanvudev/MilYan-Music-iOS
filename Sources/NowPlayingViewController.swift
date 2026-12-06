@@ -263,6 +263,7 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(timeChanged), name: .playerTimeChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
+        center.addObserver(self, selector: #selector(hapticsStatusChanged), name: .appleHapticsStatusChanged, object: nil)
         stateChanged()
         beatRing.attach(behind: playButton, padding: 16)
         apply(mode: .cover, animated: false)
@@ -306,6 +307,7 @@ final class NowPlayingViewController: UIViewController {
 
     deinit {
         idleTimer?.invalidate()
+        statsTimer?.invalidate()
         video.stop()
     }
 
@@ -410,6 +412,7 @@ final class NowPlayingViewController: UIViewController {
         stage.close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         stage.playBtn.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         stage.nextBtn.addTarget(self, action: #selector(nextTapped), for: .touchUpInside)
+        stage.prevBtn.addTarget(self, action: #selector(prevTapped), for: .touchUpInside)
         stage.progress.onScrub = { [weak self] value, ended in self?.scrubbed(value, ended: ended) }
         stage.onToggleExpand = { [weak self] open in self?.landscapeDetailToggled(open) }
         view.addSubview(stage)
@@ -760,10 +763,12 @@ final class NowPlayingViewController: UIViewController {
                 lyricsView.setRunning(false)
             }
             syncStage()
+            refreshStatsAlternation()
             UIView.animate(withDuration: 0.3) { self.stage.alpha = 1 }
         } else {
             stage.alpha = 0
             stage.isHidden = true
+            refreshStatsAlternation()
             lyricsView.isUserInteractionEnabled = true   // panel ngang có thể đang khoá tương tác lời
             updateLyricsFrame()
             view.layoutIfNeeded()
@@ -781,6 +786,7 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.alpha = open ? 0 : 1
         lyricsView.isUserInteractionEnabled = !open
         lyricsView.setRunning(!open)
+        refreshStatsAlternation()
         scheduleIdle()
     }
 
@@ -992,7 +998,36 @@ final class NowPlayingViewController: UIViewController {
                 stageParts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
             }
         }
-        stage.statsLabel.text = stageParts.isEmpty ? text : stageParts.joined(separator: " · ")
+        stageStatsText = stageParts.isEmpty ? text : stageParts.joined(separator: " · ")
+        stage.statsLabel.text = stageStatsText
+        refreshStatsAlternation()
+    }
+
+    /// Bài có bản Music Haptics của Apple: dòng thông số ở panel ngang luân phiên
+    /// giữa codec/kHz/kbps và nhãn "Cảm ứng nhạc" mỗi 3 giây cho đẹp.
+    private var stageStatsText = ""
+    private var statsHapticsOn = false
+    private var statsTimer: Timer?
+
+    private func refreshStatsAlternation() {
+        let eligible = isLandscape && stage.expanded && AppleHaptics.trackAvailable == true && !stageStatsText.isEmpty
+        statsTimer?.invalidate()
+        statsTimer = nil
+        statsHapticsOn = false
+        stage.statsLabel.text = stageStatsText.isEmpty ? statsLabel.text : stageStatsText
+        guard eligible else { return }
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            guard self.isLandscape, self.stage.expanded, AppleHaptics.trackAvailable == true else {
+                self.statsTimer?.invalidate()
+                self.statsTimer = nil
+                self.statsHapticsOn = false
+                self.stage.statsLabel.text = self.stageStatsText
+                return
+            }
+            self.statsHapticsOn.toggle()
+            self.stage.statsLabel.text = self.statsHapticsOn ? "♫ " + L("Cảm ứng nhạc") : self.stageStatsText
+        }
     }
 
     /// Thanh tiến trình, nhãn thời gian và các icon lấy màu từ bìa.
@@ -1244,6 +1279,10 @@ final class NowPlayingViewController: UIViewController {
     }
 
     /// Nút reverb được tô màu xanh khi đang bật (không còn gạch dưới).
+    @objc private func hapticsStatusChanged() {
+        refreshStatsAlternation()
+    }
+
     @objc private func updateReverbIndicator() {
         applyIconTints()
     }

@@ -11,6 +11,7 @@ enum EnglishStrings {
     private static let json = #"""
 {
 "Tài khoản": "Account",
+"Cảm ứng nhạc": "Music Haptics",
 "Tiếp tục": "Continue",
 "Huỷ": "Cancel",
 "Đã huỷ": "Cancelled",

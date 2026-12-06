@@ -16,6 +16,7 @@ final class LandscapeStage: UIView {
     private let elapsed = UILabel()
     private let remaining = UILabel()
     let playBtn = ControlButton(type: .custom)
+    let prevBtn = ControlButton(type: .custom)
     let nextBtn = ControlButton(type: .custom)
 
     var onToggleExpand: ((Bool) -> Void)?
@@ -57,6 +58,8 @@ final class LandscapeStage: UIView {
         playBtn.tintColor = .white
         nextBtn.setImage(Icons.next(40), for: .normal)
         nextBtn.tintColor = .white
+        prevBtn.setImage(Icons.previous(40), for: .normal)
+        prevBtn.tintColor = .white
         detail.addSubview(titleLabel)
         detail.addSubview(statsLabel)
         detail.addSubview(progress)
@@ -64,6 +67,7 @@ final class LandscapeStage: UIView {
         detail.addSubview(remaining)
         detail.addSubview(playBtn)
         detail.addSubview(nextBtn)
+        detail.addSubview(prevBtn)
         detail.alpha = 0
         detail.isHidden = true
         detail.isUserInteractionEnabled = false
@@ -135,9 +139,15 @@ final class LandscapeStage: UIView {
         elapsed.frame = CGRect(x: dx, y: py, width: dw / 2, height: 14)
         remaining.frame = CGRect(x: dx + dw / 2, y: py, width: dw / 2, height: 14)
         py += 22
-        // Play to ở giữa, nút qua bài ngay bên phải.
-        playBtn.frame = CGRect(x: dx + (dw - 64) / 2 - 30, y: py, width: 64, height: 64)
-        nextBtn.frame = CGRect(x: playBtn.frame.maxX + 8, y: py + 6, width: 52, height: 52)
+        // Ba nút tua lùi – phát/dừng – tua tới canh giữa.
+        let mid = dx + dw / 2
+        let gap: CGFloat = 76
+        playBtn.frame = CGRect(x: 0, y: 0, width: 64, height: 64)
+        playBtn.center = CGPoint(x: mid, y: py + 32)
+        prevBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52)
+        prevBtn.center = CGPoint(x: mid - gap, y: py + 32)
+        nextBtn.frame = CGRect(x: 0, y: 0, width: 52, height: 52)
+        nextBtn.center = CGPoint(x: mid + gap, y: py + 32)
     }
 
     @objc private func coverTapped() {
