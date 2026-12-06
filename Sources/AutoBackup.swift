@@ -24,7 +24,7 @@ enum AutoBackup {
     private static func withFile<T>(_ body: (URL) -> T?) -> T? {
         guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: .minimalBookmark,
+        guard let url = try? URL(resolvingBookmarkData: data, options: [],
                                  relativeTo: nil, bookmarkDataIsStale: &stale),
               url.startAccessingSecurityScopedResource() else { return nil }
         defer { url.stopAccessingSecurityScopedResource() }
@@ -54,7 +54,10 @@ enum AutoBackup {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
         guard (try? data.write(to: tmp, options: .atomic)) != nil else { completion(false); return }
 
-        let picker = UIDocumentPickerViewController(forExporting: [tmp], asCopy: true)
+        // init(url:in:) + .moveToService: hộp "Di chuyển tới" cho user chọn
+        // iCloud Drive / On My iPhone — API tương thích iOS 12 (forExporting chỉ có từ iOS 14).
+        // File tmp bị move đi cũng không sao — app luôn ghi lại file mới mỗi lần sync.
+        let picker = UIDocumentPickerViewController(url: tmp, in: .moveToService)
         let delegate = AutoBackupPicker { url in
             guard let url = url else { completion(false); return }
             completion(adopt(url))
@@ -75,11 +78,9 @@ enum AutoBackup {
         defer { url.stopAccessingSecurityScopedResource() }
         guard let data = BackupManager.envelopeData(),
               (try? data.write(to: url, options: .atomic)) != nil else { return false }
-        var stale = false
-        guard let bookmark = try? url.bookmarkData(options: .minimalBookmark,
+        guard let bookmark = try? url.bookmarkData(options: [],
                                                   includingResourceValuesForKeys: nil,
-                                                  relativeTo: nil,
-                                                  bookmarkDataIsStale: &stale) else { return false }
+                                                  relativeTo: nil) else { return false }
         UserDefaults.standard.set(bookmark, forKey: bookmarkKey)
         lastSync = Date()
         return true
