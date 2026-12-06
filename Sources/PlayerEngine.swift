@@ -306,6 +306,8 @@ final class PlayerEngine: NSObject {
         player.seek(to: target) { [weak self] _ in
             DispatchQueue.main.async {
                 self?.currentTime = max(0, seconds)
+                // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không onset sẽ lệch.
+                AudioEnergy.shared.anchor(position: max(0, seconds))
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
@@ -501,6 +503,8 @@ final class PlayerEngine: NSObject {
 
     private var reverbItem: AVPlayerItem?
     private var reverbObserver: NSObjectProtocol?
+    /// DSP của tap bài hiện tại — feedEnergy=false trong lúc crossfade để bài cũ không ghi đè onset.
+    private var energyDsp: ReverbDSP?
 
     /// Gắn/gỡ bộ xử lý âm thanh cho bài đang phát: reverb (nếu bật) và/hoặc tap đo mức cho cảm ứng nhạc.
     /// Cảm ứng nhạc cũng đi qua tap này nên khi chỉ bật cảm ứng thì reverb vẫn tắt (wet = 0).
@@ -540,9 +544,11 @@ final class PlayerEngine: NSObject {
                     ReverbParams.shared.status = L("Không áp dụng được: không đọc được rãnh âm thanh của bài")
                     return
                 }
-                guard let mix = ReverbTap.makeMix(for: track) else { return }
+                let (mix, dsp) = ReverbTap.makeMix(for: track)
+                guard let mix = mix else { return }
                 item.audioMix = mix
                 self.reverbItem = item
+                self.energyDsp = dsp
             }
         }
     }
@@ -578,6 +584,8 @@ final class PlayerEngine: NSObject {
             levelWindow.removeAll()
             lowLevelStreak = 0
             levelFramesAtReady = ReverbParams.shared.levelFrames
+            // Mốc thời gian của bộ đo năng lượng phải khớp vị trí phát, nếu không onset sẽ lệch.
+            AudioEnergy.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
@@ -851,6 +859,8 @@ final class PlayerEngine: NSObject {
             // (đường cong cos/sin bằng công suất → độ lớn cảm nhận đều, không bị hụt tiếng giữa chừng).
             pr.player.volume = 0
             outgoing = old
+            // Tap của bài cũ ngừng ghi năng lượng — hai tap cùng ghi sẽ làm onset chạy nhanh gấp đôi.
+            energyDsp?.feedEnergy = false
             fadeStart = Date()
             fadeLength = fade
             fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.fadeTick() }

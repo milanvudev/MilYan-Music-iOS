@@ -108,6 +108,9 @@ final class ReverbDSP {
     private var channels = 2
     /// Bộ chỉnh âm 10 dải chạy chung tap này (LovelyMusic-style EQ).
     private var eq: EQKernel?
+    /// Tap của bài đang hòa âm nhỏ dần (outgoing) phải ngừng ghi năng lượng — nếu không
+    /// hai tap cùng ghi làm mốc thời gian onset chạy nhanh gấp đôi suốt thời gian fade.
+    var feedEnergy = true
 
     init() { dsp = milyan_reverb_create() }
     deinit { milyan_reverb_destroy(dsp) }
@@ -125,6 +128,7 @@ final class ReverbDSP {
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
+        AudioEnergy.shared.prepare(sampleRate: asbd.mSampleRate)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
@@ -150,6 +154,7 @@ final class ReverbDSP {
             let rms = sqrt(sum / Float(n))
             ReverbParams.shared.level = rms
             ReverbParams.shared.levelFrames &+= Int64(frames)
+            if feedEnergy { AudioEnergy.shared.record(rms: rms, frames: frames) }
         }
     }
 
@@ -244,7 +249,8 @@ private let reverbTapProcess: MTAudioProcessingTapProcessCallback = { tap, frame
 
 enum ReverbTap {
     /// Tạo audioMix có gắn bộ reverb cho đoạn âm thanh của bài; nil nếu không gắn được (khi đó nghe như cũ).
-    static func makeMix(for track: AVAssetTrack) -> AVAudioMix? {
+    /// Trả kèm ReverbDSP để PlayerEngine điều khiển việc ghi năng lượng karaoke.
+    static func makeMix(for track: AVAssetTrack) -> (AVAudioMix?, ReverbDSP?) {
         ReverbSettings.sync()
         let dsp = ReverbDSP()
         var callbacks = MTAudioProcessingTapCallbacks(
@@ -260,7 +266,7 @@ enum ReverbTap {
         guard status == noErr, let tap = tap else {
             Unmanaged.passUnretained(dsp).release()
             ReverbParams.shared.status = Lf("Không tạo được bộ lọc (mã %@)", status)
-            return nil
+            return (nil, nil)
         }
         ReverbParams.shared.status = L("Đã gắn, đang chờ âm thanh…")
         ReverbParams.shared.frames = 0
@@ -268,7 +274,7 @@ enum ReverbTap {
         params.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
         mix.inputParameters = [params]
-        return mix
+        return (mix, dsp)
     }
 }
 

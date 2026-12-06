@@ -1,9 +1,74 @@
 import Foundation
 
-/// Chỉnh giờ lời: chỉ offset thủ công đồng đều (Cài đặt ▸ Chỉnh thời gian lời).
-/// Không còn tự căn giờ bằng năng lượng âm thanh hay Whisper.
+/// Vòng đệm năng lượng âm thanh (RMS theo thời gian phát) — tap âm thanh ghi vào đây
+/// mỗi đệm; LyricsAlign đọc ra để tìm điểm năng lượng tăng, neo timing từng từ karaoke
+/// vào chỗ giọng hát thật cất lên thay vì chia đều.
+final class AudioEnergy {
+    static let shared = AudioEnergy()
+    private let lock = NSLock()
+    private var sampleRate: Double = 44100
+    private var framesTotal: Double = 0
+    private var baseFrame: Double = 0
+    private var basePosition: Double = 0
+    private var buf: [(t: Double, rms: Float)] = []
+    private let maxSamples = 40000   // ~15 phút ở nhịp ~23 ms/đệm
+
+    func prepare(sampleRate: Double) {
+        lock.lock(); self.sampleRate = max(1, sampleRate); lock.unlock()
+    }
+
+    /// Gọi trên luồng âm thanh cho mỗi đệm: cộng dồn frame, ghi RMS tại mốc thời gian phát.
+    func record(rms: Float, frames: Int) {
+        lock.lock(); defer { lock.unlock() }
+        framesTotal += Double(frames)
+        let t = basePosition + (framesTotal - baseFrame) / sampleRate
+        buf.append((t, rms))
+        // Cắt theo cụm 1000 mẫu: removeFirst từng phần tử sẽ là O(n) mỗi đệm trên luồng realtime.
+        if buf.count > maxSamples + 1000 { buf.removeFirst(1000) }
+    }
+
+    /// Đánh dấu vị trí phát hiện tại làm mốc của bài; xoá dữ liệu bài trước.
+    func anchor(position: Double) {
+        lock.lock()
+        baseFrame = framesTotal
+        basePosition = max(0, position)
+        buf.removeAll(keepingCapacity: true)
+        lock.unlock()
+    }
+
+    /// Số giây đã ghi kể từ mốc anchor (rẻ, gọi mỗi khung hình được).
+    var coveredSeconds: Double {
+        lock.lock(); defer { lock.unlock() }
+        guard let last = buf.last else { return 0 }
+        return last.t - basePosition
+    }
+
+    /// Toàn bộ (thời gian phát, RMS) đã ghi của bài hiện tại.
+    func envelope() -> [(t: Double, rms: Float)] {
+        lock.lock(); defer { lock.unlock() }
+        return buf
+    }
+}
+
+/// Karaoke chạy theo giọng hát: phát hiện các điểm năng lượng âm thanh tăng (onset —
+/// xấp xỉ chỗ giọng hát/cụm nhạc cất lên) rồi cho timing từng từ bám vào đó.
+/// Onset lưu theo bài hát (thời gian phát) nên phát lại bài cũ là có ngay.
+/// Không căn lại giờ cả dòng — chỉ vị trí từng từ trong dòng.
 enum LyricsAlign {
-    /// Tổng offset áp cho mọi dòng: chỉ mức chỉnh tay trong Cài đặt.
+    private static let defaults = UserDefaults.standard
+    private static let onsetStoreKey = "lyrics.energyOnsets.v1"
+    private static var onsetVersion = 0
+    /// Tăng mỗi khi onset của bài đổi — view lời nghe để cấu hình lại ô (karaoke neo onset).
+    static func onsetsVersion() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return onsetVersion
+    }
+    private static let lock = NSLock()
+    private static var onsetCache: [String: [Double]]?
+    private static var onsetStoreLoaded = false
+    private static var lastTry: [String: TimeInterval] = [:]
+
+    /// Chỉnh tay trong Cài đặt (không còn tự căn giờ cả bài).
     static func totalOffset(for videoId: String?) -> Double {
         return AppSettings.lyricOffset
     }
@@ -13,16 +78,95 @@ enum LyricsAlign {
         return nil
     }
 
-    /// Không còn mốc từ Whisper/năng lượng — timing từng từ chia đều trong câu.
+    /// Onset năng lượng của bài (giây, thời gian phát) — nil nếu chưa phân tích đủ.
     static func onsets(for videoId: String?) -> [Double]? {
-        return nil
+        guard let vid = videoId else { return nil }
+        lock.lock()
+        if !onsetStoreLoaded {
+            onsetStoreLoaded = true
+            onsetCache = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
+        }
+        let v = onsetCache?[vid]
+        lock.unlock()
+        return v
     }
 
-    static func onsetsVersion() -> Int {
-        return 0
+    /// Lưu đỉnh năng lượng tăng — ứng viên "giọng hát cất lên" để neo karaoke.
+    private static func storeOnsets(_ videoId: String, onsets: [Double]) {
+        guard onsets.count >= 10 else { return }
+        // Bài rất dài có thể sinh hàng nghìn đỉnh — lấy mẫu thưa để UserDefaults không phình.
+        let arr = onsets.count > 2500
+            ? (0..<2500).map { onsets[$0 * onsets.count / 2500] }
+            : onsets
+        lock.lock()
+        if !onsetStoreLoaded {
+            onsetStoreLoaded = true
+            onsetCache = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
+        }
+        let old = onsetCache?[videoId] ?? []
+        // Gộp với danh sách cũ thay vì ghi đè: seek làm envelope chỉ còn đoạn sau seek,
+        // ghi đè sẽ làm mất onset của phần đầu bài.
+        var merged = old
+        merged.append(contentsOf: arr)
+        merged.sort()
+        var deduped: [Double] = []
+        deduped.reserveCapacity(merged.count)
+        for t in merged where deduped.last.map({ abs($0 - t) > 0.08 }) ?? true {
+            deduped.append(t)
+        }
+        if deduped.count > 2500 {
+            deduped = (0..<2500).map { deduped[$0 * deduped.count / 2500] }
+        }
+        onsetCache?[videoId] = deduped
+        // Chỉ ghi đĩa + báo view khi danh sách tăng đủ nhiều — bài đang hát thì onset
+        // mọc dần ở đuôi, ghi mỗi 8 giây sẽ làm view lời reloadData liên tục.
+        let added = deduped.count - old.count
+        guard old.isEmpty || added >= max(8, old.count / 12) else { lock.unlock(); return }
+        var map = defaults.dictionary(forKey: onsetStoreKey) as? [String: [Double]] ?? [:]
+        map[videoId] = deduped
+        defaults.set(map, forKey: onsetStoreKey)
+        onsetVersion += 1
+        lock.unlock()
     }
 
-    static func queue(song: Song, lines: [LyricLine]) {}
+    /// Trích đỉnh "năng lượng tăng" từ envelope (đệm ~23ms): mức tăng RMS so với 2 đệm
+    /// trước, làm mượt, giữ các cực đại vượt 30% đỉnh toàn cục, cách nhau tối thiểu 0.15s.
+    static func energyOnsetTimes(_ env: [(t: Double, rms: Float)]) -> [Double] {
+        guard env.count > 200 else { return [] }
+        var d = [Float](repeating: 0, count: env.count)
+        var peak: Float = 0
+        for i in 2..<env.count {
+            d[i] = max(0, env[i].rms - env[i - 2].rms)
+            peak = max(peak, d[i])
+        }
+        guard peak > 0.001 else { return [] }
+        var s = [Float](repeating: 0, count: env.count)
+        for i in 1..<env.count - 1 { s[i] = (d[i - 1] + d[i] * 2 + d[i + 1]) * 0.25 }
+        let thr = peak * 0.3
+        var out: [Double] = []
+        var lastT = -1.0
+        for i in 1..<env.count - 1 where s[i] > thr && s[i] >= s[i - 1] && s[i] >= s[i + 1] {
+            if env[i].t - lastT > 0.15 { out.append(env[i].t); lastT = env[i].t }
+        }
+        return out
+    }
 
-    static func maybeAnalyze() {}
+    /// Gọi mỗi khung hình khi màn lời đang hiện. Cứ ~8 giây tính lại danh sách onset
+    /// từ envelope hiện có (bài đang hát dần thì onset phủ dần cả bài) rồi lưu cho bài đó.
+    /// Phân tích chạy trên luồng nền, rẻ (vài chục nghìn mẫu).
+    static func maybeAnalyze() {
+        guard let vid = PlayerEngine.shared.currentSong?.videoId,
+              PlayerEngine.shared.isPlaying else { return }
+        let covered = AudioEnergy.shared.coveredSeconds
+        guard covered > 20 else { return }
+        let now = Date().timeIntervalSince1970
+        let last = lastTry[vid] ?? 0
+        guard now - last > 8 else { return }
+        lock.lock(); lastTry[vid] = now; lock.unlock()
+        let env = AudioEnergy.shared.envelope()
+        guard env.count > 400 else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            storeOnsets(vid, onsets: energyOnsetTimes(env))
+        }
+    }
 }
