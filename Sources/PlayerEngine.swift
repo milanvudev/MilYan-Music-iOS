@@ -308,6 +308,8 @@ final class PlayerEngine: NSObject {
                 self?.currentTime = max(0, seconds)
                 // Mốc thời gian của bộ đo năng lượng phải nhảy theo seek, nếu không onset sẽ lệch.
                 AudioEnergy.shared.anchor(position: max(0, seconds))
+                BeatDetector.shared.anchor(position: max(0, seconds))
+                pendingFadeAt = nil
                 self?.updateNowPlayingInfo()
                 NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
             }
@@ -586,6 +588,11 @@ final class PlayerEngine: NSObject {
             levelFramesAtReady = ReverbParams.shared.levelFrames
             // Mốc thời gian của bộ đo năng lượng phải khớp vị trí phát, nếu không onset sẽ lệch.
             AudioEnergy.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
+            // Beat của bài cũ ghi nốt xuống đĩa, rồi nạp beat đã lưu của bài mới.
+            BeatDetector.shared.flush()
+            BeatDetector.shared.loadSong(currentSong?.videoId)
+            BeatDetector.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
+            pendingFadeAt = nil
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
@@ -626,6 +633,15 @@ final class PlayerEngine: NSObject {
             let remaining = duration - seconds
             if remaining <= 45 { prepareNextIfNeeded() }
             let fade = Double(CrossfadeSettings.effectiveSeconds)
+            // Đã hẹn hoà âm vào một beat (xem armFade): tới giờ beat thì vào,
+            // quá hạn thì vào luôn — độ dài co theo thời gian còn lại.
+            if let at = pendingFadeAt, outgoing == nil {
+                if seconds >= at || remaining <= 0.8 {
+                    pendingFadeAt = nil
+                    let len = min(fade, 8, max(0.8, remaining - 0.3))
+                    if switchToPrepared(fade: len) { return }
+                }
+            }
             // Tự nhận biết điểm sang bài theo mức âm thật của bài đang phát (tap đo ~50 lần/giây).
             // Chỉ chạy khi tap đã đo được ~1s audio của bài này — nếu tap gắn lỗi thì levelFrames
             // không nhúc nhích và ta bỏ qua, dùng mốc thời gian cố định bên dưới.
@@ -647,13 +663,13 @@ final class PlayerEngine: NSObject {
                 if fade > 0, outgoing == nil, lowLevelStreak >= 2, remaining <= fade + 0.5,
                    let pr = prepared, pr.ready {
                     let len = min(fade, 8, max(0.8, remaining - 0.3))
-                    if switchToPrepared(fade: len) { return }
+                    if armFade(len: len, seconds: seconds) { return }
                 }
             }
             if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
                 // Fallback cố định khi không đo được mức âm.
-                let len = min(fade, 8)
-                if remaining <= len + 0.1, switchToPrepared(fade: len) { return }
+                let len = min(fade, 8, max(0.8, remaining - 0.3))
+                if remaining <= len + 0.1, armFade(len: len, seconds: seconds) { return }
             }
         }
         NotificationCenter.default.post(name: .playerTimeChanged, object: nil)
@@ -729,6 +745,8 @@ final class PlayerEngine: NSObject {
     private var preparing: String?
     private var prepareFailedKey: String?
     private var outgoing: AVPlayer?
+    /// Beat đã hẹn để bắt đầu hoà âm (giây phát) — lượng tử hoá điểm chuyển theo nhịp.
+    private var pendingFadeAt: Double?
     private var fadeTimer: Timer?
     private var fadeStart = Date()
     private var fadeLength: Double = 1
@@ -738,6 +756,21 @@ final class PlayerEngine: NSObject {
     private var levelFramesAtReady: Int64 = 0
 
     /// Chỉ số bài kế tiếp theo đúng logic của `advance` (nil nếu hết danh sách).
+    /// Bắt đầu hoà âm, lượng tử theo nhịp: nếu beat kế tiếp nằm trong ≤0.8s
+    /// thì hẹn chờ tới đó (bài mới vào đúng phách); không đo được nhịp thì vào luôn.
+    /// Trả true nếu đã chuyển bài ngay; false nếu đang chờ beat (pendingFadeAt).
+    @discardableResult
+    private func armFade(len: Double, seconds: Double) -> Bool {
+        // Liên mạch (fade=0) chuyển tức thì — không có gì để lượng tử.
+        if len <= 0.15 { return switchToPrepared(fade: len) }
+        guard pendingFadeAt == nil else { return false }
+        if let bt = BeatDetector.shared.nextBeat(after: seconds, window: 0.8), bt > seconds + 0.04 {
+            pendingFadeAt = bt
+            return false
+        }
+        return switchToPrepared(fade: len)
+    }
+
     private func nextIndexForAdvance() -> Int? {
         if index + 1 < queue.count { return index + 1 }
         if repeatMode == .all && !queue.isEmpty { return 0 }

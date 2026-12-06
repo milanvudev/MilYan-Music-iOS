@@ -129,6 +129,7 @@ final class ReverbDSP {
         channels = Int(asbd.mChannelsPerFrame)
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
         AudioEnergy.shared.prepare(sampleRate: asbd.mSampleRate)
+        BeatDetector.shared.prepare(sampleRate: asbd.mSampleRate, channels: channels, interleaved: interleaved)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
         ReverbParams.shared.status = ready ? Lf("Đang hoạt động (%@ Hz, %@ kênh)", Int(asbd.mSampleRate), channels) : Lf("Không áp dụng được: %@ kênh", channels)
     }
@@ -154,7 +155,10 @@ final class ReverbDSP {
             let rms = sqrt(sum / Float(n))
             ReverbParams.shared.level = rms
             ReverbParams.shared.levelFrames &+= Int64(frames)
-            if feedEnergy { AudioEnergy.shared.record(rms: rms, frames: frames) }
+            if feedEnergy {
+                AudioEnergy.shared.record(rms: rms, frames: frames)
+                BeatDetector.shared.feed(list, frames: frames)
+            }
         }
     }
 
