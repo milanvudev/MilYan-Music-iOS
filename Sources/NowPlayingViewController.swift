@@ -751,6 +751,13 @@ final class NowPlayingViewController: UIViewController {
             lyricsView.reloadStyle()
             DispatchQueue.main.async { [weak self] in self?.lyricsView.reloadStyle() }
             landscapeOverride()
+            // Panel điều khiển có thể còn mở từ lần xoay trước — giữ lời ẩn
+            // tương ứng, không để hai lớp đè lên nhau.
+            if stage.expanded {
+                lyricsView.alpha = 0
+                lyricsView.isUserInteractionEnabled = false
+                lyricsView.setRunning(false)
+            }
             syncStage()
             UIView.animate(withDuration: 0.3) { self.stage.alpha = 1 }
         } else {

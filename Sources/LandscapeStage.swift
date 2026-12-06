@@ -75,13 +75,17 @@ final class LandscapeStage: UIView {
     var onScrub: ((Double, Bool) -> Void)?
 
     /// Chỉ nút đóng, bìa (chạm để thu/mở panel) và panel đang mở nhận chạm;
-    /// vùng trống để lời phía sau cuộn được.
+    /// vùng trống để lời phía sau cuộn được. `detail` phủ full màn và nằm trên
+    /// cùng nên phải tự trả view theo vùng — nếu để super.hitTest quyết định,
+    /// mọi chạm đều rơi vào detail và bìa không bấm thu được panel.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if close.frame.contains(point) || cover.frame.contains(point) {
-            return super.hitTest(point, with: event)
-        }
+        if close.frame.contains(point) { return close }
+        if cover.frame.contains(point) { return cover }
         if expanded && point.x > bounds.width * 0.44 {
-            return super.hitTest(point, with: event)
+            let hit = super.hitTest(point, with: event)
+            // Bỏ qua chính detail/coverShadow/nền — chỉ nhận phần tử con thật
+            // (progress bar, nút phát); chỗ trống thì cho lời phía dưới xử lý.
+            return (hit === detail || hit === coverShadow || hit === self) ? nil : hit
         }
         return nil
     }
