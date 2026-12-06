@@ -1,11 +1,11 @@
-Version 0.18.21, package version 0.18.21.102, build 102, channel dev, commit 8ab5b57
+Version 0.18.21, package version 0.18.21.103, build 103, channel dev, commit 2d429c5
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.17s
+    Finished `release` profile [optimized] target(s) in 2.49s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -23,13 +23,13 @@ Sources/FloatingTabBar.swift:381:21: warning: immutable value 'b' was never used
 382 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
 383 |                 iconViews[i].tintColor = c
 
-Sources/GoogleLoginViewController.swift:45:30: warning: result of call to 'constraint(equalTo:)' is unused [#no-usage]
- 43 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
- 44 |         titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor).isActive = true
- 45 |         close.trailingAnchor.constraint(equalTo: bar.trailingAnchor)
+Sources/GoogleLoginViewController.swift:50:30: warning: result of call to 'constraint(equalTo:)' is unused [#no-usage]
+ 48 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 49 |         titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor).isActive = true
+ 50 |         close.trailingAnchor.constraint(equalTo: bar.trailingAnchor)
     |                              `- warning: result of call to 'constraint(equalTo:)' is unused [#no-usage]
- 46 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
- 47 | 
+ 51 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 52 | 
 
 Sources/HomeFeed.swift:378:23: warning: value 'self' was defined but never used; consider replacing with boolean test [#no-usage]
 376 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
@@ -135,20 +135,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_0.18.21.102_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_0.18.21.103_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 78064
--rw-r--r--  1 runner  staff  19680208 Dec  6 05:47 com.milyan.music_0.18.21.102_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19776116 Dec  6 05:47 MilYan_0.18.21.102.ipa
+total 78816
+-rw-r--r--  1 runner  staff  19681480 Dec  6 05:57 com.milyan.music_0.18.21.103_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  19777617 Dec  6 05:57 MilYan_0.18.21.103.ipa
  new Debian package, version 2.0.
- size 19680208 bytes: control archive=619 bytes.
+ size 19681480 bytes: control archive=619 bytes.
      472 bytes,    10 lines      control
      179 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.milyan.music
  Name: MilYan
- Version: 0.18.21.102
+ Version: 0.18.21.103
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
