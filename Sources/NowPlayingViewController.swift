@@ -1065,6 +1065,12 @@ final class NowPlayingViewController: UIViewController {
             if video.key != nil { video.stop() }
             return
         }
+        // Làm nóng MV của bài kế tiếp trong lúc bài hiện tại đang phát —
+        // tới lúc chuyển bài thì link đã sẵn, video lên gần như tức thì.
+        let q = engine.queue, i = engine.index
+        if i + 1 < q.count, q[i + 1].videoId != song.videoId {
+            MusicVideoResolver.shared.request(q[i + 1]) { _ in }
+        }
         // Canvas của Spotify (nếu đã nhập sp_dc và bài có Canvas).
         var canvasPending = false
         if SpotifyCanvas.isConfigured {

@@ -7,6 +7,14 @@ struct MVStream {
     let until: TimeInterval
 }
 
+/// Dạng lưu trữ xuống đĩa (UserDefaults) — link googlevideo hết hạn sau vài giờ
+/// nhưng vẫn dùng được cho các lần phát lại trong ngày.
+private struct DiskMV: Codable {
+    let url: URL
+    let ua: String
+    let until: TimeInterval
+}
+
 /// Tìm MV chính thức của bài hát trên YouTube. Entry YouTube Music thường là bản "Topic" (ảnh tĩnh),
 /// MV thật là một video riêng — lấy qua search không lọc bài hát rồi chọn kết quả dạng video.
 /// API giống SpotifyCanvas: cached() nil = chưa hỏi, .some(nil) = không có MV.
@@ -16,9 +24,54 @@ final class MusicVideoResolver {
     private let lock = NSLock()
     private var results: [String: MVStream?] = [:]
     private var inflight: Set<String> = []
+    private var diskLoaded = false
+
+    /// Nạp cache MV từ lần chạy app trước — bài đã từng phát có MV là hiện ngay,
+    /// khỏi search + resolve lại (trước đây cache chỉ trong RAM, mỗi lần mở app lại chờ vài giây).
+    private func loadDisk() {
+        guard !diskLoaded else { return }
+        diskLoaded = true
+        let d = UserDefaults.standard
+        if let data = d.data(forKey: "mv.hits.v1"),
+           let hits = try? JSONDecoder().decode([String: DiskMV].self, from: data) {
+            let now = Date().timeIntervalSince1970
+            lock.lock()
+            for (k, v) in hits where v.until > now {
+                results[k] = .some(MVStream(url: v.url, userAgent: v.ua, until: v.until))
+            }
+            lock.unlock()
+        }
+        if let data = d.data(forKey: "mv.miss.v1"),
+           let miss = try? JSONDecoder().decode([String].self, from: data) {
+            lock.lock()
+            for k in miss where results[k] == nil { results[k] = .some(nil) }
+            lock.unlock()
+        }
+    }
+
+    /// Ghi cache MV ra đĩa sau mỗi lần resolve xong.
+    private func persist() {
+        lock.lock()
+        var hits: [String: DiskMV] = [:]
+        var miss: [String] = []
+        let now = Date().timeIntervalSince1970
+        for (k, v) in results {
+            if let s = v {
+                if s.until > now { hits[k] = DiskMV(url: s.url, ua: s.userAgent, until: s.until) }
+            } else {
+                miss.append(k)
+            }
+        }
+        lock.unlock()
+        if miss.count > 500 { miss = Array(miss.suffix(500)) }
+        let d = UserDefaults.standard
+        if let data = try? JSONEncoder().encode(hits) { d.set(data, forKey: "mv.hits.v1") }
+        if let data = try? JSONEncoder().encode(miss) { d.set(data, forKey: "mv.miss.v1") }
+    }
 
     /// nil = chưa hỏi; .some(nil) = bài này không có MV; .some(.some(r)) = có link MV.
     func cached(_ videoId: String) -> MVStream?? {
+        loadDisk()
         lock.lock(); defer { lock.unlock() }
         guard let r = results[videoId] else { return nil }
         if let s = r, s.until <= Date().timeIntervalSince1970 {
@@ -31,6 +84,7 @@ final class MusicVideoResolver {
     /// Xếp hàng tìm MV cho bài hát; completion(result) trên main (nil = không có).
     /// Gọi lại khi đang inflight thì không gọi completion — lần hỏi đầu sẽ tự refresh.
     func request(_ song: Song, completion: @escaping (MVStream?) -> Void) {
+        loadDisk()
         lock.lock()
         if let hit = results[song.videoId] {
             lock.unlock()
@@ -62,6 +116,7 @@ final class MusicVideoResolver {
         inflight.remove(videoId)
         results[videoId] = .some(result)
         lock.unlock()
+        persist()
         DispatchQueue.main.async { completion(result) }
     }
 

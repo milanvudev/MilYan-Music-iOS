@@ -376,15 +376,17 @@ final class InnerTube {
                 next.append("• \(client.name): \(error.localizedDescription)")
             case .success(let json):
                 if let info = InnerTube.pickStream(json, client: client) {
-                    if self.verifyFullLength(info) {
+                    self.verifyFullLength(info) { ok in
+                        guard ok else {
+                            next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
+                            self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
+                                         fallback: fallback ?? info, completion: completion)
+                            return
+                        }
                         self.verifyVideo(info) { verified in
                             DispatchQueue.main.async { completion(.success(verified)) }
                         }
-                        return
                     }
-                    next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
-                    self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
-                                 fallback: fallback ?? info, completion: completion)
                     return
                 }
                 next.append("• \(client.name): \(InnerTube.describePlayability(json))")
@@ -394,57 +396,64 @@ final class InnerTube {
     }
 
     /// Xin đúng byte cuối của tệp: link đầy đủ trả 206/200, link bị cắt trả 403. Không biết dung lượng thì coi như đạt.
-    private func verifyFullLength(_ info: StreamInfo) -> Bool {
-        guard info.contentLength > 1 else { return true }
+    /// Async — trước đây block bằng semaphore, làm nghẽn hàng đợi URLSession của mọi request khác.
+    private func verifyFullLength(_ info: StreamInfo, completion: @escaping (Bool) -> Void) {
+        guard info.contentLength > 1 else { completion(true); return }
         var req = URLRequest(url: info.url)
         req.timeoutInterval = 8
         req.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("bytes=\(info.contentLength - 1)-\(info.contentLength - 1)", forHTTPHeaderField: "Range")
-        let sem = DispatchSemaphore(value: 0)
-        var ok = true
         URLSession.shared.dataTask(with: req) { _, response, error in
+            var ok = true
             if let http = response as? HTTPURLResponse {
                 ok = (200..<300).contains(http.statusCode)
-            } else if error != nil {
-                ok = true  // lỗi mạng tạm thời: không loại client
             }
-            sem.signal()
+            completion(ok)
         }.resume()
-        sem.wait()
-        return ok
     }
 
     /// YouTube đôi khi trả 403 cho một số định dạng video (throttle theo itag) dù link phát được.
-    /// Thử lần lượt các link dự phòng, lấy link đầu tiên trả 206/200; hết thì videoURL = nil.
+    /// Probe TẤT CẢ link dự phòng song song, lấy link đầu tiên trả 206/200 — trước đây thử tuần tự
+    /// nên bài xui phải chờ tới ~48s; giờ chậm nhất ~8s (timeout 1 probe).
     private func verifyVideo(_ info: StreamInfo, completion: @escaping (StreamInfo) -> Void) {
         var candidates = info.videoCandidates ?? []
         if candidates.isEmpty, let v = info.videoURL { candidates = [v] }
         guard !candidates.isEmpty else { completion(info); return }
-        func probe(_ i: Int) {
-            guard i < candidates.count else {
-                var failed = info
-                failed.videoURL = nil
-                failed.videoCandidates = nil
-                completion(failed)
-                return
-            }
-            var req = URLRequest(url: candidates[i])
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var succeeded = false
+        for url in candidates {
+            group.enter()
+            var req = URLRequest(url: url)
             req.timeoutInterval = 8
             req.setValue(info.userAgent, forHTTPHeaderField: "User-Agent")
             req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
             URLSession.shared.dataTask(with: req) { _, response, error in
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                if status == 200 || status == 206 || (status == 0 && error != nil) {
+                let good = status == 200 || status == 206 || (status == 0 && error != nil)
+                lock.lock()
+                let first = good && !succeeded
+                if first { succeeded = true }
+                lock.unlock()
+                if first {
                     var ok = info
-                    ok.videoURL = candidates[i]
+                    ok.videoURL = url
                     ok.videoCandidates = nil
-                    completion(ok)
-                } else {
-                    probe(i + 1)
+                    DispatchQueue.main.async { completion(ok) }
                 }
+                group.leave()
             }.resume()
         }
-        probe(0)
+        group.notify(queue: .main) {
+            lock.lock()
+            let ok = succeeded
+            lock.unlock()
+            guard !ok else { return }
+            var failed = info
+            failed.videoURL = nil
+            failed.videoCandidates = nil
+            completion(failed)
+        }
     }
 
     // MARK: - Phân tích JSON
