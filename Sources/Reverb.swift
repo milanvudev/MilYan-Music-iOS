@@ -93,6 +93,8 @@ final class ReverbParams {
     var frames: Int = 0
     /// Mức năng lượng tức thời (RMS ~0…1) đo trên luồng âm thanh — điều khiển cảm ứng nhạc.
     var level: Float = 0
+    /// Tổng số frame đã đo — PlayerEngine dùng để biết tap có thật sự đang chạy.
+    var levelFrames: Int64 = 0
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
@@ -147,6 +149,7 @@ final class ReverbDSP {
         if n > 0 {
             let rms = sqrt(sum / Float(n))
             ReverbParams.shared.level = rms
+            ReverbParams.shared.levelFrames &+= Int64(frames)
         }
     }
 

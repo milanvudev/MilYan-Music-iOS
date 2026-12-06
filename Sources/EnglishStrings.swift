@@ -505,6 +505,7 @@ enum EnglishStrings {
 "Bài mới tự tải sẵn; hoà âm làm hai bài chồng tiếng rồi tan vào nhau, mượt như Apple Music.": "The next song is preloaded; crossfade overlaps the two tracks and fades them into each other, smooth like Apple Music.",
 "Liền mạch": "Gapless",
 "Hoà âm %@ giây": "Crossfade %@s",
+"Đang đo mức âm thanh": "Measuring audio level",
 "%@ giây": "%@ s",
 "Tải sẵn bài kế tiếp để không bị im giữa hai bài. \"Liền mạch\" nối ngay khi hết bài; số giây là thời gian hai bài hoà vào nhau.": "Preloads the next song so there's no silence between songs. \"Gapless\" joins right when a song ends; the seconds are how long two songs blend together.",
 "Ngôn ngữ": "Language",

@@ -522,15 +522,10 @@ final class PlayerEngine: NSObject {
         }
         guard let item = player?.currentItem else { return }
         let wantReverb = ReverbSettings.enabled
-        let wantTap = MusicHapticsSettings.tapNeeded || EQManager.enabled || KaraokeSettings.enabled
-        // Đảm bảo reverb thật sự tắt khi tap chỉ gắn cho EQ/cảm ứng/karaoke.
+        // Tap đo mức luôn gắn: ngoài reverb/EQ/cảm ứng nhạc còn cần cho tự nhận biết
+        // điểm chuyển bài (bài đang tắt dần / khoảng lặng cuối bài).
         ReverbParams.shared.wet = wantReverb ? ReverbSettings.amount : 0
-        guard wantReverb || wantTap else {
-            if reverbItem === item { item.audioMix = nil }
-            reverbItem = nil
-            return
-        }
-        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức (cảm ứng nhạc)")
+        ReverbParams.shared.status = wantReverb ? L("Đang gắn vào bài…") : L("Đang đo mức âm thanh")
         if reverbItem === item { return }
         let asset = item.asset
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
@@ -580,6 +575,9 @@ final class PlayerEngine: NSObject {
             }
             isLoading = false
             isPlaying = !restoreOnReady
+            levelWindow.removeAll()
+            lowLevelStreak = 0
+            levelFramesAtReady = ReverbParams.shared.levelFrames
             refreshReverb()
             MusicHapticsSettings.refresh()
             if pendingSeek > 1 {
@@ -620,8 +618,32 @@ final class PlayerEngine: NSObject {
             let remaining = duration - seconds
             if remaining <= 45 { prepareNextIfNeeded() }
             let fade = Double(CrossfadeSettings.effectiveSeconds)
+            // Tự nhận biết điểm sang bài theo mức âm thật của bài đang phát (tap đo ~50 lần/giây).
+            // Chỉ chạy khi tap đã đo được ~1s audio của bài này — nếu tap gắn lỗi thì levelFrames
+            // không nhúc nhích và ta bỏ qua, dùng mốc thời gian cố định bên dưới.
+            if repeatMode != .one, outgoing == nil, remaining <= 20, seconds > 3,
+               ReverbParams.shared.levelFrames - levelFramesAtReady > 48000 {
+                let lvl = ReverbParams.shared.level
+                levelWindow.append(lvl)
+                if levelWindow.count > 16 { levelWindow.removeFirst() }
+                let peak = levelWindow.max() ?? lvl
+                lowLevelStreak = lvl < max(0.004, peak * 0.18) ? lowLevelStreak + 1 : 0
+                // Đuôi bài câm hẳn ~2s: phần còn lại chỉ là khoảng lặng → sang bài luôn,
+                // bài mới vào lấp khoảng lặng thay vì chờ hết giờ.
+                if lvl < 0.003, lowLevelStreak >= 4 {
+                    advance()
+                    return
+                }
+                // Nhạc đang tắt dần (level tụt mạnh so với đoạn gần đây) trong cửa sổ hoà âm:
+                // bắt đầu blend ngay tại điểm đó, co độ dài để phần hoà kết thúc sát cuối bài.
+                if fade > 0, outgoing == nil, lowLevelStreak >= 2, remaining <= fade + 0.5,
+                   let pr = prepared, pr.ready {
+                    let len = min(fade, 8, max(0.8, remaining - 0.3))
+                    if switchToPrepared(fade: len) { return }
+                }
+            }
             if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
-                // Crossfade thật: bài mới fade-in, bài cũ fade-out trong `len` giây.
+                // Fallback cố định khi không đo được mức âm.
                 let len = min(fade, 8)
                 if remaining <= len + 0.1, switchToPrepared(fade: len) { return }
             }
@@ -702,6 +724,10 @@ final class PlayerEngine: NSObject {
     private var fadeTimer: Timer?
     private var fadeStart = Date()
     private var fadeLength: Double = 1
+    /// Tự nhận biết điểm chuyển bài: cửa sổ mức âm gần đây + chuỗi tick liên tiếp mức thấp.
+    private var levelWindow: [Float] = []
+    private var lowLevelStreak = 0
+    private var levelFramesAtReady: Int64 = 0
 
     /// Chỉ số bài kế tiếp theo đúng logic của `advance` (nil nếu hết danh sách).
     private func nextIndexForAdvance() -> Int? {
