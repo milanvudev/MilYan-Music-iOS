@@ -454,6 +454,7 @@ final class PlayerEngine: NSObject {
             begin(url: local, headers: nil)
             return true
         }
+        if song.musicSource == .youtube, !InnerTube.isPlayableVideoId(song.videoId) { return false }
         StreamResolver.resolve(song, rotate: recoveries) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
