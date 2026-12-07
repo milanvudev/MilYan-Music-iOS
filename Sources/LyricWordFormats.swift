@@ -1,4 +1,5 @@
 import Foundation
+import zlib
 
 /// Giải mã + parse các định dạng lời "từng từ" mã hoá của KuGou (KRC) và QQ (QRC).
 /// Cả hai sau giải mã đều ra cùng dạng:
@@ -81,10 +82,8 @@ enum LyricWordFormats {
               raw.count > 4 else { return nil }
         var body = [UInt8](raw.dropFirst(4))
         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
-        // KRC nén zlib — NSData.decompressed(using: .zlib) có sẵn từ iOS 13.
-        guard let inflated = try? Data(body).decompressed(using: .zlib),
-              inflated.count > 1,
-              let text = String(data: inflated.dropFirst(), encoding: .utf8) else { return nil }
+        guard let inflated = inflate(body), inflated.count > 1,
+              let text = String(data: Data(inflated.dropFirst()), encoding: .utf8) else { return nil }
         return text
     }
 
@@ -115,8 +114,35 @@ enum LyricWordFormats {
             QqDes.cryptBlock(&bytes, off, qrcSchedule2)
             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
         }
-        guard let inflated = try? Data(bytes).decompressed(using: .zlib) else { return nil }
-        return String(data: inflated, encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
+        guard let inflated = inflate(bytes) else { return nil }
+        return String(data: Data(inflated), encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
+    }
+
+    /// inflate zlib (RFC1950) qua zlib C API — KRC/QRC đều nén zlib sau khi giải mã.
+    private static func inflate(_ src: [UInt8]) -> [UInt8]? {
+        var stream = z_stream()
+        guard let ver = zlibVersion(),
+              inflateInit_(&stream, ver, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
+        defer { inflateEnd(&stream) }
+        var result = [UInt8]()
+        result.reserveCapacity(src.count * 8)
+        var chunk = [UInt8](repeating: 0, count: 128 * 1024)
+        return src.withUnsafeBufferPointer { inPtr -> [UInt8]? in
+            stream.next_in = UnsafeMutablePointer<Bytef>(mutating: inPtr.baseAddress)
+            stream.avail_in = uInt(src.count)
+            while stream.avail_in > 0 {
+                let status = chunk.withUnsafeMutableBufferPointer { outPtr -> Int32 in
+                    stream.next_out = outPtr.baseAddress
+                    stream.avail_out = uInt(chunk.count)
+                    return inflate(&stream, Z_NO_FLUSH)
+                }
+                result.append(contentsOf: chunk.prefix(chunk.count - Int(stream.avail_out)))
+                if status == Z_STREAM_END { break }
+                if status != Z_OK && status != Z_BUF_ERROR { return nil }
+                if chunk.count - Int(stream.avail_out) == 0 && stream.avail_in > 0 { break }
+            }
+            return result.isEmpty ? nil : result
+        }
     }
 }
 
@@ -224,28 +250,28 @@ private enum QqDes {
         }
         left = f(right, schedule[15]) ^ left
 
-        data[offset + 3] = UInt8(bitPattern: byteOf(
+        data[offset + 3] = UInt8(truncatingIfNeeded: byteOf(
             right, 7, 7, left, 7, 6, right, 15, 5, left, 15, 4,
             right, 23, 3, left, 23, 2, right, 31, 1, left, 31, 0))
-        data[offset + 2] = UInt8(bitPattern: byteOf(
+        data[offset + 2] = UInt8(truncatingIfNeeded: byteOf(
             right, 6, 7, left, 6, 6, right, 14, 5, left, 14, 4,
             right, 22, 3, left, 22, 2, right, 30, 1, left, 30, 0))
-        data[offset + 1] = UInt8(bitPattern: byteOf(
+        data[offset + 1] = UInt8(truncatingIfNeeded: byteOf(
             right, 5, 7, left, 5, 6, right, 13, 5, left, 13, 4,
             right, 21, 3, left, 21, 2, right, 29, 1, left, 29, 0))
-        data[offset] = UInt8(bitPattern: byteOf(
+        data[offset] = UInt8(truncatingIfNeeded: byteOf(
             right, 4, 7, left, 4, 6, right, 12, 5, left, 12, 4,
             right, 20, 3, left, 20, 2, right, 28, 1, left, 28, 0))
-        data[offset + 7] = UInt8(bitPattern: byteOf(
+        data[offset + 7] = UInt8(truncatingIfNeeded: byteOf(
             right, 3, 7, left, 3, 6, right, 11, 5, left, 11, 4,
             right, 19, 3, left, 19, 2, right, 27, 1, left, 27, 0))
-        data[offset + 6] = UInt8(bitPattern: byteOf(
+        data[offset + 6] = UInt8(truncatingIfNeeded: byteOf(
             right, 2, 7, left, 2, 6, right, 10, 5, left, 10, 4,
             right, 18, 3, left, 18, 2, right, 26, 1, left, 26, 0))
-        data[offset + 5] = UInt8(bitPattern: byteOf(
+        data[offset + 5] = UInt8(truncatingIfNeeded: byteOf(
             right, 1, 7, left, 1, 6, right, 9, 5, left, 9, 4,
             right, 17, 3, left, 17, 2, right, 25, 1, left, 25, 0))
-        data[offset + 4] = UInt8(bitPattern: byteOf(
+        data[offset + 4] = UInt8(truncatingIfNeeded: byteOf(
             right, 0, 7, left, 0, 6, right, 8, 5, left, 8, 4,
             right, 16, 3, left, 16, 2, right, 24, 1, left, 24, 0))
     }
