@@ -144,13 +144,32 @@ enum StreamResolver {
             case .failure(let error):
                 completion(.failure(error))
             case .success(let found):
-                guard let first = found.first else {
+                guard let best = bestMatch(song, in: found) else {
                     completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
                     return
                 }
-                InnerTube.shared.resolveStream(videoId: first.videoId, completion: completion)
+                InnerTube.shared.resolveStream(videoId: best.videoId, completion: completion)
             }
         }
+    }
+
+    /// Chọn kết quả YouTube khớp nhất với bài gốc. Lấy `found.first` có thể phát nhầm
+    /// bản cover/live/nhạc nền trùng tên — chấm điểm theo tên bài + nghệ sĩ.
+    private static func bestMatch(_ song: Song, in found: [Song]) -> Song? {
+        guard !found.isEmpty else { return nil }
+        let wantTitle = SongMatcher.normalize(SongMatcher.cleanTitle(song.title))
+        let wantArtist = Set(SongMatcher.normalize(song.artist).split(separator: " ").map(String.init))
+        func score(_ s: Song) -> Int {
+            var v = 0
+            let t = SongMatcher.normalize(SongMatcher.cleanTitle(s.title))
+            if t == wantTitle { v += 4 }
+            else if !wantTitle.isEmpty && (t.contains(wantTitle) || wantTitle.contains(t)) { v += 2 }
+            let have = Set((SongMatcher.normalize(s.artist) + " " + SongMatcher.normalize(s.subtitle))
+                .split(separator: " ").map(String.init))
+            v += wantArtist.intersection(have).count
+            return v
+        }
+        return found.max { score($0) < score($1) }
     }
 }
 

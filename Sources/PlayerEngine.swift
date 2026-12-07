@@ -344,6 +344,13 @@ final class PlayerEngine: NSObject {
             return
         }
         isLocal = false
+        // Id không phải video YouTube chuẩn (mix/playlist RD…, VL…, OLAK… — có thể lọt vào
+        // từ hàng đợi đã lưu trước khi siết lúc parse): player API sẽ phát một bài BẤT KỲ
+        // trong mix, mỗi lần một khác → từ chối thay vì phát nhầm bài.
+        if song.musicSource == .youtube, !InnerTube.isPlayableVideoId(song.videoId) {
+            fail(MochyError.noStream(L("Mục này là danh sách phát tự động, không phải một bài hát.")))
+            return
+        }
         StreamResolver.resolve(song) { [weak self] result in
             guard let self = self, token == self.requestToken else { return }
             switch result {
@@ -803,6 +810,8 @@ final class PlayerEngine: NSObject {
         if let pr = prepared, upcoming == nil || queue[upcoming!].videoId != pr.song.videoId { discardPrepared() }
         guard prepared == nil, preparing == nil, let ni = upcoming else { return }
         let song = queue[ni]
+        // Không tải sẵn mục không phải video YouTube chuẩn (xem chú thích ở startCurrent).
+        if song.musicSource == .youtube, !InnerTube.isPlayableVideoId(song.videoId) { return }
         let token = requestToken
         let key = "\(token)-\(song.videoId)"
         if prepareFailedKey == key { return }

@@ -540,6 +540,31 @@ final class InnerTube {
         return nil
     }
 
+    /// Gom mọi giá trị của `key` trong cây JSON (thứ tự tuỳ ý — chỉ dùng để chọn ứng viên).
+    private static func findStrings(_ node: Any, key: String, into out: inout [String]) {
+        if let dict = node as? [String: Any] {
+            if let s = dict[key] as? String { out.append(s) }
+            for (_, value) in dict {
+                findStrings(value, key: key, into: &out)
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                findStrings(value, key: key, into: &out)
+            }
+        }
+    }
+
+    /// videoId YouTube thật luôn đúng 11 ký tự [A-Za-z0-9_-].
+    /// Id dài hơn (RDAMVM…, VL…, OLAK…) là mix/playlist tự sinh — player API sẽ trả
+    /// về một bài BẤT KỲ trong mix (mỗi lần phát một khác) nên không được coi là bài hát.
+    static func isPlayableVideoId(_ s: String) -> Bool {
+        guard s.count == 11 else { return false }
+        return s.unicodeScalars.allSatisfy {
+            ($0 >= "a" && $0 <= "z") || ($0 >= "A" && $0 <= "Z")
+                || ($0 >= "0" && $0 <= "9") || $0 == "-" || $0 == "_"
+        }
+    }
+
     private static func runs(_ item: [String: Any], column: Int) -> [String] {
         let path: [Any] = ["flexColumns", column, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"]
         guard let list = dig(item, path) as? [[String: Any]] else { return [] }
@@ -566,7 +591,12 @@ final class InnerTube {
     }
 
     fileprivate static func makeSong(fromListItem item: [String: Any]) -> Song? {
-        guard let videoId = findString(item, key: "videoId") else { return nil }
+        // Item có thể chứa nhiều "videoId" lồng nhau (bài hát + mix/playlist quảng cáo bên trong);
+        // findString chỉ lấy cái đầu tiên theo thứ tự dict bất định → có thể phát nhầm bài.
+        // Gom hết rồi chọn id đúng chuẩn video YouTube.
+        var ids: [String] = []
+        findStrings(item, key: "videoId", into: &ids)
+        guard let videoId = ids.first(where: isPlayableVideoId) else { return nil }
         let title = runs(item, column: 0).joined()
         if title.isEmpty { return nil }
         var parts = runs(item, column: 1).filter { $0.trimmingCharacters(in: .whitespaces) != "•" }
@@ -586,7 +616,8 @@ final class InnerTube {
     }
 
     private static func makeSong(fromTwoRow item: [String: Any]) -> Song? {
-        guard let videoId = dig(item, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String else { return nil }
+        guard let videoId = dig(item, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String,
+              isPlayableVideoId(videoId) else { return nil }
         let titleRuns = (dig(item, ["title", "runs"]) as? [[String: Any]]) ?? []
         let title = titleRuns.compactMap { $0["text"] as? String }.joined()
         if title.isEmpty { return nil }
@@ -870,7 +901,8 @@ extension InnerTube {
             return BrowseCard(title: title, subtitle: runsText(item["subtitle"]), thumbnail: thumbs, browseId: id,
                               params: dig(item, ["navigationEndpoint", "browseEndpoint", "params"]) as? String)
         }
-        if let vid = dig(item, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String {
+        if let vid = dig(item, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String,
+           isPlayableVideoId(vid) {
             return BrowseCard(title: title, subtitle: runsText(item["subtitle"]), thumbnail: thumbs, browseId: "video:" + vid)
         }
         return nil
