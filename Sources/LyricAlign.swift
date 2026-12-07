@@ -234,23 +234,34 @@ enum LyricsAlign {
             return best
         }
 
-        var bestDelta = 0.0, bestScore = 0
+        func score(_ delta: Double, tol: Double) -> Int {
+            var n = 0
+            // Ứng viên onset cho dòng t khi offset = delta là t − delta.
+            for t in lines where nearest(t - delta, tol: tol) != nil { n += 1 }
+            return n
+        }
+
+        // Điểm ở offset = 0: nếu lời đã khớp sẵn thì mọi δ khác chỉ ngang/hơn chút
+        // (onset trống dày đặc khớp lung tung) — chỉ nhận offset khi thắng rõ.
+        let zeroScore = score(0, tol: 0.25)
+        var bestDelta = 0.0, bestScore = zeroScore
         var d = -12.0
         while d <= 12.001 {
-            var score = 0
-            // Ứng viên onset cho dòng t khi offset = d là t − d.
-            for t in lines where nearest(t - d, tol: 0.25) != nil { score += 1 }
-            if score > bestScore { bestScore = score; bestDelta = d }
+            let s = score(d, tol: 0.25)
+            if s > bestScore { bestScore = s; bestDelta = d }
             d += 0.1
         }
-        guard bestScore >= max(8, Int(Double(lines.count) * 0.3)) else { return nil }
+        guard bestScore >= max(8, Int(Double(lines.count) * 0.3)),
+              bestScore > zeroScore + max(4, lines.count / 6) else { return 0 }
 
         var res: [Double] = []
         for t in lines {
             if let o = nearest(t - bestDelta, tol: 0.3) { res.append(t - o) }
         }
-        guard res.count >= 8 else { return nil }
+        guard res.count >= 8 else { return 0 }
         res.sort()
-        return res[res.count / 2]
+        let delta = res[res.count / 2]
+        // Offset nhỏ hơn ~0.4s không đáng dịch (rung động onset ±0.3s) — trả 0 cho sạch.
+        return abs(delta) < 0.4 ? 0 : delta
     }
 }

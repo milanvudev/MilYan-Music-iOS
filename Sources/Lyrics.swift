@@ -1471,7 +1471,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         guard !lines.isEmpty else { return }
         userScrolledAt = .distantPast
-        onSeek?(lines[indexPath.row].time)
+        // Seek tới đúng vị trí dòng đang hiển thị: display ở playback-time = time − offset.
+        onSeek?(lines[indexPath.row].time - LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId))
     }
 }
 
