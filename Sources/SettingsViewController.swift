@@ -64,12 +64,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Cài đặt")
-        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.largeTitleDisplayMode = .automatic
         view.backgroundColor = Theme.groupedBackground
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.groupedBackground
-        tableView.separatorStyle = .none
+        tableView.separatorStyle = .singleLine
         tableView.register(SettingsCell.self, forCellReuseIdentifier: SettingsCell.reuseId)
         tableView.dataSource = self
         tableView.delegate = self
@@ -148,11 +148,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
-        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.secondaryText
+        guard let header = view as? UITableViewHeaderFooterView else { return }
+        header.textLabel?.font = Theme.semibold(13)
+        header.textLabel?.textColor = Theme.secondaryText
     }
 
     func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
-        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.secondaryText
+        guard let footer = view as? UITableViewHeaderFooterView else { return }
+        footer.textLabel?.font = Theme.regular(13)
+        footer.textLabel?.textColor = Theme.secondaryText
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -170,8 +174,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         } else {
             cell.imageView?.image = nil
         }
-        cell.textLabel?.font = Theme.semibold(16)
-        cell.detailTextLabel?.font = Theme.regular(14)
+        cell.textLabel?.font = Theme.regular(17)
+        cell.detailTextLabel?.font = Theme.regular(15)
         switch row {
         case .theme:
             cell.textLabel?.text = L("Chế độ")
@@ -354,8 +358,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = value
             cell.accessoryType = .disclosureIndicator
         }
-        // Dùng style mặc định của iOS, không custom màu nền
-        cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 14)
+        cell.detailTextLabel?.font = Theme.regular(15)
         return cell
     }
 

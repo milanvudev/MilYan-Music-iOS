@@ -440,7 +440,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let headerContainer = UIView()
-    private let homeTitle = UILabel()
     private let hero = HeroView()
     private let searchBar = GlassPillButton(type: .custom)
     private let categoryButton = GlassCircleButton(icon: Icons.grid(24))
@@ -546,12 +545,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         headerContainer.addSubview(hero)
         headerContainer.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
 
-        // Tiêu đề lớn "Trang chủ" 34pt bold — đặc trưng của mockup Airy Glass.
-        homeTitle.text = L("Trang chủ")
-        homeTitle.font = Theme.bold(34)
-        homeTitle.textColor = Theme.primaryText
-        headerContainer.addSubview(homeTitle)
-
         // Ô tìm kiếm to kiểu Spotify, nổi trên đầu trang chủ.
         searchBar.setImage(Icons.search(20), for: .normal)
         searchBar.setTitle("  " + L("Tìm kiếm bài hát, nghệ sĩ…"), for: .normal)
@@ -610,20 +603,18 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let width = tableView.bounds.width
         guard width > 0 else { return }
         let showHero = !heroPool.isEmpty
-        // Airy Glass: tiêu đề "Trang chủ" 34pt + hàng tìm kiếm + thẻ nổi bật cao 160.
-        let heroHeight: CGFloat = showHero ? 160 : 0
-        let titleH: CGFloat = 50
+        // Tiêu đề "Trang chủ" đã do nav bar large title lo (34pt bold, đúng mockup Airy).
+        let titleH: CGFloat = 0
         let searchH: CGFloat = 62
         let height: CGFloat = titleH + searchH + (showHero ? heroHeight + 8 : 0)
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != height {
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: height)
             tableView.tableHeaderView = headerContainer
         }
-        homeTitle.frame = CGRect(x: 20, y: 2, width: width - 40, height: 44)
-        searchBar.frame = CGRect(x: 16, y: titleH, width: width - 32 - 54, height: 52)
-        categoryButton.frame = CGRect(x: width - 16 - 46, y: titleH + 4, width: 46, height: 46)
+        searchBar.frame = CGRect(x: 16, y: titleH + 4, width: width - 32 - 54, height: 52)
+        categoryButton.frame = CGRect(x: width - 16 - 46, y: titleH + 8, width: 46, height: 46)
         hero.isHidden = !showHero
-        hero.frame = CGRect(x: 16, y: titleH + searchH, width: width - 32, height: heroHeight)
+        hero.frame = CGRect(x: 16, y: titleH + searchH + 4, width: width - 32, height: heroHeight)
     }
 
     private func load(force: Bool) {
