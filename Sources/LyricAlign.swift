@@ -68,9 +68,26 @@ enum LyricsAlign {
     private static var onsetStoreLoaded = false
     private static var lastTry: [String: TimeInterval] = [:]
 
-    /// Chỉnh tay trong Cài đặt (không còn tự căn giờ cả bài).
+    /// Offset tự động theo bài (giây): so onset năng lượng thật với mốc thời gian lời,
+    /// lấy trung vị độ lệch — sửa trường hợp lời (vd TTML) căn theo bản phát hành khác
+    /// nên chạy trước/sau giọng hát YouTube. Lưu "lyrics.autoOffset.v1".
+    private static let autoOffsetKey = "lyrics.autoOffset.v1"
+    private static var autoOffsets: [String: Double]?
+    private static var autoOffsetsLoaded = false
+
+    private static func storedAutoOffset(_ vid: String) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        if !autoOffsetsLoaded {
+            autoOffsetsLoaded = true
+            autoOffsets = defaults.dictionary(forKey: autoOffsetKey) as? [String: Double] ?? [:]
+        }
+        return autoOffsets?[vid] ?? 0
+    }
+
+    /// Chỉnh tay trong Cài đặt + offset tự động của bài (nếu đã phân tích được).
     static func totalOffset(for videoId: String?) -> Double {
-        return AppSettings.lyricOffset
+        guard let vid = videoId else { return AppSettings.lyricOffset }
+        return AppSettings.lyricOffset + storedAutoOffset(vid)
     }
 
     /// Không còn độ lệch riêng từng dòng.
@@ -167,6 +184,73 @@ enum LyricsAlign {
         guard env.count > 400 else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             storeOnsets(vid, onsets: energyOnsetTimes(env))
+            autoAlign(vid)
         }
+    }
+
+    /// Sau khi có đủ onset, ước lượng offset toàn cục của bài rồi lưu. Chạy lại mỗi
+    /// ~8s trong lúc phát — onset mọc dần nên ước lượng càng lúc càng chuẩn; chỉ ghi
+    /// đĩa khi giá trị đổi đủ lớn.
+    private static func autoAlign(_ vid: String) {
+        let onsets = onsets(for: vid) ?? []
+        guard onsets.count >= 30,
+              let r = LyricsService.shared.cached(vid), r.synced.count >= 15 else { return }
+        let times = r.synced.map { $0.time }
+        guard let delta = estimateOffset(lyricTimes: times, onsets: onsets) else { return }
+        guard abs(delta - storedAutoOffset(vid)) > 0.05 else { return }
+        lock.lock()
+        if !autoOffsetsLoaded {
+            autoOffsetsLoaded = true
+            autoOffsets = defaults.dictionary(forKey: autoOffsetKey) as? [String: Double] ?? [:]
+        }
+        autoOffsets?[vid] = delta
+        var map = defaults.dictionary(forKey: autoOffsetKey) as? [String: Double] ?? [:]
+        map[vid] = delta
+        defaults.set(map, forKey: autoOffsetKey)
+        lock.unlock()
+    }
+
+    /// Tìm offset δ (giây cộng vào giờ phát để khớp lời) sao cho nhiều mốc dòng lời
+    /// nhất rơi trúng onset năng lượng. Quét δ ∈ [-12, +12] bước 0.1s rồi tinh chỉnh
+    /// bằng trung vị residual — robust trước onset giả (trống, hiệu ứng).
+    /// offset = lyricTime − audioOnset: lời sớm hơn giọng (TTML lệch bản) → offset âm
+    /// → display trễ lại đúng chỗ hát.
+    static func estimateOffset(lyricTimes: [Double], onsets: [Double]) -> Double? {
+        let ons = onsets.sorted()
+        guard ons.count >= 20 else { return nil }
+        // Chỉ xét dòng lời nằm trong vùng audio đã phân tích được.
+        let coveredEnd = ons.last! + 2
+        let lines = lyricTimes.filter { $0 >= 0 && $0 <= coveredEnd }.sorted()
+        guard lines.count >= 12 else { return nil }
+
+        func nearest(_ target: Double, tol: Double) -> Double? {
+            var lo = 0, hi = ons.count - 1, best: Double? = nil, bestD = tol
+            while lo <= hi {
+                let mid = (lo + hi) / 2
+                let d = abs(ons[mid] - target)
+                if d < bestD { bestD = d; best = ons[mid] }
+                if ons[mid] < target { lo = mid + 1 } else { hi = mid - 1 }
+            }
+            return best
+        }
+
+        var bestDelta = 0.0, bestScore = 0
+        var d = -12.0
+        while d <= 12.001 {
+            var score = 0
+            // Ứng viên onset cho dòng t khi offset = d là t − d.
+            for t in lines where nearest(t - d, tol: 0.25) != nil { score += 1 }
+            if score > bestScore { bestScore = score; bestDelta = d }
+            d += 0.1
+        }
+        guard bestScore >= max(8, Int(Double(lines.count) * 0.3)) else { return nil }
+
+        var res: [Double] = []
+        for t in lines {
+            if let o = nearest(t - bestDelta, tol: 0.3) { res.append(t - o) }
+        }
+        guard res.count >= 8 else { return nil }
+        res.sort()
+        return res[res.count / 2]
     }
 }
