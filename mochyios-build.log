@@ -1,11 +1,11 @@
-Version 0.18.21, package version 0.18.21.131, build 131, channel dev, commit 3bea989
+Version 0.18.21, package version 0.18.21.132, build 132, channel dev, commit bcbfd1b
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 4.97s
+    Finished `release` profile [optimized] target(s) in 5.52s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -55,6 +55,284 @@ Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngl
 326 |                 
 327 |                 // Răng bánh xe
 
+Sources/LyricWordFormats.swift:96:24: error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 94 |     private static let qrcKey2 = Array("123ZXC!@".utf8)
+ 95 |     private static let qrcKey3 = Array("!@#)(*$%".utf8)
+ 96 |     private static let qrcSchedule1 = QqDes.keySchedule(qrcKey1, decrypt: true)
+    |                        `- error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 97 |     private static let qrcSchedule2 = QqDes.keySchedule(qrcKey2, decrypt: false)
+ 98 |     private static let qrcSchedule3 = QqDes.keySchedule(qrcKey3, decrypt: true)
+
+Sources/LyricWordFormats.swift:97:24: error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 95 |     private static let qrcKey3 = Array("!@#)(*$%".utf8)
+ 96 |     private static let qrcSchedule1 = QqDes.keySchedule(qrcKey1, decrypt: true)
+ 97 |     private static let qrcSchedule2 = QqDes.keySchedule(qrcKey2, decrypt: false)
+    |                        `- error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 98 |     private static let qrcSchedule3 = QqDes.keySchedule(qrcKey3, decrypt: true)
+ 99 | 
+
+Sources/LyricWordFormats.swift:98:24: error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 96 |     private static let qrcSchedule1 = QqDes.keySchedule(qrcKey1, decrypt: true)
+ 97 |     private static let qrcSchedule2 = QqDes.keySchedule(qrcKey2, decrypt: false)
+ 98 |     private static let qrcSchedule3 = QqDes.keySchedule(qrcKey3, decrypt: true)
+    |                        `- error: property cannot be declared in this context because its type '[[QqDes.I]]' (aka 'Array<Array<Int32>>') uses a private type
+ 99 | 
+100 |     static func decryptQRC(_ hex: String) -> String? {
+
+Sources/LyricWordFormats.swift:129:35: error: missing argument label 'arrayLiteral:' in call
+127 |     private typealias I = Int32
+128 | 
+129 |     private static let sbox1 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+130 |         14, 4, 13, 1, 2, 15, 11, 8, 3, 10, 6, 12, 5, 9, 0, 7,
+131 |         0, 15, 7, 4, 14, 2, 13, 1, 10, 6, 12, 11, 9, 5, 3, 8,
+
+Sources/LyricWordFormats.swift:134:35: error: missing argument label 'arrayLiteral:' in call
+132 |         4, 1, 14, 8, 13, 6, 2, 11, 15, 12, 9, 7, 3, 10, 5, 0,
+133 |         15, 12, 8, 2, 4, 9, 1, 7, 5, 11, 3, 14, 10, 0, 6, 13)
+134 |     private static let sbox2 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+135 |         15, 1, 8, 14, 6, 11, 3, 4, 9, 7, 2, 13, 12, 0, 5, 10,
+136 |         3, 13, 4, 7, 15, 2, 8, 15, 12, 0, 1, 10, 6, 9, 11, 5,
+
+Sources/LyricWordFormats.swift:139:35: error: missing argument label 'arrayLiteral:' in call
+137 |         0, 14, 7, 11, 10, 4, 13, 1, 5, 8, 12, 6, 9, 3, 2, 15,
+138 |         13, 8, 10, 1, 3, 15, 4, 2, 11, 6, 7, 12, 0, 5, 14, 9)
+139 |     private static let sbox3 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+140 |         10, 0, 9, 14, 6, 3, 15, 5, 1, 13, 12, 7, 11, 4, 2, 8,
+141 |         13, 7, 0, 9, 3, 4, 6, 10, 2, 8, 5, 14, 12, 11, 15, 1,
+
+Sources/LyricWordFormats.swift:144:35: error: missing argument label 'arrayLiteral:' in call
+142 |         13, 6, 4, 9, 8, 15, 3, 0, 11, 1, 2, 12, 5, 10, 14, 7,
+143 |         1, 10, 13, 0, 6, 9, 8, 7, 4, 15, 14, 3, 11, 5, 2, 12)
+144 |     private static let sbox4 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+145 |         7, 13, 14, 3, 0, 6, 9, 10, 1, 2, 8, 5, 11, 12, 4, 15,
+146 |         13, 8, 11, 5, 6, 15, 0, 3, 4, 7, 2, 12, 1, 10, 14, 9,
+
+Sources/LyricWordFormats.swift:149:35: error: missing argument label 'arrayLiteral:' in call
+147 |         10, 6, 9, 0, 12, 11, 7, 13, 15, 1, 3, 14, 5, 2, 8, 4,
+148 |         3, 15, 0, 6, 10, 10, 13, 8, 9, 4, 5, 11, 12, 7, 2, 14)
+149 |     private static let sbox5 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+150 |         2, 12, 4, 1, 7, 10, 11, 6, 8, 5, 3, 15, 13, 0, 14, 9,
+151 |         14, 11, 2, 12, 4, 7, 13, 1, 5, 0, 15, 10, 3, 9, 8, 6,
+
+Sources/LyricWordFormats.swift:154:35: error: missing argument label 'arrayLiteral:' in call
+152 |         4, 2, 1, 11, 10, 13, 7, 8, 15, 9, 12, 5, 6, 3, 0, 14,
+153 |         11, 8, 12, 7, 1, 14, 2, 13, 6, 15, 0, 9, 10, 4, 5, 3)
+154 |     private static let sbox6 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+155 |         12, 1, 10, 15, 9, 2, 6, 8, 0, 13, 3, 4, 14, 7, 5, 11,
+156 |         10, 15, 4, 2, 7, 12, 9, 5, 6, 1, 13, 14, 0, 11, 3, 8,
+
+Sources/LyricWordFormats.swift:159:35: error: missing argument label 'arrayLiteral:' in call
+157 |         9, 14, 15, 5, 2, 8, 12, 3, 7, 0, 4, 10, 1, 13, 11, 6,
+158 |         4, 3, 2, 12, 9, 5, 15, 10, 11, 14, 1, 7, 6, 0, 8, 13)
+159 |     private static let sbox7 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+160 |         4, 11, 2, 14, 15, 0, 8, 13, 3, 12, 9, 7, 5, 10, 6, 1,
+161 |         13, 0, 11, 7, 4, 9, 1, 10, 14, 3, 5, 12, 2, 15, 8, 6,
+
+Sources/LyricWordFormats.swift:164:35: error: missing argument label 'arrayLiteral:' in call
+162 |         1, 4, 11, 13, 12, 3, 7, 14, 10, 15, 6, 8, 0, 5, 9, 2,
+163 |         6, 11, 13, 8, 1, 4, 10, 7, 9, 5, 0, 15, 14, 2, 3, 12)
+164 |     private static let sbox8 = [I](
+    |                                   `- error: missing argument label 'arrayLiteral:' in call
+165 |         13, 2, 8, 4, 6, 15, 11, 1, 10, 9, 3, 14, 5, 0, 12, 7,
+166 |         1, 15, 13, 8, 10, 3, 7, 4, 12, 5, 6, 11, 0, 14, 9, 2,
+
+Sources/LyricWordFormats.swift:170:37: error: missing argument label 'arrayLiteral:' in call
+168 |         2, 1, 14, 7, 4, 10, 8, 13, 15, 12, 9, 0, 3, 5, 6, 11)
+169 |     private static let roundShift: [Int] = [1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1]
+170 |     private static let permC = [Int](
+    |                                     `- error: missing argument label 'arrayLiteral:' in call
+171 |         56, 48, 40, 32, 24, 16, 8, 0, 57, 49, 41, 33, 25, 17, 9, 1,
+172 |         58, 50, 42, 34, 26, 18, 10, 2, 59, 51, 43, 35)
+
+Sources/LyricWordFormats.swift:173:37: error: missing argument label 'arrayLiteral:' in call
+171 |         56, 48, 40, 32, 24, 16, 8, 0, 57, 49, 41, 33, 25, 17, 9, 1,
+172 |         58, 50, 42, 34, 26, 18, 10, 2, 59, 51, 43, 35)
+173 |     private static let permD = [Int](
+    |                                     `- error: missing argument label 'arrayLiteral:' in call
+174 |         62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5,
+175 |         60, 52, 44, 36, 28, 20, 12, 4, 27, 19, 11, 3)
+
+Sources/LyricWordFormats.swift:176:43: error: missing argument label 'arrayLiteral:' in call
+174 |         62, 54, 46, 38, 30, 22, 14, 6, 61, 53, 45, 37, 29, 21, 13, 5,
+175 |         60, 52, 44, 36, 28, 20, 12, 4, 27, 19, 11, 3)
+176 |     private static let compression = [Int](
+    |                                           `- error: missing argument label 'arrayLiteral:' in call
+177 |         13, 16, 10, 23, 0, 4, 2, 27, 14, 5, 20, 9, 22, 18, 11, 3,
+178 |         25, 7, 15, 6, 26, 19, 12, 1, 40, 51, 30, 36, 46, 54, 29, 39,
+
+Sources/LyricWordFormats.swift:180:38: error: missing argument label 'arrayLiteral:' in call
+178 |         25, 7, 15, 6, 26, 19, 12, 1, 40, 51, 30, 36, 46, 54, 29, 39,
+179 |         50, 44, 32, 47, 43, 48, 38, 55, 33, 52, 45, 41, 49, 35, 28, 31)
+180 |     private static let ipLeft = [Int](
+    |                                      `- error: missing argument label 'arrayLiteral:' in call
+181 |         57, 49, 41, 33, 25, 17, 9, 1, 59, 51, 43, 35, 27, 19, 11, 3,
+182 |         61, 53, 45, 37, 29, 21, 13, 5, 63, 55, 47, 39, 31, 23, 15, 7)
+
+Sources/LyricWordFormats.swift:183:39: error: missing argument label 'arrayLiteral:' in call
+181 |         57, 49, 41, 33, 25, 17, 9, 1, 59, 51, 43, 35, 27, 19, 11, 3,
+182 |         61, 53, 45, 37, 29, 21, 13, 5, 63, 55, 47, 39, 31, 23, 15, 7)
+183 |     private static let ipRight = [Int](
+    |                                       `- error: missing argument label 'arrayLiteral:' in call
+184 |         56, 48, 40, 32, 24, 16, 8, 0, 58, 50, 42, 34, 26, 18, 10, 2,
+185 |         60, 52, 44, 36, 28, 20, 12, 4, 62, 54, 46, 38, 30, 22, 14, 6)
+
+Sources/LyricWordFormats.swift:189:17: error: method must be declared private because its result uses a private type
+125 | /// qua UInt32 vì Swift Int không có unsigned shift.
+126 | private enum QqDes {
+127 |     private typealias I = Int32
+    |                       `- note: type declared here
+128 | 
+129 |     private static let sbox1 = [I](
+    :
+187 |     private static let topBit: I = I.min
+188 | 
+189 |     static func keySchedule(_ key: [UInt8], decrypt: Bool) -> [[I]] {
+    |                 `- error: method must be declared private because its result uses a private type
+190 |         var schedule = [[I]](repeating: [I](repeating: 0, count: 6), count: 16)
+191 |         var c: I = 0, d: I = 0
+
+Sources/LyricWordFormats.swift:213:17: error: method must be declared private because its parameter uses a private type
+125 | /// qua UInt32 vì Swift Int không có unsigned shift.
+126 | private enum QqDes {
+127 |     private typealias I = Int32
+    |                       `- note: type declared here
+128 | 
+129 |     private static let sbox1 = [I](
+    :
+211 |     }
+212 | 
+213 |     static func cryptBlock(_ data: inout [UInt8], _ offset: Int, _ schedule: [[I]]) {
+    |                 `- error: method must be declared private because its parameter uses a private type
+214 |         var left: I = 0, right: I = 0
+215 |         for i in 0..<32 {
+
+Sources/LyricWordFormats.swift:85:46: error: value of type 'Data' has no member 'decompressed'
+ 83 |         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
+ 84 |         // KRC nén zlib — NSData.decompressed(using: .zlib) có sẵn từ iOS 13.
+ 85 |         guard let inflated = try? Data(body).decompressed(using: .zlib),
+    |                                              `- error: value of type 'Data' has no member 'decompressed'
+ 86 |               inflated.count > 1,
+ 87 |               let text = String(data: inflated.dropFirst(), encoding: .utf8) else { return nil }
+
+Sources/LyricWordFormats.swift:85:67: error: cannot infer contextual base in reference to member 'zlib'
+ 83 |         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
+ 84 |         // KRC nén zlib — NSData.decompressed(using: .zlib) có sẵn từ iOS 13.
+ 85 |         guard let inflated = try? Data(body).decompressed(using: .zlib),
+    |                                                                   `- error: cannot infer contextual base in reference to member 'zlib'
+ 86 |               inflated.count > 1,
+ 87 |               let text = String(data: inflated.dropFirst(), encoding: .utf8) else { return nil }
+
+Sources/LyricWordFormats.swift:118:47: error: value of type 'Data' has no member 'decompressed'
+116 |             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
+117 |         }
+118 |         guard let inflated = try? Data(bytes).decompressed(using: .zlib) else { return nil }
+    |                                               `- error: value of type 'Data' has no member 'decompressed'
+119 |         return String(data: inflated, encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
+120 |     }
+
+Sources/LyricWordFormats.swift:118:68: error: cannot infer contextual base in reference to member 'zlib'
+116 |             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
+117 |         }
+118 |         guard let inflated = try? Data(bytes).decompressed(using: .zlib) else { return nil }
+    |                                                                    `- error: cannot infer contextual base in reference to member 'zlib'
+119 |         return String(data: inflated, encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
+120 |     }
+
+Sources/LyricWordFormats.swift:227:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+225 |         left = f(right, schedule[15]) ^ left
+226 | 
+227 |         data[offset + 3] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+228 |             right, 7, 7, left, 7, 6, right, 15, 5, left, 15, 4,
+229 |             right, 23, 3, left, 23, 2, right, 31, 1, left, 31, 0))
+
+Sources/LyricWordFormats.swift:230:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+228 |             right, 7, 7, left, 7, 6, right, 15, 5, left, 15, 4,
+229 |             right, 23, 3, left, 23, 2, right, 31, 1, left, 31, 0))
+230 |         data[offset + 2] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+231 |             right, 6, 7, left, 6, 6, right, 14, 5, left, 14, 4,
+232 |             right, 22, 3, left, 22, 2, right, 30, 1, left, 30, 0))
+
+Sources/LyricWordFormats.swift:233:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+231 |             right, 6, 7, left, 6, 6, right, 14, 5, left, 14, 4,
+232 |             right, 22, 3, left, 22, 2, right, 30, 1, left, 30, 0))
+233 |         data[offset + 1] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+234 |             right, 5, 7, left, 5, 6, right, 13, 5, left, 13, 4,
+235 |             right, 21, 3, left, 21, 2, right, 29, 1, left, 29, 0))
+
+Sources/LyricWordFormats.swift:236:42: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+234 |             right, 5, 7, left, 5, 6, right, 13, 5, left, 13, 4,
+235 |             right, 21, 3, left, 21, 2, right, 29, 1, left, 29, 0))
+236 |         data[offset] = UInt8(bitPattern: byteOf(
+    |                                          `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+237 |             right, 4, 7, left, 4, 6, right, 12, 5, left, 12, 4,
+238 |             right, 20, 3, left, 20, 2, right, 28, 1, left, 28, 0))
+
+Sources/LyricWordFormats.swift:239:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+237 |             right, 4, 7, left, 4, 6, right, 12, 5, left, 12, 4,
+238 |             right, 20, 3, left, 20, 2, right, 28, 1, left, 28, 0))
+239 |         data[offset + 7] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+240 |             right, 3, 7, left, 3, 6, right, 11, 5, left, 11, 4,
+241 |             right, 19, 3, left, 19, 2, right, 27, 1, left, 27, 0))
+
+Sources/LyricWordFormats.swift:242:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+240 |             right, 3, 7, left, 3, 6, right, 11, 5, left, 11, 4,
+241 |             right, 19, 3, left, 19, 2, right, 27, 1, left, 27, 0))
+242 |         data[offset + 6] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+243 |             right, 2, 7, left, 2, 6, right, 10, 5, left, 10, 4,
+244 |             right, 18, 3, left, 18, 2, right, 26, 1, left, 26, 0))
+
+Sources/LyricWordFormats.swift:245:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+243 |             right, 2, 7, left, 2, 6, right, 10, 5, left, 10, 4,
+244 |             right, 18, 3, left, 18, 2, right, 26, 1, left, 26, 0))
+245 |         data[offset + 5] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+246 |             right, 1, 7, left, 1, 6, right, 9, 5, left, 9, 4,
+247 |             right, 17, 3, left, 17, 2, right, 25, 1, left, 25, 0))
+
+Sources/LyricWordFormats.swift:248:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+246 |             right, 1, 7, left, 1, 6, right, 9, 5, left, 9, 4,
+247 |             right, 17, 3, left, 17, 2, right, 25, 1, left, 25, 0))
+248 |         data[offset + 4] = UInt8(bitPattern: byteOf(
+    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
+249 |             right, 0, 7, left, 0, 6, right, 8, 5, left, 8, 4,
+250 |             right, 16, 3, left, 16, 2, right, 24, 1, left, 24, 0))
+
+Sources/LyricWordFormats.swift:277:22: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+275 |             (ushr(t2, 16) & 0xFF) ^ key[4], (ushr(t2, 8) & 0xFF) ^ key[5],
+276 |         ]
+277 |         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
+    |                      `- error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+278 |             | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
+279 |             | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
+
+Sources/LyricWordFormats.swift:332:30: error: cannot convert value of type 'Int32' to expected argument type 'UInt32'
+330 |     private static func bitNumIntL(_ value: I, _ index: Int, _ shift: Int) -> I {
+331 |         let shifted = UInt32(bitPattern: value &<< I(index)) & 0x80000000
+332 |         return I(bitPattern: Int32(bitPattern: shifted >> UInt32(shift)))
+    |                              `- error: cannot convert value of type 'Int32' to expected argument type 'UInt32'
+333 |     }
+334 | 
+
+Sources/LyricWordFormats.swift:341:23: error: cannot convert value of type 'Int32' to expected argument type 'UInt32'
+339 |     /// Shift phải logic 32-bit cho Int32 (mô phỏng Kotlin `ushr`).
+340 |     private static func ushr(_ value: I, _ n: Int) -> I {
+341 |         I(bitPattern: Int32(bitPattern: UInt32(bitPattern: value) >> UInt32(n)))
+    |                       `- error: cannot convert value of type 'Int32' to expected argument type 'UInt32'
+342 |     }
+343 | }
+
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
 166 |         var seen = Set<String>()
@@ -86,81 +364,3 @@ Sources/SupabaseLoginViewController.swift:47:30: warning: result of call to 'con
     |                              `- warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  48 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  49 |         close.widthAnchor.constraint(equalToConstant: 36).isActive = true
-==> Binary info
-build/pkg/Applications/MilYan.app/MilYan: Mach-O 64-bit executable arm64
-build/pkg/Applications/MilYan.app/MilYan:
-Load command 9
-      cmd LC_BUILD_VERSION
-  cmdsize 32
- platform IOS
-    minos 12.2
-      sdk 26.5
-   ntools 1
-     tool LD
-  version 1267.0
-build/pkg/Applications/MilYan.app/MilYan:
-	/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics (compatibility version 1.0.0, current version 1.0.0, weak)
-	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
-	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
-	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/Accelerate.framework/Accelerate (compatibility version 1.0.0, current version 4.0.0)
-	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3860.255.12)
-	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
-	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 7.0.0)
-	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility (compatibility version 1.0.0, current version 62.0.0, weak)
-	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
-	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
-	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
-	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 624.2.5)
-	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
-	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
-	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2420.7.1, weak)
-	/usr/lib/swift/libswiftAccelerate.dylib (compatibility version 1.0.0, current version 77.100.2, weak)
-	/usr/lib/swift/libswiftCore.dylib (compatibility version 0.0.0, current version 0.0.0)
-	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 411.255.0)
-	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0)
-	/usr/lib/swift/libswiftCoreImage.dylib (compatibility version 1.0.0, current version 2.2.0, weak)
-	/usr/lib/swift/libswiftCoreMIDI.dylib (compatibility version 1.0.0, current version 6.0.0, weak)
-	/usr/lib/swift/libswiftCoreMedia.dylib (compatibility version 1.0.0, current version 3320.8.1)
-	/usr/lib/swift/libswiftDarwin.dylib (compatibility version 1.0.0, current version 377.120.8, weak)
-          cmd LC_RPATH
-      cmdsize 32
-         path /usr/lib/swift (offset 12)
---
-          cmd LC_RPATH
-      cmdsize 40
-         path @executable_path/Frameworks (offset 12)
-==> Embedding Swift runtime
-Embedded 41 dylibs
-==> Assembling bundle
-==> Compiling launch screen
-LaunchScreen.storyboardc OK
-==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
-==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
-==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_0.18.21.131_iphoneos-arm.deb'.
-==> Packaging .ipa
-==> Done
-total 79104
--rw-r--r--  1 runner  staff  19723100 Dec  7 08:46 com.milyan.music_0.18.21.131_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19819148 Dec  7 08:47 MilYan_0.18.21.131.ipa
- new Debian package, version 2.0.
- size 19723100 bytes: control archive=618 bytes.
-     472 bytes,    10 lines      control
-     179 bytes,     5 lines   *  postinst             #!/bin/sh
-      86 bytes,     5 lines   *  postrm               #!/bin/sh
- Package: com.milyan.music
- Name: MilYan
- Version: 0.18.21.131
- Architecture: iphoneos-arm
- Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
- Depends: firmware (>= 12.2)
- Section: Utilities
- Maintainer: milanvudev <milanvudev@users.noreply.github.com>
- Author: milanvudev <milanvudev@users.noreply.github.com>
- Icon: file:///Applications/MilYan.app/AppIcon60x60@2x.png
