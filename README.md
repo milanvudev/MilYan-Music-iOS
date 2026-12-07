@@ -14,7 +14,7 @@
 
 </div>
 
-Ứng dụng nghe nhạc cho iOS, viết bằng Swift/UIKit — bắt đầu từ fork của
+Ứng dụng nghe nhạc cho iOS, viết bằng Swift/UIKit — fork từ
 [Mochy Music](https://github.com/realidkroo/mochy-music) (github.com/realidkroo/mochy-music).
 Dựa trên Mochy Music by realidkroo, giấy phép GPL-3.0.
 
@@ -37,12 +37,9 @@ Dựa trên Mochy Music by realidkroo, giấy phép GPL-3.0.
 
 ## 📦 Cài đặt
 
-IPA build ra là **unsigned** — cần sign trước khi cài:
+IPA build ra là **unsigned** — cần sign trước khi cài
 
-- **ESign / Sideloadly / AltStore** trên iPhone (cách phổ biến nhất), hoặc
-- file `.deb` cho máy đã jailbreak.
-
-👉 **[Tải bản mới nhất](https://github.com/milanvudev/MilYan-Music-iOS/releases)** (tag `dev`)
+👉 **[Tải bản mới nhất](https://github.com/milanvudev/MilYan-Music-iOS/releases)** 
 
 ## 🔨 Build
 
@@ -55,10 +52,7 @@ và đẩy lên release `dev`. Chạy tay: Actions → Build and release → Run
 ## 🙏 Credits
 
 - **Mochy Music** — realidkroo — https://github.com/realidkroo/mochy-music (GPL-3.0, dự án gốc)
-- **MilYan** — MilanVu (github.com/milanvudev), Minhhozhang
+- **MilYan** — MilanVu, Minhhozhang
 - Nguồn bên thứ ba mà app kết nối tới: YouTube Music, Deezer, Tidal, Spotify,
   Apple Music, LRCLIB, Musixmatch, NetEase, QQ Music, KuGou, Genius, YouLy+, SimpMusic.
   MilYan không lưu trữ hay phân phối nội dung của các dịch vụ này.
-
-MilYan là dự án không chính thức, không liên kết với YouTube, Google, Apple
-hay bất kỳ dịch vụ nào nó kết nối tới.
