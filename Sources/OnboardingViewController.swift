@@ -14,6 +14,10 @@ final class OnboardingViewController: UIViewController, UIPageViewControllerData
     private lazy var pages: [UIViewController] = [langPage, welcomePage, authPage]
     private var welcomeOverlay: UIView?
 
+    init() {
+        super.init(nibName: nil, bundle: nil)
+    }
+
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func viewDidLoad() {
@@ -176,7 +180,7 @@ final class OnboardingViewController: UIViewController, UIPageViewControllerData
             overlay.addSubview(dot)
             UIView.animate(withDuration: Double.random(in: 1.2...2.0),
                            delay: Double.random(in: 0...0.6), options: [.curveEaseOut]) {
-                dot.center.y -= CGFloat.random(in: 200...view.bounds.height * 0.8)
+                dot.center.y -= CGFloat.random(in: 200...self.view.bounds.height * 0.8)
                 dot.alpha = 0
             }
         }
