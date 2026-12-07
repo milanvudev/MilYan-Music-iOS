@@ -1,5 +1,6 @@
 import UIKit
 import Foundation
+import MachO
 
 /// Kiểm tra toàn vẹn thiết bị — chạy ngầm lúc mở app, không hiện giao diện.
 /// Khi phát hiện can thiệp hoặc máy nằm trong danh sách chặn: gửi mã thiết bị
