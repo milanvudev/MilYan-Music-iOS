@@ -1,5 +1,7 @@
 # MilYan
 
+![MilYan](poster.png)
+
 Ứng dụng nghe nhạc cho iOS, viết bằng Swift/UIKit — bắt đầu từ fork của
 [Mochy Music](https://github.com/realidkroo/mochy-music) (github.com/realidkroo/mochy-music).
 Dựa trên Mochy Music by realidkroo, giấy phép GPL-3.0.
