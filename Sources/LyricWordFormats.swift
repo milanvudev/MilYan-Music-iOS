@@ -127,19 +127,20 @@ enum LyricWordFormats {
         var result = [UInt8]()
         result.reserveCapacity(src.count * 8)
         var chunk = [UInt8](repeating: 0, count: 128 * 1024)
+        let outSize = chunk.count
         return src.withUnsafeBufferPointer { inPtr -> [UInt8]? in
             stream.next_in = UnsafeMutablePointer<Bytef>(mutating: inPtr.baseAddress)
             stream.avail_in = uInt(src.count)
             while stream.avail_in > 0 {
                 let status = chunk.withUnsafeMutableBufferPointer { outPtr -> Int32 in
                     stream.next_out = outPtr.baseAddress
-                    stream.avail_out = uInt(chunk.count)
+                    stream.avail_out = uInt(outSize)
                     return inflate(&stream, Z_NO_FLUSH)
                 }
-                result.append(contentsOf: chunk.prefix(chunk.count - Int(stream.avail_out)))
+                result.append(contentsOf: chunk.prefix(outSize - Int(stream.avail_out)))
                 if status == Z_STREAM_END { break }
                 if status != Z_OK && status != Z_BUF_ERROR { return nil }
-                if chunk.count - Int(stream.avail_out) == 0 && stream.avail_in > 0 { break }
+                if outSize - Int(stream.avail_out) == 0 && stream.avail_in > 0 { break }
             }
             return result.isEmpty ? nil : result
         }
