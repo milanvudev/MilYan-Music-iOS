@@ -509,6 +509,8 @@ extension LyricsService {
             guard let id = item["id"] as? Int, let name = item["name"] as? String, LyricsService.titleLike(name, title) else { continue }
             let ms = LyricsHTTP.number(item["duration"])
             if duration > 0 && ms > 0 && abs(ms / 1000 - duration) > 10 { continue }
+            // Kho TTML word-level AMLL (github.com/amll-dev/amll-ttml-db) khoá theo id NetEase — thử trước LRC thường.
+            if let r = LyricsService.ttmlFromAMLL(ncmId: id, duration: duration) { return r }
             guard let url = LyricsHTTP.url("https://music.163.com/api/song/lyric", [("id", String(id)), ("lv", "-1"), ("kv", "-1"), ("tv", "-1")]),
                   let lyric = LyricsHTTP.json(url, headers: headers) as? [String: Any],
                   let lrc = (lyric["lrc"] as? [String: Any])?["lyric"] as? String, !lrc.isEmpty else { continue }
@@ -516,6 +518,14 @@ extension LyricsService {
             if let r = LyricsService.build(lines, source: "NetEase", duration: duration) { return r }
         }
         return nil
+    }
+
+    /// TTML word-timing từ kho AMLL TTML DB, file đặt tên theo id bài NetEase.
+    /// Trả nil khi bài không có trong kho (404) hoặc file không parse được.
+    static func ttmlFromAMLL(ncmId: Int, duration: Double) -> LyricsResult? {
+        guard let url = URL(string: "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/ncm-lyrics/\(ncmId).ttml"),
+              let xml = LyricsHTTP.text(url), xml.contains("<tt") else { return nil }
+        return build(TTMLParser.parse(xml), source: "AMLL TTML", duration: duration)
     }
 
     // MARK: - 7. QQ Music
