@@ -18,6 +18,20 @@ final class SupabaseLoginViewController: UIViewController {
     private var signingUp = false
     private var busy = false
     private var primaryLabel: UILabel?
+    private var closeButton: UIButton?
+    private var laterButton: UIButton?
+    /// true = cổng bắt buộc (mở app chưa đăng nhập): ẩn "Để sau" và nút X.
+    var requiresLogin = false
+
+    func setRequiresLogin(_ value: Bool) {
+        requiresLogin = value
+        applyGateMode()
+    }
+
+    private func applyGateMode() {
+        closeButton?.isHidden = requiresLogin
+        laterButton?.isHidden = requiresLogin
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -40,6 +54,7 @@ final class SupabaseLoginViewController: UIViewController {
         close.tintColor = Theme.secondaryText
         close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         close.translatesAutoresizingMaskIntoConstraints = false
+        closeButton = close
         bar.addSubview(close)
 
         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
@@ -83,10 +98,13 @@ final class SupabaseLoginViewController: UIViewController {
             content.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
 
-        statusLabel.text = SupabaseAuth.shared.isSignedIn
-            ? L("Đã đăng nhập tài khoản MilYan.")
-            : L("Đăng nhập để đồng bộ tài khoản MilYan của bạn.")
+        statusLabel.text = requiresLogin
+            ? L("Đăng nhập để sử dụng MilYan.")
+            : (SupabaseAuth.shared.isSignedIn
+                ? L("Đã đăng nhập tài khoản MilYan.")
+                : L("Đăng nhập để đồng bộ tài khoản MilYan của bạn."))
         buildContent()
+        applyGateMode()
     }
 
     // MARK: - Nền: gradient + 2 quầng sáng accent
@@ -149,6 +167,7 @@ final class SupabaseLoginViewController: UIViewController {
     private func buildContent() {
         content.subviews.forEach { $0.removeFromSuperview() }
         SupabaseAuth.shared.isSignedIn ? buildSignedIn() : buildForm()
+        applyGateMode()
     }
 
     private func headerStack() -> UIStackView {
@@ -304,6 +323,7 @@ final class SupabaseLoginViewController: UIViewController {
         later.setTitleColor(Theme.secondaryText, for: .normal)
         later.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         later.translatesAutoresizingMaskIntoConstraints = false
+        laterButton = later
         content.addSubview(later)
 
         let width = view.bounds.width

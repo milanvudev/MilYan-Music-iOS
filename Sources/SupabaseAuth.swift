@@ -136,6 +136,55 @@ final class SupabaseAuth {
         }
     }
 
+    // MARK: - Duyệt tài khoản
+
+    enum ApprovalStatus { case approved, pending, unreachable }
+
+    /// Kiểm tra tài khoản đã được chủ app duyệt chưa (bảng profiles.approved).
+    /// Lần đầu thấy chưa có row thì tự tạo row pending. Lỗi mạng → .unreachable (fail-open).
+    /// completion gọi trên main thread.
+    func checkApproval(completion: @escaping (ApprovalStatus) -> Void) {
+        accessToken { [weak self] token in
+            guard let self = self, let token = token,
+                  let uid = self.currentSession()?.userId else {
+                DispatchQueue.main.async { completion(.unreachable) }
+                return
+            }
+            let q = uid.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? uid
+            var req = URLRequest(url: URL(string: SupabaseConfig.projectURL + "/rest/v1/profiles?user_id=eq.\(q)&select=approved")!)
+            req.setValue(SupabaseConfig.anonKey, forHTTPHeaderField: "apikey")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            URLSession.shared.dataTask(with: req) { data, resp, _ in
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+                if code == 200, let data = data,
+                   let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                    if let row = rows.first {
+                        DispatchQueue.main.async { completion((row["approved"] as? Bool) == true ? .approved : .pending) }
+                    } else {
+                        self.registerPendingProfile(userId: uid, token: token)
+                        DispatchQueue.main.async { completion(.pending) }
+                    }
+                } else {
+                    DispatchQueue.main.async { completion(.unreachable) }
+                }
+            }.resume()
+        }
+    }
+
+    /// Tạo row profiles pending cho user mới — RLS chỉ cho insert row của chính mình,
+    /// không cho user tự sửa cột approved.
+    private func registerPendingProfile(userId: String, token: String) {
+        guard let url = URL(string: SupabaseConfig.projectURL + "/rest/v1/profiles") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(SupabaseConfig.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["user_id": userId])
+        URLSession.shared.dataTask(with: req).resume()
+    }
+
     // MARK: - HTTP
 
     private func request(path: String, body: [String: String], needsAuth: Bool,

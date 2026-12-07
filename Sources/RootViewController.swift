@@ -123,6 +123,7 @@ final class RootViewController: UIViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(playerChanged), name: .playerStateChanged, object: nil)
         center.addObserver(self, selector: #selector(accentChanged), name: .accentChanged, object: nil)
+        center.addObserver(self, selector: #selector(authGateChanged), name: .supabaseAuthChanged, object: nil)
         center.addObserver(self, selector: #selector(playbackFailed(_:)), name: .playerFailed, object: nil)
         center.addObserver(self, selector: #selector(downloadFailed(_:)), name: .downloadFailed, object: nil)
         playerChanged()
@@ -145,6 +146,7 @@ final class RootViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
+        enforceGate()
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()
         adaptTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
@@ -223,6 +225,47 @@ final class RootViewController: UIViewController {
             if y <= top + 12 { self.requestCompact(false) }
             else if self.travel > 56 && y > top + 80 { self.requestCompact(true); self.travel = 0 }
             else if self.travel < -56 { self.requestCompact(false); self.travel = 0 }
+        }
+    }
+
+    // MARK: - Cổng tài khoản (đăng nhập bắt buộc + chủ app duyệt tay)
+
+    private var lastGateCheck = Date.distantPast
+
+    @objc private func authGateChanged() { enforceGate() }
+
+    /// Chưa đăng nhập → màn login bắt buộc (ẩn "Để sau"). Đã đăng nhập mà chưa
+    /// được duyệt → màn chờ duyệt tự kiểm tra lại. Lỗi mạng → fail-open, không chặn.
+    private func enforceGate() {
+        guard view.window != nil else { return }
+        if !SupabaseAuth.shared.isSignedIn {
+            // Đăng xuất từ màn chờ duyệt: gỡ màn đó rồi hiện login bắt buộc.
+            if presentedViewController is ApprovalGateViewController {
+                presentedViewController?.dismiss(animated: false) { [weak self] in
+                    self?.enforceGate()
+                }
+                return
+            }
+            if let login = presentedViewController as? SupabaseLoginViewController {
+                login.setRequiresLogin(true)
+                return
+            }
+            guard presentedViewController == nil else { return }
+            let vc = SupabaseLoginViewController()
+            vc.requiresLogin = true
+            vc.modalPresentationStyle = .fullScreen
+            present(vc, animated: true)
+            return
+        }
+        guard presentedViewController == nil || presentedViewController is ApprovalGateViewController else { return }
+        guard Date().timeIntervalSince(lastGateCheck) > 20 else { return }
+        lastGateCheck = Date()
+        SupabaseAuth.shared.checkApproval { [weak self] status in
+            guard let self = self, status == .pending,
+                  !(self.presentedViewController is ApprovalGateViewController) else { return }
+            let gate = ApprovalGateViewController()
+            gate.modalPresentationStyle = .fullScreen
+            self.present(gate, animated: true)
         }
     }
 
