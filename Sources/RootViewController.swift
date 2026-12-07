@@ -150,6 +150,13 @@ final class RootViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
+        // Onboarding 3 trang hiện một lần đầu — xong (đã đăng nhập) mới vào cổng tài khoản.
+        if !UserDefaults.standard.bool(forKey: "onboarding.done"), !DeviceGuard.isLocked,
+           presentedViewController == nil {
+            let ob = OnboardingViewController()
+            ob.modalPresentationStyle = .fullScreen
+            present(ob, animated: true)
+        }
         enforceGate()
         tabBar.adaptToBackdrop()
         adaptTimer?.invalidate()

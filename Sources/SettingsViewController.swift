@@ -448,7 +448,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     private func chooseLanguage() {
         let sheet = UIAlertController(title: L("Ngôn ngữ"), message: L("Áp dụng đầy đủ sau khi mở lại app."), preferredStyle: .actionSheet)
-        for lang in [AppLanguage.auto, .vietnamese, .english] {
+        for lang in [AppLanguage.auto, .vietnamese, .english, .chinese] {
             let title = (lang == Lang.setting ? "✓ " : "") + lang.title
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
                 Lang.setting = lang

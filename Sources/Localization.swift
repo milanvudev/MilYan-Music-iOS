@@ -5,12 +5,14 @@ enum AppLanguage: Int {
     case auto = 0
     case vietnamese = 1
     case english = 2
+    case chinese = 3
 
     var title: String {
         switch self {
         case .auto: return L("Tự động (theo hệ thống)")
         case .vietnamese: return "Tiếng Việt"
         case .english: return "English"
+        case .chinese: return "中文"
         }
     }
 }
@@ -21,14 +23,15 @@ enum Lang {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "ui.language") }
     }
 
-    /// Quyết định một lần khi mở app (đổi cài đặt thì áp dụng đầy đủ sau khi mở lại).
-    static let isVietnamese: Bool = {
+    /// Quyết định mỗi lần gọi — đổi ngôn ngữ trong onboarding áp dụng ngay,
+    /// không cần mở lại app. Tiếng Trung tạm dùng bảng English (chưa có bản dịch riêng).
+    static var isVietnamese: Bool {
         switch AppLanguage(rawValue: UserDefaults.standard.integer(forKey: "ui.language")) ?? .auto {
         case .vietnamese: return true
-        case .english: return false
+        case .english, .chinese: return false
         case .auto: return (Locale.preferredLanguages.first ?? "").lowercased().hasPrefix("vi")
         }
-    }()
+    }
 }
 
 /// Chuỗi giao diện: gốc là tiếng Việt, ngôn ngữ khác tra trong bảng dịch (không có thì giữ nguyên).
