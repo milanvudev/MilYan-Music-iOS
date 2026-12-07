@@ -1,11 +1,11 @@
-Version 0.18.21, package version 0.18.21.134, build 134, channel dev, commit f90890f
+Version 0.18.21, package version 0.18.21.135, build 135, channel dev, commit be6726f
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.09s
+    Finished `release` profile [optimized] target(s) in 4.36s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -55,133 +55,54 @@ Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngl
 326 |                 
 327 |                 // Răng bánh xe
 
-Sources/LyricWordFormats.swift:85:46: error: value of type 'Data' has no member 'decompressed'
- 83 |         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
- 84 |         // KRC nén zlib — NSData.decompressed(using: .zlib) có sẵn từ iOS 13.
- 85 |         guard let inflated = try? Data(body).decompressed(using: .zlib),
-    |                                              `- error: value of type 'Data' has no member 'decompressed'
- 86 |               inflated.count > 1,
- 87 |               let text = String(data: inflated.dropFirst(), encoding: .utf8) else { return nil }
+Sources/LyricWordFormats.swift:137:28: error: use of 'inflate' refers to instance method rather than global function 'inflate' in module 'zlib'
+135 |                     stream.next_out = outPtr.baseAddress
+136 |                     stream.avail_out = uInt(chunk.count)
+137 |                     return inflate(&stream, Z_NO_FLUSH)
+    |                            |- error: use of 'inflate' refers to instance method rather than global function 'inflate' in module 'zlib'
+    |                            `- note: use 'zlib.' to reference the global function in module 'zlib'
+138 |                 }
+139 |                 result.append(contentsOf: chunk.prefix(chunk.count - Int(stream.avail_out)))
 
-Sources/LyricWordFormats.swift:85:67: error: cannot infer contextual base in reference to member 'zlib'
- 83 |         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
- 84 |         // KRC nén zlib — NSData.decompressed(using: .zlib) có sẵn từ iOS 13.
- 85 |         guard let inflated = try? Data(body).decompressed(using: .zlib),
-    |                                                                   `- error: cannot infer contextual base in reference to member 'zlib'
- 86 |               inflated.count > 1,
- 87 |               let text = String(data: inflated.dropFirst(), encoding: .utf8) else { return nil }
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/usr/include/zlib.h:406:21: note: 'inflate' declared here
+ 404 | 
+ 405 | 
+ 406 | ZEXTERN int ZEXPORT inflate OF((z_streamp strm, int flush));
+     |                     `- note: 'inflate' declared here
+ 407 | /*
+ 408 |     inflate decompresses as much data as possible, and stops when the input
 
-Sources/LyricWordFormats.swift:118:47: error: value of type 'Data' has no member 'decompressed'
-116 |             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
-117 |         }
-118 |         guard let inflated = try? Data(bytes).decompressed(using: .zlib) else { return nil }
-    |                                               `- error: value of type 'Data' has no member 'decompressed'
-119 |         return String(data: inflated, encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
-120 |     }
-
-Sources/LyricWordFormats.swift:118:68: error: cannot infer contextual base in reference to member 'zlib'
-116 |             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
-117 |         }
-118 |         guard let inflated = try? Data(bytes).decompressed(using: .zlib) else { return nil }
-    |                                                                    `- error: cannot infer contextual base in reference to member 'zlib'
-119 |         return String(data: inflated, encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
-120 |     }
-
-Sources/LyricWordFormats.swift:227:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-225 |         left = f(right, schedule[15]) ^ left
-226 | 
-227 |         data[offset + 3] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-228 |             right, 7, 7, left, 7, 6, right, 15, 5, left, 15, 4,
-229 |             right, 23, 3, left, 23, 2, right, 31, 1, left, 31, 0))
-
-Sources/LyricWordFormats.swift:230:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-228 |             right, 7, 7, left, 7, 6, right, 15, 5, left, 15, 4,
-229 |             right, 23, 3, left, 23, 2, right, 31, 1, left, 31, 0))
-230 |         data[offset + 2] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-231 |             right, 6, 7, left, 6, 6, right, 14, 5, left, 14, 4,
-232 |             right, 22, 3, left, 22, 2, right, 30, 1, left, 30, 0))
-
-Sources/LyricWordFormats.swift:233:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-231 |             right, 6, 7, left, 6, 6, right, 14, 5, left, 14, 4,
-232 |             right, 22, 3, left, 22, 2, right, 30, 1, left, 30, 0))
-233 |         data[offset + 1] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-234 |             right, 5, 7, left, 5, 6, right, 13, 5, left, 13, 4,
-235 |             right, 21, 3, left, 21, 2, right, 29, 1, left, 29, 0))
-
-Sources/LyricWordFormats.swift:236:42: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-234 |             right, 5, 7, left, 5, 6, right, 13, 5, left, 13, 4,
-235 |             right, 21, 3, left, 21, 2, right, 29, 1, left, 29, 0))
-236 |         data[offset] = UInt8(bitPattern: byteOf(
-    |                                          `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-237 |             right, 4, 7, left, 4, 6, right, 12, 5, left, 12, 4,
-238 |             right, 20, 3, left, 20, 2, right, 28, 1, left, 28, 0))
-
-Sources/LyricWordFormats.swift:239:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-237 |             right, 4, 7, left, 4, 6, right, 12, 5, left, 12, 4,
-238 |             right, 20, 3, left, 20, 2, right, 28, 1, left, 28, 0))
-239 |         data[offset + 7] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-240 |             right, 3, 7, left, 3, 6, right, 11, 5, left, 11, 4,
-241 |             right, 19, 3, left, 19, 2, right, 27, 1, left, 27, 0))
-
-Sources/LyricWordFormats.swift:242:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-240 |             right, 3, 7, left, 3, 6, right, 11, 5, left, 11, 4,
-241 |             right, 19, 3, left, 19, 2, right, 27, 1, left, 27, 0))
-242 |         data[offset + 6] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-243 |             right, 2, 7, left, 2, 6, right, 10, 5, left, 10, 4,
-244 |             right, 18, 3, left, 18, 2, right, 26, 1, left, 26, 0))
-
-Sources/LyricWordFormats.swift:245:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-243 |             right, 2, 7, left, 2, 6, right, 10, 5, left, 10, 4,
-244 |             right, 18, 3, left, 18, 2, right, 26, 1, left, 26, 0))
-245 |         data[offset + 5] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-246 |             right, 1, 7, left, 1, 6, right, 9, 5, left, 9, 4,
-247 |             right, 17, 3, left, 17, 2, right, 25, 1, left, 25, 0))
-
-Sources/LyricWordFormats.swift:248:46: error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-246 |             right, 1, 7, left, 1, 6, right, 9, 5, left, 9, 4,
-247 |             right, 17, 3, left, 17, 2, right, 25, 1, left, 25, 0))
-248 |         data[offset + 4] = UInt8(bitPattern: byteOf(
-    |                                              `- error: cannot convert value of type 'QqDes.I' (aka 'Int32') to expected argument type 'Int8'
-249 |             right, 0, 7, left, 0, 6, right, 8, 5, left, 8, 4,
-250 |             right, 16, 3, left, 16, 2, right, 24, 1, left, 24, 0))
-
-Sources/LyricWordFormats.swift:278:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
-276 |         ]
-277 |         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
-278 |             | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
+Sources/LyricWordFormats.swift:304:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
+302 |         ]
+303 |         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
+304 |             | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
     |                                                     `- error: cannot convert value of type 'Int32' to expected argument type 'Int'
-279 |             | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
-280 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
+305 |             | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
+306 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
 
-Sources/LyricWordFormats.swift:279:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
-277 |         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
-278 |             | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
-279 |             | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
+Sources/LyricWordFormats.swift:305:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
+303 |         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
+304 |             | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
+305 |             | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
     |                                                     `- error: cannot convert value of type 'Int32' to expected argument type 'Int'
-280 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
-281 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
+306 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
+307 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
 
-Sources/LyricWordFormats.swift:282:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
-280 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
-281 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
-282 |             | (sbox6[sBoxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))] << 8)
+Sources/LyricWordFormats.swift:308:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
+306 |             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
+307 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
+308 |             | (sbox6[sBoxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))] << 8)
     |                                                     `- error: cannot convert value of type 'Int32' to expected argument type 'Int'
-283 |             | (sbox7[sBoxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))] << 4)
-284 |             | sbox8[sBoxBit(Int(lrg[5] & 0x3F))]
+309 |             | (sbox7[sBoxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))] << 4)
+310 |             | sbox8[sBoxBit(Int(lrg[5] & 0x3F))]
 
-Sources/LyricWordFormats.swift:283:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
-281 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
-282 |             | (sbox6[sBoxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))] << 8)
-283 |             | (sbox7[sBoxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))] << 4)
+Sources/LyricWordFormats.swift:309:53: error: cannot convert value of type 'Int32' to expected argument type 'Int'
+307 |             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
+308 |             | (sbox6[sBoxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))] << 8)
+309 |             | (sbox7[sBoxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))] << 4)
     |                                                     `- error: cannot convert value of type 'Int32' to expected argument type 'Int'
-284 |             | sbox8[sBoxBit(Int(lrg[5] & 0x3F))]
-285 |         result = bitNumIntL(result, 15, 0) | bitNumIntL(result, 6, 1)
+310 |             | sbox8[sBoxBit(Int(lrg[5] & 0x3F))]
+311 |         result = bitNumIntL(result, 15, 0) | bitNumIntL(result, 6, 1)
 
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
