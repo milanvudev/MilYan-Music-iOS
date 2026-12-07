@@ -465,3 +465,4 @@ extension RootViewController: UINavigationControllerDelegate {
         tabBar.adaptToBackdrop()
     }
 }
+
