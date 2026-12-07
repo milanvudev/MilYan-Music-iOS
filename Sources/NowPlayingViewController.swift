@@ -721,7 +721,7 @@ final class NowPlayingViewController: UIViewController {
         } else {
             timeChanged()
         }
-        if isLandscape { landscapeOverride() }
+        if isLandscape && !inSetLandscape { landscapeOverride() }
         refreshHidesPast()
         scheduleIdle()
     }
@@ -736,9 +736,15 @@ final class NowPlayingViewController: UIViewController {
         }
     }
 
+    /// Đang trong setLandscape — apply() không được reset chrome về 0 ngay,
+    /// để hiệu ứng mờ dần khi xoay chạy được.
+    private var inSetLandscape = false
+
     private func setLandscape(_ on: Bool) {
         guard on != isLandscape else { return }
         isLandscape = on
+        inSetLandscape = true
+        defer { inSetLandscape = false }
         LyricCell.landscape = on
         dragZone.isUserInteractionEnabled = !on   // vùng kéo xuống chắn mất các nút phía trên khi xoay ngang
         view.bringSubviewToFront(stage)
@@ -764,18 +770,33 @@ final class NowPlayingViewController: UIViewController {
             }
             syncStage()
             refreshStatsAlternation()
-            UIView.animate(withDuration: 0.3) { self.stage.alpha = 1 }
-        } else {
+            // Hiệu ứng vào ngang: stage nảy từ nhỏ, chrome dọc mờ dần đi.
             stage.alpha = 0
-            stage.isHidden = true
+            stage.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+            landscapeOverride(animated: true)
+            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.8,
+                           initialSpringVelocity: 0.4, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.stage.alpha = 1
+                self.stage.transform = .identity
+            })
+        } else {
             refreshStatsAlternation()
             lyricsView.isUserInteractionEnabled = true   // panel ngang có thể đang khoá tương tác lời
             updateLyricsFrame()
             view.layoutIfNeeded()
-            apply(mode: modeBeforeLandscape, animated: false)
+            apply(mode: modeBeforeLandscape, animated: true)
             lyricsView.reloadStyle()
             DispatchQueue.main.async { [weak self] in self?.lyricsView.reloadStyle() }
             for v in chromeTop + chromeBottom { v.isUserInteractionEnabled = true }
+            // Hiệu ứng về dọc: stage co nhỏ + mờ dần rồi ẩn, bố cục dọc hiện lại.
+            stage.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+            UIView.animate(withDuration: 0.38, delay: 0, options: [.curveEaseIn, .allowUserInteraction], animations: {
+                self.stage.alpha = 0
+                self.stage.transform = CGAffineTransform(scaleX: 0.88, y: 0.88)
+            }, completion: { _ in
+                self.stage.isHidden = true
+                self.stage.transform = .identity
+            })
         }
         refreshHidesPast()
         scheduleIdle()
@@ -791,19 +812,28 @@ final class NowPlayingViewController: UIViewController {
     }
 
     /// Xoay ngang: ẩn mọi thứ của bố cục dọc, chỉ để nền màu, lời và bảng điều khiển bên trái.
-    private func landscapeOverride() {
-        mediaView.alpha = 0
-        bandBlur.alpha = 0
-        bandShade.alpha = 0
-        topShade.alpha = 0
-        infoA.alpha = 0
-        infoB.alpha = 0
-        (chromeTop + chromeBottom).forEach { $0.alpha = 0; $0.isUserInteractionEnabled = false }
+    /// `animated` = true khi đang xoay máy: chrome mờ dần thay vì tắt cụt.
+    private func landscapeOverride(animated: Bool = false) {
+        let chrome = portraitChrome
+        let fade = {
+            chrome.forEach { $0.alpha = 0 }
+            (self.chromeTop + self.chromeBottom).forEach { $0.isUserInteractionEnabled = false }
+        }
+        if animated {
+            UIView.animate(withDuration: 0.4, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { fade() }
+        } else {
+            fade()
+        }
         fluidView.setReveal(.full, animated: false)
         fluidView.alpha = 1
         lyricsView.alpha = 1
         lyricsView.anchorFraction = 0.33
         lyricsView.immersive = false
+    }
+
+    /// Các lớp thuộc bố cục dọc — mờ đi khi sang ngang, hiện lại khi về dọc.
+    private var portraitChrome: [UIView] {
+        [mediaView, bandBlur, bandShade, topShade, infoA, infoB] + chromeTop + chromeBottom
     }
 
     private func syncStage() {
