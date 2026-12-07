@@ -1818,3 +1818,14 @@ final class FluidBackgroundView: UIView {
         CATransaction.commit()
     }
 }
+
+extension LyricsService {
+    /// Nạp lời từ file TTML: parse → cache + lưu kèm meta bài hát (offline dùng lại được).
+    @discardableResult
+    func importTTML(_ xml: String, for videoId: String) -> LyricsResult? {
+        guard let result = TTML.parse(xml), !result.synced.isEmpty else { return nil }
+        lock.lock(); cache[videoId] = result; lock.unlock()
+        DownloadStore.update(videoId) { $0.lyrics = result.stored }
+        return result
+    }
+}

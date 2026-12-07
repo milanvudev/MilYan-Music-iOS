@@ -1400,6 +1400,19 @@ final class NowPlayingViewController: UIViewController {
             let nav = GlassNavigationController(rootViewController: SongInfoViewController(song: song))
             self?.present(nav, animated: true, completion: nil)
         })
+        sheet.addAction(UIAlertAction(title: L("Nhập lời TTML…"), style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            self.dismiss(animated: true) {
+                TTMLImporter.present(from: self, videoId: song.videoId) { ok in
+                    guard ok, let result = LyricsService.shared.cached(song.videoId) else {
+                        if !ok { Toast.show(L("File không hợp lệ hoặc không có lời")) }
+                        return
+                    }
+                    self.lyricsView.show(result)
+                    Toast.show(L("Đã nạp lời TTML"))
+                }
+            }
+        })
         if let artistId = song.artistId, !artistId.isEmpty {
             sheet.addAction(UIAlertAction(title: L("Xem nghệ sĩ"), style: .default) { [weak self] _ in
                 guard let self = self else { return }

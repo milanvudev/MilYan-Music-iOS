@@ -597,7 +597,10 @@ enum EnglishStrings {
 "URL Supabase không hợp lệ": "Invalid Supabase URL",
 "Phản hồi không đọc được": "Couldn't read the response",
 "Phản hồi thiếu thông tin phiên": "Response missing session info",
-"Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot.": "Your MilYan account signs in via Supabase. 'Open YouTube' helps verify when YouTube suspects a bot."
+"Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot.": "Your MilYan account signs in via Supabase. 'Open YouTube' helps verify when YouTube suspects a bot.",
+"Nhập lời TTML…": "Import TTML lyrics…",
+"Đã nạp lời TTML": "TTML lyrics loaded",
+"File không hợp lệ hoặc không có lời": "Invalid file or no lyrics found"
 }
 """#
 }
