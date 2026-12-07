@@ -196,6 +196,8 @@ final class NowPlayingViewController: UIViewController {
     private let deviceButton = ControlButton(type: .custom)
     private let routePicker = AVRoutePickerView()
     private let queueButton = ControlButton(type: .custom)
+    /// Tên thiết bị tai nghe đang cắm/nghe — ghi nhỏ ở dưới cùng màn hình.
+    private let routeLabel = UILabel()
 
     private var chromeTop: [UIView] = []
     private var chromeBottom: [UIView] = []
@@ -264,6 +266,7 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
         center.addObserver(self, selector: #selector(hapticsStatusChanged), name: .appleHapticsStatusChanged, object: nil)
+        center.addObserver(self, selector: #selector(audioRouteChanged), name: AVAudioSession.routeChangeNotification, object: nil)
         stateChanged()
         beatRing.attach(behind: playButton, padding: 16)
         apply(mode: .cover, animated: false)
@@ -286,6 +289,7 @@ final class NowPlayingViewController: UIViewController {
         super.viewWillAppear(animated)
         OrientationPolicy.allowLandscape = true
         refreshHidesPast()
+        updateRouteLabel()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -358,6 +362,7 @@ final class NowPlayingViewController: UIViewController {
         backFill.contentMode = .scaleAspectFill
         backFill.clipsToBounds = true
         backFill.backgroundColor = UIColor(white: 0.06, alpha: 1)
+        backFill.isHidden = true
         mediaView.addSubview(backFill)
         mediaView.addSubview(artView)
         artFade.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
@@ -507,6 +512,14 @@ final class NowPlayingViewController: UIViewController {
                         nextButton, repeatButton, lyricsButton, deviceButton, routePicker, queueButton]
         chromeBottom.forEach { view.addSubview($0) }
 
+        // Nhãn thiết bị phát (tai nghe) — dòng nhỏ sát đáy, chỉ hiện khi cắm tai nghe/BT.
+        routeLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        routeLabel.textColor = UIColor(white: 1, alpha: 0.55)
+        routeLabel.textAlignment = .center
+        routeLabel.isHidden = true
+        routeLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(routeLabel)
+
         let guide = view.safeAreaLayoutGuide
         let side: CGFloat = 30
         func ratio(_ v: UIView, _ m: CGFloat) -> NSLayoutConstraint {
@@ -612,7 +625,11 @@ final class NowPlayingViewController: UIViewController {
             routePicker.centerXAnchor.constraint(equalTo: deviceButton.centerXAnchor),
             routePicker.centerYAnchor.constraint(equalTo: deviceButton.centerYAnchor),
             routePicker.widthAnchor.constraint(equalToConstant: 8),
-            routePicker.heightAnchor.constraint(equalToConstant: 8)
+            routePicker.heightAnchor.constraint(equalToConstant: 8),
+
+            routeLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            routeLabel.centerYAnchor.constraint(equalTo: guide.bottomAnchor, constant: -62),
+            routeLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
         ])
 
         let panA = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
@@ -833,7 +850,7 @@ final class NowPlayingViewController: UIViewController {
 
     /// Các lớp thuộc bố cục dọc — mờ đi khi sang ngang, hiện lại khi về dọc.
     private var portraitChrome: [UIView] {
-        [mediaView, bandBlur, bandShade, topShade, infoA, infoB] + chromeTop + chromeBottom
+        [mediaView, bandBlur, bandShade, topShade, infoA, infoB, routeLabel] + chromeTop + chromeBottom
     }
 
     private func syncStage() {
@@ -860,6 +877,22 @@ final class NowPlayingViewController: UIViewController {
         if let d = s.duration, !d.isEmpty { text += " · " + d }
         stage.nextLabel.text = text
         stage.nextLabel.isHidden = false
+    }
+
+    /// Đọc route âm thanh hiện tại: đang nghe qua tai nghe/loa BT thì hiện tên thiết bị
+    /// ở dòng nhỏ dưới cùng; loa ngoài/thú tính thì ẩn.
+    @objc private func audioRouteChanged() { updateRouteLabel() }
+
+    private func updateRouteLabel() {
+        let headphoneTypes: [AVAudioSession.Port] = [.headphones, .bluetoothA2DP, .bluetoothLE,
+                                                     .bluetoothHFP, .usbAudio]
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first,
+              headphoneTypes.contains(port.portType) else {
+            routeLabel.isHidden = true
+            return
+        }
+        routeLabel.text = port.portName
+        routeLabel.isHidden = false
     }
 
     @objc private func closeTapped() {
@@ -1155,73 +1188,40 @@ final class NowPlayingViewController: UIViewController {
         if ended { engine.seek(to: value * total) }
     }
 
-    /// Có video động/ảnh động thì dùng làm nền; không có thì giữ ảnh bìa.
-    /// Hỗ trợ: Canvas Spotify (nhạc có Canvas).
+    /// Nền động chỉ còn Canvas Spotify (khi đã đăng nhập Spotify).
+    /// Đã gỡ MV YouTube — bài không có Canvas thì giữ ảnh bìa tĩnh, không phóng to.
     private func refreshVideo() {
         // Chờ màn hình hiện xong mới tải/giải mã video để hiệu ứng mở không bị giật.
         guard didAppearOnce else { return }
         let engine = PlayerEngine.shared
-        guard AppSettings.videoBackdrop, let song = engine.currentSong else {
+        guard AppSettings.videoBackdrop, SpotifyCanvas.isConfigured,
+              let song = engine.currentSong else {
             hasVideoBackdrop = false
             updateBackdropFill()
             if video.key != nil { video.stop() }
             return
         }
-        // Làm nóng MV của bài kế tiếp trong lúc bài hiện tại đang phát —
-        // tới lúc chuyển bài thì link đã sẵn, video lên gần như tức thì.
-        let q = engine.queue, i = engine.index
-        if i + 1 < q.count, q[i + 1].videoId != song.videoId {
-            MusicVideoResolver.shared.request(q[i + 1]) { _ in }
-        }
-        // Canvas của Spotify (nếu đã nhập sp_dc và bài có Canvas).
-        var canvasPending = false
-        if SpotifyCanvas.isConfigured {
-            let state = SpotifyCanvas.shared.cached(song.videoId)
-            if let known = state {
-                if let url = known {
-                    playVideo(url: url, ua: LyricsHTTP.browserUA, key: song.videoId + "|canvas|" + url.absoluteString, position: 0, loop: true)
-                    return
-                }
+        let state = SpotifyCanvas.shared.cached(song.videoId)
+        if let known = state {
+            if let url = known {
+                playVideo(url: url, ua: LyricsHTTP.browserUA, key: song.videoId + "|canvas|" + url.absoluteString, position: 0, loop: true)
             } else {
-                SpotifyCanvas.shared.request(song, duration: engine.duration) { [weak self] _ in
-                    guard PlayerEngine.shared.currentSong == song else { return }
-                    self?.refreshVideo()
-                }
-                canvasPending = true
+                hasVideoBackdrop = false
+                updateBackdropFill()
+                if video.key != nil { video.stop() }
             }
-        }
-        // Đang chờ hỏi Canvas: chưa tải MV vội, tránh load 2 lần.
-        if canvasPending { if video.key != nil { video.stop() }; return }
-        // Tìm MV chính thức trên YouTube (entry YouTube Music thường chỉ là bản Topic ảnh tĩnh).
-        let mvState = MusicVideoResolver.shared.cached(song.videoId)
-        if let known = mvState {
-            if let mv = known {
-                playVideo(url: mv.url, ua: mv.userAgent, key: song.videoId + "|mvyt|" + mv.url.absoluteString, position: engine.livePosition)
-                return
-            }
-        } else {
-            MusicVideoResolver.shared.request(song) { [weak self] _ in
-                guard PlayerEngine.shared.currentSong == song else { return }
-                self?.refreshVideo()
-            }
-            if video.key != nil { video.stop() }
             return
         }
-        // Cuối cùng: luồng video đi kèm link phát (MV thật hoặc bản Topic).
-        if let stream = engine.streamInfo, let mv = stream.videoURL {
-            playVideo(url: mv, ua: stream.userAgent, key: song.videoId + "|mv|" + mv.absoluteString, position: engine.livePosition)
-            return
+        SpotifyCanvas.shared.request(song, duration: engine.duration) { [weak self] _ in
+            guard PlayerEngine.shared.currentSong == song else { return }
+            self?.refreshVideo()
         }
-        // Cuối cùng mới giữ ảnh bìa.
-        hasVideoBackdrop = false
-        updateBackdropFill()
         if video.key != nil { video.stop() }
     }
 
-    /// Bài không có video thì ẩn lớp bìa mờ phủ kín màn hình — ảnh vuông giữ nguyên nét,
-    /// không bị kéo giãn thành mảng mờ như "phóng to". Tắt hẳn tính năng video thì giữ nguyên nền mờ cũ.
+    /// Ảnh bìa luôn là nền tĩnh vuông nét — không còn nền mờ phóng to.
     private func updateBackdropFill() {
-        backFill.isHidden = AppSettings.videoBackdrop && !hasVideoBackdrop
+        backFill.isHidden = true
     }
 
     /// Phát video nền cho một key; key đã chết (link bị throttle) thì rơi về ảnh bìa luôn.
