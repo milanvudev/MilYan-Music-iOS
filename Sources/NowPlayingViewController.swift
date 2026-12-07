@@ -444,35 +444,10 @@ final class NowPlayingViewController: UIViewController {
         moreGlass.translatesAutoresizingMaskIntoConstraints = false
         moreGlass.iconView.image = Icons.more(20)
         moreGlass.onTap = { [weak self] in self?.moreTapped() }
-        artistGlass.translatesAutoresizingMaskIntoConstraints = false
-        artistGlass.iconView.image = Icons.person(20)
-        artistGlass.onTap = { [weak self] in self?.openArtist() }
-        dlGlass.translatesAutoresizingMaskIntoConstraints = false
-        dlGlass.iconView.image = Icons.sfsymbol("arrow.down.circle", size: 17) ?? Icons.download(17)
-        dlGlass.onTap = { [weak self] in self?.downloadTapped() }
-        listGlass.translatesAutoresizingMaskIntoConstraints = false
-        listGlass.iconView.image = Icons.sfsymbol("text.badge.plus", size: 17) ?? Icons.plus(17)
-        listGlass.onTap = { [weak self] in self?.playlistTapped() }
-        hapticsGlass.translatesAutoresizingMaskIntoConstraints = false
-        hapticsGlass.iconView.image = Icons.sfsymbol("waveform", size: 17) ?? Icons.music(17)
-        hapticsGlass.onTap = { [weak self] in self?.hapticsTapped() }
-        // Thanh karaoke dọc: thanh mảnh 4pt + nút kéo 16pt, cao 120pt.
-        karaokeBar.backgroundColor = UIColor(white: 1, alpha: 0.2)
-        karaokeBar.layer.cornerRadius = 2
-        karaokeBar.clipsToBounds = true
-        karaokeBar.translatesAutoresizingMaskIntoConstraints = false
-        karaokeKnob.backgroundColor = Theme.accent
-        karaokeKnob.layer.cornerRadius = 8
-        karaokeKnob.layer.shadowColor = UIColor.black.cgColor
-        karaokeKnob.layer.shadowOpacity = 0.3
-        karaokeKnob.layer.shadowRadius = 2
-        karaokeKnob.layer.shadowOffset = CGSize(width: 0, height: 1)
-        karaokeKnob.translatesAutoresizingMaskIntoConstraints = false
-        karaokeBar.addSubview(karaokeKnob)
-        karaokePan = UIPanGestureRecognizer(target: self, action: #selector(karaokePanned(_:)))
-        karaokeBar.addGestureRecognizer(karaokePan!)
-        [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar].forEach { view.addSubview($0) }
-        chromeTop = [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar]
+        // Thanh trên cùng chỉ còn: mũi tên quay lại + nút ⋯.
+        // (Nghệ sĩ chạm vào tên bài hát; tải xuống/playlist/điều khiển nằm trong menu ⋯.)
+        [chevron, moreGlass].forEach { view.addSubview($0) }
+        chromeTop = [chevron, moreGlass]
 
         // Tiến trình.
         progress.translatesAutoresizingMaskIntoConstraints = false
@@ -539,29 +514,6 @@ final class NowPlayingViewController: UIViewController {
             chevron.topAnchor.constraint(equalTo: guide.topAnchor, constant: 6),
             chevron.widthAnchor.constraint(equalToConstant: 40),
             chevron.heightAnchor.constraint(equalToConstant: 40),
-            artistGlass.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 8),
-            artistGlass.topAnchor.constraint(equalTo: chevron.topAnchor),
-            artistGlass.widthAnchor.constraint(equalToConstant: 40),
-            artistGlass.heightAnchor.constraint(equalToConstant: 40),
-            dlGlass.leadingAnchor.constraint(equalTo: artistGlass.trailingAnchor, constant: 8),
-            dlGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            dlGlass.widthAnchor.constraint(equalToConstant: 32),
-            dlGlass.heightAnchor.constraint(equalToConstant: 32),
-            listGlass.leadingAnchor.constraint(equalTo: dlGlass.trailingAnchor, constant: 6),
-            listGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            listGlass.widthAnchor.constraint(equalToConstant: 32),
-            listGlass.heightAnchor.constraint(equalToConstant: 32),
-            hapticsGlass.trailingAnchor.constraint(equalTo: moreGlass.leadingAnchor, constant: -8),
-            hapticsGlass.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            hapticsGlass.widthAnchor.constraint(equalToConstant: 32),
-            hapticsGlass.heightAnchor.constraint(equalToConstant: 32),
-            karaokeBar.leadingAnchor.constraint(equalTo: hapticsGlass.trailingAnchor, constant: 8),
-            karaokeBar.centerYAnchor.constraint(equalTo: chevron.centerYAnchor),
-            karaokeBar.widthAnchor.constraint(equalToConstant: 4),
-            karaokeBar.heightAnchor.constraint(equalToConstant: 120),
-            karaokeKnob.centerXAnchor.constraint(equalTo: karaokeBar.centerXAnchor),
-            karaokeKnob.widthAnchor.constraint(equalToConstant: 16),
-            karaokeKnob.heightAnchor.constraint(equalToConstant: 16),
             moreGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
             moreGlass.topAnchor.constraint(equalTo: chevron.topAnchor),
             moreGlass.widthAnchor.constraint(equalToConstant: 32),
@@ -694,7 +646,7 @@ final class NowPlayingViewController: UIViewController {
         let chromeViews = chromeTop + chromeBottom
         if new != .immersive { chromeViews.forEach { $0.isUserInteractionEnabled = true } }
         // Back + nghệ sĩ + haptics + karaoke luôn hiện — chỉ ẩn contextPill khi immersive.
-        let alwaysVisible: [UIView] = [chevron, artistGlass, dlGlass, listGlass, moreGlass, hapticsGlass, karaokeBar]
+        let alwaysVisible: [UIView] = [chevron, moreGlass]
         fluidView.setReveal(lyr ? .full : .band, animated: animated)
         if lyr { video.pause() }   // lời phủ kín thì không cần giải mã video phía sau
         let changes = {
@@ -1370,7 +1322,7 @@ final class NowPlayingViewController: UIViewController {
     /// Nút playlist trên hàng trên: mở bảng thêm vào playlist / chia sẻ.
     @objc private func playlistTapped() {
         guard let song = PlayerEngine.shared.currentSong else { return }
-        SongActions.present(for: song, from: self, sourceView: listGlass)
+        SongActions.present(for: song, from: self, sourceView: moreGlass)
     }
 
     // MARK: - Menu ⋯ (action sheet cũ cho iOS 12.2)
@@ -1383,17 +1335,10 @@ final class NowPlayingViewController: UIViewController {
         sheet.addAction(UIAlertAction(title: engine.sleepEnd != nil ? L("Hẹn giờ tắt (đang bật)…") : L("Hẹn giờ tắt nhạc…"), style: .default) { [weak self] _ in
             self?.sleepTapped()
         })
-        sheet.addAction(UIAlertAction(title: ReverbSettings.enabled ? L("Reverb (đang bật)…") : "Reverb…", style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            ReverbPanelViewController.present(from: self)
-        })
         sheet.addAction(UIAlertAction(title: L("Bộ chỉnh âm (EQ)…"), style: .default) { [weak self] _ in
             guard let self = self else { return }
             let nav = GlassNavigationController(rootViewController: EqualizerViewController())
             self.present(nav, animated: true, completion: nil)
-        })
-        sheet.addAction(UIAlertAction(title: L("Thiết bị phát (AirPlay)…"), style: .default) { [weak self] _ in
-            self?.showRoutePicker()
         })
         let manager = DownloadManager.shared
         if manager.isActive(song.videoId) {
@@ -1407,37 +1352,6 @@ final class NowPlayingViewController: UIViewController {
         sheet.addAction(UIAlertAction(title: L("Thêm vào playlist, chia sẻ…"), style: .default) { [weak self] _ in
             guard let self = self else { return }
             SongActions.present(for: song, from: self, sourceView: self.moreGlass)
-        })
-        sheet.addAction(UIAlertAction(title: L("Thông tin bài hát"), style: .default) { [weak self] _ in
-            let nav = GlassNavigationController(rootViewController: SongInfoViewController(song: song))
-            self?.present(nav, animated: true, completion: nil)
-        })
-        sheet.addAction(UIAlertAction(title: L("Nhập lời TTML…"), style: .default) { [weak self] _ in
-            guard let self = self else { return }
-            self.dismiss(animated: true) {
-                TTMLImporter.present(from: self, videoId: song.videoId) { ok in
-                    guard ok, let result = LyricsService.shared.cached(song.videoId) else {
-                        if !ok { Toast.show(L("File không hợp lệ hoặc không có lời")) }
-                        return
-                    }
-                    self.lyricsView.show(result)
-                    Toast.show(L("Đã nạp lời TTML"))
-                }
-            }
-        })
-        if let artistId = song.artistId, !artistId.isEmpty {
-            sheet.addAction(UIAlertAction(title: L("Xem nghệ sĩ"), style: .default) { [weak self] _ in
-                guard let self = self else { return }
-                self.dismiss(animated: true) {
-                    MusicPageViewController.present(artist: song.artist, id: artistId, from: UIApplication.shared.keyWindow?.rootViewController ?? self)
-                }
-            })
-        }
-        sheet.addAction(UIAlertAction(title: Lf("Độ đậm lời: %@…", RoundedFont.titles[AppSettings.lyricWeight]), style: .default) { [weak self] _ in
-            self?.showWeightPanel()
-        })
-        sheet.addAction(UIAlertAction(title: Lf("Làm mờ nền: %@…", AppSettings.playerBlur.title), style: .default) { [weak self] _ in
-            self?.blurTapped()
         })
         sheet.addAction(UIAlertAction(title: hapticsMenuTitle(for: song), style: .default) { [weak self] _ in
             self?.chooseSongHaptics(song)
