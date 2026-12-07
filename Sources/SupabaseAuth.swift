@@ -151,6 +151,8 @@ final class SupabaseAuth {
                 return
             }
             let q = uid.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? uid
+            let email = self.currentSession()?.email ?? ""
+            self.syncProfile(userId: uid, email: email)
             var req = URLRequest(url: URL(string: SupabaseConfig.projectURL + "/rest/v1/profiles?user_id=eq.\(q)&select=approved")!)
             req.setValue(SupabaseConfig.anonKey, forHTTPHeaderField: "apikey")
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -161,7 +163,7 @@ final class SupabaseAuth {
                     if let row = rows.first {
                         DispatchQueue.main.async { completion((row["approved"] as? Bool) == true ? .approved : .pending) }
                     } else {
-                        self.registerPendingProfile(userId: uid, token: token)
+                        self.syncProfile(userId: uid, email: email, force: true)
                         DispatchQueue.main.async { completion(.pending) }
                     }
                 } else {
@@ -171,17 +173,23 @@ final class SupabaseAuth {
         }
     }
 
-    /// Tạo row profiles pending cho user mới — RLS chỉ cho insert row của chính mình,
-    /// không cho user tự sửa cột approved.
-    private func registerPendingProfile(userId: String, token: String) {
+    private var syncedProfileUid: String?
+
+    /// Ghi email vào profiles (merge theo user_id) — để chủ app thấy gmail
+    /// trong Table Editor. Chạy một lần mỗi phiên; force=true luôn gửi.
+    private func syncProfile(userId: String, email: String, force: Bool = false) {
+        guard force || syncedProfileUid != userId else { return }
+        syncedProfileUid = userId
         guard let url = URL(string: SupabaseConfig.projectURL + "/rest/v1/profiles") else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(SupabaseConfig.anonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["user_id": userId])
+        req.setValue("Bearer \(currentSession()?.accessToken ?? "")", forHTTPHeaderField: "Authorization")
+        req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
+        var body: [String: Any] = ["user_id": userId]
+        if !email.isEmpty { body["email"] = email }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         URLSession.shared.dataTask(with: req).resume()
     }
 
