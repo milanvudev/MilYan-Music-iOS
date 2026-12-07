@@ -5,8 +5,8 @@ import UIKit
 /// không phải bí mật. Điền URL project + anon key từ Supabase Dashboard
 /// → Project Settings → API.
 enum SupabaseConfig {
-    static let projectURL = "https://YOUR-PROJECT.supabase.co"
-    static let anonKey = "YOUR-ANON-KEY"
+    static let projectURL = "https://kprezspkqxistuwmqnxw.supabase.co"
+    static let anonKey = "sb_publishable_JAUfZKBb2d8MGinydgiPdA_Fh7u6uJh"
 }
 
 /// Phiên Supabase Auth (email + password) qua REST API — không cần SDK.
