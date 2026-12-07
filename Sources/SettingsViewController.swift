@@ -106,16 +106,13 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot."), rows: [.googleAccount, .verifyYouTube])]
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount])]
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language]),
-            Section(title: L("Âm thanh"), footer: L("\"Tự động\" chọn mức cao nhất nguồn đó có. \"MP3\"/\"Lossless\"/\"Hi-Res\" áp dụng cho nguồn phát trực tiếp (Deezer, Tidal); YouTube Music chỉ có âm thanh nén nên vẫn dùng mức cao nhất/tiết kiệm. Nguồn không có đúng mức sẽ tự xuống mức gần nhất. Áp dụng từ bài kế tiếp."),
-                    rows: [.quality, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop, .glassFX]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .importList, .advanced]),
-            Section(title: L("Bộ nhớ"), footer: nil, rows: [.downloadsInfo, .clearDownloads, .clearHistory]),
-            Section(title: L("Dữ liệu"), footer: L("Sao lưu gồm yêu thích, playlist, lịch sử nghe, hồ sơ và cài đặt (không gồm tệp nhạc đã tải, không gồm đăng nhập Google). Bật \"Sao lưu tự động lên Tệp\" để dữ liệu còn sau khi xoá app cài lại — file nằm trong Tệp nên sống sót. Khôi phục luôn là gộp, không xoá dữ liệu đang có."),
-                    rows: [.autoBackupFiles, .backup, .restore]),
+                    rows: [.theme, .dynamicAccent, .accentColor, .language]),
+            Section(title: L("Âm thanh"), footer: nil,
+                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
                 .info(L("Kênh của bản dựng"), builtChannel),

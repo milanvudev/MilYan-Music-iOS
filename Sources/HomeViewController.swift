@@ -247,6 +247,8 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     private var songs: [Song] = []
     var onSelect: ((Int) -> Void)?
     var onMore: ((Song, UIView) -> Void)?
+    /// Khi đặt, vuốt thẻ sang trái hiện nút "Xoá" (dùng cho kệ lịch sử nghe).
+    var onDelete: ((Int) -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         let layout = UICollectionViewFlowLayout()
@@ -296,6 +298,180 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         Haptics.tap()
         onSelect?(indexPath.item)
+    }
+
+    func collectionView(_ collectionView: UICollectionView,
+                        trailingSwipeActionsConfigurationForItemAt indexPath: IndexPath) -> UIContextualActionConfiguration? {
+        guard onDelete != nil else { return nil }
+        let action = UIContextualAction(style: .destructive, title: L("Xoá")) { [weak self] _, _, done in
+            self?.onDelete?(indexPath.item)
+            done(true)
+        }
+        return UIContextualActionConfiguration(actions: [action])
+    }
+}
+
+/// Thẻ playlist trong kệ ngang: ảnh bìa + tên + số bài.
+final class PlaylistCardCell: UICollectionViewCell {
+    static let reuseId = "PlaylistCardCell"
+    static let size = SongCardCell.size
+
+    private let art = UIImageView()
+    private let titleLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let plus = UIImageView(image: Icons.sfsymbol("plus", size: 34))
+    private var representedURL: URL?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        art.translatesAutoresizingMaskIntoConstraints = false
+        art.contentMode = .scaleAspectFill
+        art.clipsToBounds = true
+        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : 14)
+        art.backgroundColor = Theme.placeholder
+        plus.tintColor = Theme.secondaryText
+        plus.contentMode = .scaleAspectFit
+        plus.isHidden = true
+        art.addSubview(plus)
+        NSLayoutConstraint.activate([
+            plus.centerXAnchor.constraint(equalTo: art.centerXAnchor),
+            plus.centerYAnchor.constraint(equalTo: art.centerYAnchor)
+        ])
+        contentView.addSubview(art)
+        titleLabel.font = UIStyle.appleMusic ? Theme.semibold(15) : Theme.bold(14)
+        titleLabel.textColor = Theme.primaryText
+        detailLabel.font = Theme.regular(13)
+        detailLabel.textColor = Theme.secondaryText
+        let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        stack.axis = .vertical
+        stack.spacing = 1
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            art.topAnchor.constraint(equalTo: contentView.topAnchor),
+            art.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            art.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            art.heightAnchor.constraint(equalTo: art.widthAnchor),
+            stack.topAnchor.constraint(equalTo: art.bottomAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        representedURL = nil
+        art.image = nil
+        art.backgroundColor = Theme.placeholder
+        art.layer.borderWidth = 0
+        plus.isHidden = true
+    }
+
+    /// Ảnh bìa: ảnh tự đặt → ảnh dịch vụ → thumbnail bài đầu → màu trơn.
+    func configure(playlist list: Playlist) {
+        titleLabel.text = list.name
+        detailLabel.text = Lf("%@ bài", list.songs.count)
+        representedURL = list.songs.first?.thumbnailURL
+        art.image = PlaylistCover.image(for: list) ?? MusicCover.image(for: list.cover)
+        if art.image == nil {
+            art.image = nil
+            if let url = representedURL {
+                ImageLoader.shared.load(url) { [weak self] image in
+                    guard let self = self, self.representedURL == url else { return }
+                    self.art.image = image
+                }
+            }
+        }
+    }
+
+    /// Thẻ cuối kệ: "+ Playlist mới" để tạo playlist ngay trên trang chủ.
+    func configureCreate() {
+        titleLabel.text = L("Playlist mới")
+        detailLabel.text = ""
+        representedURL = nil
+        art.image = nil
+        art.backgroundColor = Theme.chip
+        plus.isHidden = false
+        art.layer.borderWidth = 1
+        art.layer.borderColor = Theme.separator.cgColor
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            let pressed = isHighlighted
+            UIView.animate(withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 4,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.transform = pressed ? CGAffineTransform(scaleX: 0.94, y: 0.94) : CGAffineTransform.identity
+            }, completion: nil)
+        }
+    }
+}
+
+/// Kệ playlist ngang: các playlist đã lưu + thẻ "+ Playlist mới" ở cuối.
+final class PlaylistShelfCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
+    static let reuseId = "PlaylistShelfCell"
+
+    private let collectionView: UICollectionView
+    private var playlists: [Playlist] = []
+    var onSelect: ((Int) -> Void)?
+    var onCreate: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.itemSize = PlaylistCardCell.size
+        layout.minimumLineSpacing = 16
+        layout.sectionInset = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = Theme.background
+        selectionStyle = .none
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = Theme.background
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(PlaylistCardCell.self, forCellWithReuseIdentifier: PlaylistCardCell.reuseId)
+        contentView.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(playlists: [Playlist]) {
+        self.playlists = playlists
+        collectionView.setContentOffset(.zero, animated: false)
+        collectionView.reloadData()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        return playlists.count + 1   // + thẻ tạo playlist
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PlaylistCardCell.reuseId, for: indexPath) as! PlaylistCardCell
+        if indexPath.item < playlists.count {
+            cell.configure(playlist: playlists[indexPath.item])
+        } else {
+            cell.configureCreate()
+        }
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        Haptics.tap()
+        if indexPath.item < playlists.count { onSelect?(indexPath.item) } else { onCreate?() }
     }
 }
 
@@ -435,7 +611,11 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private enum Section {
         case shelf(Shelf)
+        /// Kệ lịch sử nghe: header có nút "Xoá", thẻ vuốt trái xoá được.
+        case history(Shelf)
         case artists
+        /// Kệ playlist đã lưu + thẻ tạo playlist.
+        case playlists
     }
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
@@ -503,6 +683,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
         tableView.register(ArtistShelfCell.self, forCellReuseIdentifier: ArtistShelfCell.reuseId)
+        tableView.register(PlaylistShelfCell.self, forCellReuseIdentifier: PlaylistShelfCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -646,24 +827,33 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func reload(animated: Bool) {
         // Trang chủ chỉ còn nội dung của riêng bạn: bài đã nghe, nghệ sĩ gần đây, nhạc xúc giác,
         // bài yêu thích. Mọi kệ gợi ý chung (charts, thể loại, hot) nằm ở tab Khám phá.
-        var list: [Shelf] = []
-        // "Bài hát đã nghe": luôn dựng mới từ lịch sử nghe — bài vừa phát xong hiện ngay đầu trang.
-        let resumeTitle = L("Bài hát đã nghe")
+        // "Lịch sử nghe": luôn dựng mới từ lịch sử — bài vừa phát xong hiện ngay đầu trang,
+        // header có nút "Xoá" và vuốt thẻ sang trái xoá từng bài.
+        let historyTitle = L("Lịch sử nghe")
         var seenResume = Set<String>()
         var resumeSongs: [Song] = []
         for entry in Library.shared.history {
             if seenResume.insert(entry.song.videoId).inserted { resumeSongs.append(entry.song) }
             if resumeSongs.count >= 15 { break }
         }
-        if resumeSongs.count >= 3 { list.append(Shelf(title: resumeTitle, songs: resumeSongs)) }
+        var list: [Section] = []
+        if resumeSongs.count >= 3 { list.append(.history(Shelf(title: historyTitle, songs: resumeSongs))) }
         // "Bài hát yêu thích": bài bạn đã thả tim.
         let likedSongs = Array(Library.shared.liked.prefix(20))
-        if likedSongs.count >= 3 { list.append(Shelf(title: L("Bài hát yêu thích"), songs: likedSongs)) }
+        if likedSongs.count >= 3 { list.append(.shelf(Shelf(title: L("Bài hát yêu thích"), songs: likedSongs))) }
+        // "Đã tải xuống": bài đã tải về máy, nghe được offline.
+        let dlSongs = Array(Library.shared.downloads.prefix(20))
+        if dlSongs.count >= 3 { list.append(.shelf(Shelf(title: L("Đã tải xuống"), songs: dlSongs))) }
         // Kệ Music Haptics: các bài trong thư viện/lịch sử có bản nhạc xúc giác của Apple.
         if hapticsSongs.count >= 3 {
-            list.insert(Shelf(title: L("Music Haptics"), songs: hapticsSongs), at: min(1, list.count))
+            list.insert(.shelf(Shelf(title: L("Music Haptics"), songs: hapticsSongs)), at: min(1, list.count))
         }
-        shelves = list
+        // Kệ playlist luôn hiện (có thẻ "+ Playlist mới" để tạo ngay trên trang chủ).
+        list.append(.playlists)
+        shelves = list.compactMap {
+            switch $0 { case .shelf(let s), .history(let s): return s; default: return nil }
+        }
+        sections = list
         // Nghệ sĩ gần đây: nhóm lịch sử theo nghệ sĩ, bài mới nhất của mỗi nghệ sĩ làm đại diện.
         var seenArtists = Set<String>()
         recentArtists = []
@@ -675,10 +865,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             if recentArtists.count >= 12 { break }
         }
         requestArtistPhotos()
-        // Thứ tự: bài đã nghe → nghệ sĩ gần đây → các kệ cá nhân còn lại.
-        sections = shelves.map { Section.shelf($0) }
+        // Thứ tự: lịch sử nghe → nghệ sĩ gần đây → các kệ cá nhân → playlist.
         if recentArtists.count >= 3 {
-            let idx = (shelves.first?.title == resumeTitle) ? 1 : 0
+            var idx = 0
+            if let first = sections.first, case .history = first { idx = 1 }
             sections.insert(.artists, at: idx)
         }
         requestHapticsShelf()
@@ -693,9 +883,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             let cur = heroPool[heroIndex]
             hero.configure(song: cur.song, kicker: cur.kicker)
         }
-        if shelves.isEmpty {
+        if shelves.isEmpty && Library.shared.playlists.isEmpty {
             statusLabel.text = Library.shared.history.isEmpty
-                ? L("Nghe vài bài hát để trang chủ gợi ý theo gu của bạn.")
+                ? L("Nghe vài bài hát hoặc tạo playlist để bắt đầu.")
                 : L("Chưa có mục nào. Kéo xuống để tải lại.")
         } else {
             statusLabel.text = nil
@@ -833,9 +1023,12 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         let title: String
+        var isHistory = false
         switch sections[section] {
         case .shelf(let shelf): title = shelf.title
+        case .history(let shelf): title = shelf.title; isHistory = true
         case .artists: title = L("Nghệ sĩ gần đây")
+        case .playlists: title = L("Playlist")
         }
         let container = UIView()
         container.backgroundColor = Theme.background
@@ -843,10 +1036,53 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.font = Theme.bold(20)
         label.textColor = Theme.primaryText
         label.text = title
-        label.frame = CGRect(x: 20, y: 10, width: tableView.bounds.width - 40, height: 28)
+        label.frame = CGRect(x: 20, y: 10, width: tableView.bounds.width - 40 - (isHistory ? 56 : 0), height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
+        if isHistory {
+            // Nút "Xoá" ở header kệ lịch sử: xoá toàn bộ lịch sử nghe (có xác nhận).
+            let clear = UIButton(type: .system)
+            clear.setTitle(L("Xoá"), for: .normal)
+            clear.titleLabel?.font = Theme.semibold(14)
+            clear.tintColor = Theme.secondaryText
+            clear.frame = CGRect(x: tableView.bounds.width - 60, y: 8, width: 44, height: 32)
+            clear.autoresizingMask = [.flexibleLeftMargin]
+            clear.tag = section
+            clear.addTarget(self, action: #selector(clearHistoryTapped(_:)), for: .touchUpInside)
+            container.addSubview(clear)
+        }
         return container
+    }
+
+    @objc private func clearHistoryTapped(_ sender: UIButton) {
+        Haptics.tap()
+        let alert = UIAlertController(title: L("Xoá toàn bộ lịch sử nghe?"), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: L("Xoá hết"), style: .destructive) { _ in
+            Library.shared.clearHistory()
+            self.reload(animated: false)
+        })
+        present(alert, animated: true, completion: nil)
+    }
+
+    /// Vuốt thẻ trong kệ lịch sử sang trái → xoá bài đó khỏi lịch sử nghe.
+    private func deleteHistorySong(at index: Int, in shelf: Shelf) {
+        guard index >= 0 && index < shelf.songs.count else { return }
+        let videoId = shelf.songs[index].videoId
+        if let i = Library.shared.history.firstIndex(where: { $0.song.videoId == videoId }) {
+            Library.shared.removeHistory(at: i)
+        }
+        reload(animated: false)
+    }
+
+    /// Thẻ "+ Playlist mới" cuối kệ playlist.
+    private func createPlaylist() {
+        Haptics.tap()
+        SongActions.promptNewPlaylist(from: self) { [weak self] name in
+            guard let self = self else { return }
+            Library.shared.createPlaylist(name: name)
+            self.reload(animated: false)
+        }
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -867,6 +1103,28 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             cell.onSelect = { index in
                 PlayerEngine.shared.play(queue: shelf.songs, index: index)
             }
+            cell.onDelete = nil   // cell tái dùng: chỉ kệ lịch sử mới có vuốt-xoá
+            return cell
+        case .history(let shelf):
+            let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
+            cell.configure(songs: shelf.songs)
+            cell.onSelect = { index in
+                PlayerEngine.shared.play(queue: shelf.songs, index: index)
+            }
+            cell.onDelete = { [weak self] index in
+                self?.deleteHistorySong(at: index, in: shelf)
+            }
+            return cell
+        case .playlists:
+            let cell = tableView.dequeueReusableCell(withIdentifier: PlaylistShelfCell.reuseId, for: indexPath) as! PlaylistShelfCell
+            cell.configure(playlists: Library.shared.playlists)
+            cell.onSelect = { [weak self] index in
+                guard let self = self, index < Library.shared.playlists.count else { return }
+                let list = Library.shared.playlists[index]
+                self.navigationController?.pushViewController(
+                    SongListViewController(source: .playlist(list.id)), animated: true)
+            }
+            cell.onCreate = { [weak self] in self?.createPlaylist() }
             return cell
         }
     }
