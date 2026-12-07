@@ -329,7 +329,7 @@ private enum QqDes {
     /// ((value << index) & 0x80000000) ushr shift — cả hai đều shift phải LOGIC.
     private static func bitNumIntL(_ value: I, _ index: Int, _ shift: Int) -> I {
         let shifted = UInt32(bitPattern: value &<< I(index)) & 0x80000000
-        return I(bitPattern: Int32(bitPattern: shifted >> UInt32(shift)))
+        return Int32(bitPattern: shifted >> UInt32(shift))
     }
 
     private static func sBoxBit(_ value: Int) -> Int {
@@ -338,6 +338,6 @@ private enum QqDes {
 
     /// Shift phải logic 32-bit cho Int32 (mô phỏng Kotlin `ushr`).
     private static func ushr(_ value: I, _ n: Int) -> I {
-        I(bitPattern: Int32(bitPattern: UInt32(bitPattern: value) >> UInt32(n)))
+        Int32(bitPattern: UInt32(bitPattern: value) >> UInt32(n))
     }
 }
