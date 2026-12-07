@@ -301,13 +301,15 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     }
 
     func collectionView(_ collectionView: UICollectionView,
-                        trailingSwipeActionsConfigurationForItemAt indexPath: IndexPath) -> UIContextualActionConfiguration? {
+                        trailingSwipeActionsForItemAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard onDelete != nil else { return nil }
         let action = UIContextualAction(style: .destructive, title: L("Xoá")) { [weak self] _, _, done in
             self?.onDelete?(indexPath.item)
             done(true)
         }
-        return UIContextualActionConfiguration(actions: [action])
+        let config = UISwipeActionsConfiguration(actions: [action])
+        config.performsFirstActionWithFullSwipe = false
+        return config
     }
 }
 
