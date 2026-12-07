@@ -12,7 +12,7 @@ final class SupabaseLoginViewController: UIViewController {
     private let passField = UITextField()
     private let passToggle = UIButton(type: .system)
     private let primaryButton = UIButton(type: .system)
-    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let spinner = UIActivityIndicatorView(style: .white)
     private let toggleButton = UIButton(type: .system)
     private let errorLabel = UILabel()
     private var signingUp = false
@@ -189,7 +189,7 @@ final class SupabaseLoginViewController: UIViewController {
         box.backgroundColor = Theme.card
         box.layer.cornerRadius = Theme.Radius.sheet
         box.layer.borderWidth = 0.5
-        box.layer.borderColor = Theme.separator
+        box.layer.borderColor = Theme.separator.cgColor
 
         let ic = UIImageView(image: Icons.sfsymbol(icon, size: 17))
         ic.tintColor = Theme.secondaryText
