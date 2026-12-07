@@ -685,6 +685,20 @@ final class LyricCell: UITableViewCell {
         }
     }
 
+    /// Word-timing có khả thi không: từ phải dương và giờ bắt đầu gần như không lùi.
+    /// Dung sai ~10% lỗi — auto-generated timing của vài nguồn hay sai cục bộ.
+    static func wordsPlausible(_ w: [LyricWord]) -> Bool {
+        guard w.count > 1 else { return true }
+        var bad = 0
+        var prevStart = -Double.infinity
+        for word in w {
+            if word.end <= word.start + 0.02 { bad += 1 }
+            if word.start < prevStart - 0.05 { bad += 1 }
+            prevStart = max(prevStart, word.start)
+        }
+        return bad <= w.count / 10 + 1
+    }
+
     /// Tách câu thành "từ" để ước lượng thời gian từng từ khi bài không có dữ liệu word-timing:
     /// cụm latin/số/dấu là một từ, mỗi chữ Hán là một từ riêng (để chữ Trung cũng nhảy từng chữ).
     /// Token chỉ gồm dấu câu được gộp vào từ trước để không nảy riêng.
@@ -725,9 +739,11 @@ final class LyricCell: UITableViewCell {
         let per = span / Double(merged.count)
         var starts = (0..<merged.count).map { start + Double($0) * per }
         // Có mốc Whisper: mỗi từ bám vào onset gần nhất trong ±0.75 ô, giữ thứ tự tăng dần.
+        // Bỏ qua khi onset dày hơn từ nhiều (trống/nhạc cụ nổ liên tục — neo vào đó chỉ làm
+        // timing loạn hơn chia đều; nhạc cụ/ballad ít onset vẫn dùng được).
         if !onsets.isEmpty {
             let near = onsets.filter { $0 >= start - 0.3 && $0 <= end + 0.3 }
-            if near.count >= max(3, merged.count / 3) {
+            if near.count >= max(3, merged.count / 3), near.count <= merged.count * 2 {
                 let tol = min(0.6, per * 0.75)
                 for i in 0..<starts.count {
                     let ideal = starts[i]
@@ -737,13 +753,15 @@ final class LyricCell: UITableViewCell {
                     }
                     starts[i] = bestT
                 }
-                for i in 1..<starts.count { starts[i] = max(starts[i], starts[i - 1] + 0.03) }
+                // Giữ khoảng cách tối thiểu ~1/3 ô đều — tránh 2 từ dính nhau thành 1 chớp.
+                let minGap = max(per * 0.3, 0.05)
+                for i in 1..<starts.count { starts[i] = max(starts[i], starts[i - 1] + minGap) }
             }
         }
         return merged.enumerated().map { i, t in
             let s = starts[i]
             let e = i + 1 < starts.count ? starts[i + 1] : min(end, s + per)
-            return LyricWord(text: t, start: s, end: max(e, s + 0.05))
+            return LyricWord(text: t, start: s, end: max(e, s + 0.08))
         }
     }
 
@@ -755,6 +773,9 @@ final class LyricCell: UITableViewCell {
         subLabel.alpha = 0
         textFont = plainFont ?? LyricCell.font
         var w = line?.words ?? []
+        // Word-timing từ nguồn bị lỗi (auto-gen cho bài Việt hay trả timing loạn:
+        // từ âm/kéo dài bất thường, giờ chạy lùi) → bỏ, rơi về synthesizeWords.
+        if !w.isEmpty, !LyricCell.wordsPlausible(w) { w = [] }
         // Bài không có word-timing: ước lượng thời gian từng từ — neo vào mốc Whisper
         // (giờ hát thật, quy về giờ lời bằng offset tổng) nếu bài đã được AI căn.
         if w.isEmpty, let line = line, lineEnd > line.time + 0.3 {
