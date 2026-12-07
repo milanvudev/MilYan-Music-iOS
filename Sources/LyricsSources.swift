@@ -523,7 +523,16 @@ extension LyricsService {
     func fromQQMusic(_ song: Song, duration: Double) -> LyricsResult? {
         let title = LyricsService.cleanTitle(song.title), artist = LyricsService.cleanArtist(song.artist)
         let headers = ["Referer": "https://y.qq.com/portal/player.html", "Origin": "https://y.qq.com"]
-        var candidates: [(mid: String, name: String, seconds: Double)] = []
+        var candidates: [(mid: String, sid: String?, name: String, seconds: Double)] = []
+        // QRC (word-level) cần id số của bài; lấy từ các field id/songid/num tuỳ API trả.
+        func numericId(_ s: [String: Any]) -> String? {
+            for key in ["id", "songid", "songnum", "num"] {
+                if let v = s[key] as? String, !v.isEmpty, v.allSatisfy({ $0.isNumber }) { return v }
+                if let v = s[key] as? Int, v > 0 { return String(v) }
+                if let v = s[key] as? Double, v > 0, v == v.rounded() { return String(Int(v)) }
+            }
+            return nil
+        }
         let payload: [String: Any] = ["search": ["method": "DoSearchForQQMusicDesktop", "module": "music.search.SearchCgiService",
                                                  "param": ["num_per_page": 8, "page_num": 1, "query": title + " " + artist, "search_type": 0]]]
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: []), let text = String(data: data, encoding: .utf8),
@@ -531,7 +540,9 @@ extension LyricsService {
            let json = LyricsHTTP.json(url, headers: headers) as? [String: Any],
            let list = ((((json["search"] as? [String: Any])?["data"] as? [String: Any])?["body"] as? [String: Any])?["song"] as? [String: Any])?["list"] as? [[String: Any]] {
             for s in list {
-                if let mid = s["mid"] as? String, let name = s["name"] as? String { candidates.append((mid, name, LyricsHTTP.number(s["interval"]))) }
+                if let mid = s["mid"] as? String, let name = s["name"] as? String {
+                    candidates.append((mid, numericId(s), name, LyricsHTTP.number(s["interval"])))
+                }
             }
         }
         if candidates.isEmpty,
@@ -540,11 +551,17 @@ extension LyricsService {
            let json = LyricsHTTP.json(url, headers: headers) as? [String: Any],
            let list = ((json["data"] as? [String: Any])?["song"] as? [String: Any])?["list"] as? [[String: Any]] {
             for s in list {
-                if let mid = s["songmid"] as? String, let name = s["songname"] as? String { candidates.append((mid, name, LyricsHTTP.number(s["interval"]))) }
+                if let mid = s["songmid"] as? String, let name = s["songname"] as? String {
+                    candidates.append((mid, numericId(s), name, LyricsHTTP.number(s["interval"])))
+                }
             }
         }
         for c in candidates where LyricsService.titleLike(c.name, title) {
             if duration > 0 && c.seconds > 0 && abs(c.seconds - duration) > 10 { continue }
+            // QRC word-level trước (endpoint lyric_download.fcg, body lrctype=4).
+            if let sid = c.sid,
+               let qrc = fetchQQQRC(songId: sid, headers: headers),
+               let r = LyricsService.build(qrc, source: "QQ Music", duration: duration) { return r }
             guard let url = LyricsHTTP.url("https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg",
                                            [("songmid", c.mid), ("format", "json"), ("nobase64", "1"), ("g_tk", "5381")]),
                   let r = Optional(LyricsHTTP.fetch(url, headers: headers)), r.status == 200, var text = r.data.flatMap({ String(data: $0, encoding: .utf8) }),
@@ -556,6 +573,63 @@ extension LyricsService {
             lrc = LyricsHTTP.unescape(lrc)
             let lines = LyricsService.dropCredits(LyricsService.parseLRC(lrc))
             if let result = LyricsService.build(lines, source: "QQ Music", duration: duration) { return result }
+        }
+        return nil
+    }
+
+    /// QQ QRC word-level: POST lyric_download.fcg (lrctype=4) → <content>hex</content>
+    /// → giải mã DES biến thể + zlib → parse dạng [ms,dur]. nil khi bài VIP/không có.
+    private func fetchQQQRC(songId: String, headers: [String: String]) -> [LyricLine]? {
+        guard let url = URL(string: "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg") else { return nil }
+        let body = LyricsHTTP.form([("version", "15"), ("miniversion", "82"), ("lrctype", "4"), ("musicid", songId)])
+        let r = LyricsHTTP.fetch(url, method: "POST", headers: headers, body: body)
+        guard r.status == 200, let data = r.data, var text = String(data: data, encoding: .utf8) else { return nil }
+        text = text.replacingOccurrences(of: "<!--", with: "").replacingOccurrences(of: "-->", with: "")
+        guard let s = text.range(of: "<content>"),
+              let e = text.range(of: "</content>", range: s.upperBound..<text.endIndex) else { return nil }
+        let hex = String(text[s.upperBound..<e.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let decrypted = LyricWordFormats.decryptQRC(hex) else { return nil }
+        return LyricWordFormats.parse(decrypted)
+    }
+
+    // MARK: - Lyrics+ (aggregator word-level: lyricsplus.binimum.org + mirror)
+
+    /// GET /v2/lyrics/get?title&artist&duration&isrc&source=… → data.lyrics[] có
+    /// syllables[] timing từng từ (ms tuyệt đối). Nguồn tổng hợp apple/qq/musixmatch-word.
+    func fromLyricsPlus(_ song: Song, duration: Double) -> LyricsResult? {
+        let title = LyricsService.cleanTitle(song.title), artist = LyricsService.cleanArtist(song.artist)
+        guard !title.isEmpty else { return nil }
+        var items: [(String, String)] = [
+            ("title", title), ("artist", artist),
+            ("source", "lyricsplus,apple,qq,musixmatch,musixmatch-word")
+        ]
+        if duration > 0 { items.append(("duration", String(format: "%.0f", duration))) }
+        if let isrc = LyricsService.isrc(for: song, duration: duration), !isrc.isEmpty {
+            items.append(("isrc", isrc))
+        }
+        for base in ["https://lyricsplus.binimum.org", "https://lyricsplus.prjktla.my.id", "https://lyricsplus.prjktla.workers.dev"] {
+            guard let url = LyricsHTTP.url(base + "/v2/lyrics/get", items),
+                  let json = LyricsHTTP.json(url) as? [String: Any] else { continue }
+            let payload = (json["data"] as? [String: Any]) ?? json
+            guard let arr = payload["lyrics"] as? [[String: Any]], !arr.isEmpty else { continue }
+            var lines: [LyricLine] = []
+            for item in arr {
+                let text = (item["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { continue }
+                let lineMs = LyricsHTTP.number(item["time"])
+                var words: [LyricWord] = []
+                let syl = (item["syllabus"] as? [[String: Any]]) ?? (item["words"] as? [[String: Any]]) ?? []
+                for s in syl {
+                    guard let st = s["text"] as? String, !st.isEmpty else { continue }
+                    // syllable.time đôi khi thiếu → mặc định mốc đầu dòng như parseKpoe gốc.
+                    let ws = (s["time"] != nil ? LyricsHTTP.number(s["time"]) : lineMs) / 1000
+                    let we = ws + LyricsHTTP.number(s["duration"]) / 1000
+                    words.append(LyricWord(text: st, start: ws, end: max(we, ws + 0.05)))
+                }
+                lines.append(LyricLine(time: lineMs / 1000, text: text, words: words))
+            }
+            let src = ((payload["metadata"] as? [String: Any])?["source"] as? String) ?? "Lyrics+"
+            if let r = LyricsService.build(lines, source: src, duration: duration) { return r }
         }
         return nil
     }

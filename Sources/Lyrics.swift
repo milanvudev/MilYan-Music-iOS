@@ -78,16 +78,17 @@ final class LyricsService {
                 ("YouTube Music", -1, { self.fromYouTubeMusic(song) }),
                 ("Apple Music", 0, { self.fromAppleMusic(song, duration: duration) }),
                 ("Spicy Lyrics", 1, { self.fromSpicyLyrics(song, duration: duration) }),
-                ("BiniLyrics", 2, { self.fromBiniLyrics(song, duration: duration) }),
-                ("Musixmatch", 3, { self.fromMusixmatch(song, duration: duration) }),
-                ("Unison", 4, { self.fromUnison(song, duration: duration) }),
-                ("YouLy+", 5, { self.fromYouLyPlus(song, duration: duration) }),
-                ("SimpMusic", 6, { self.fromSimpMusic(song) }),
-                ("NetEase", 7, { self.fromNetEase(song, duration: duration) }),
-                ("QQ Music", 8, { self.fromQQMusic(song, duration: duration) }),
-                ("KuGou", 9, { self.fromKuGou(song, duration: duration) }),
-                ("LRCLIB", 10, { self.fromLRCLIB(song, duration: duration) }),
-                ("Genius", 11, { self.fromGenius(song, duration: duration) })
+                ("Lyrics+", 2, { self.fromLyricsPlus(song, duration: duration) }),
+                ("BiniLyrics", 3, { self.fromBiniLyrics(song, duration: duration) }),
+                ("Musixmatch", 4, { self.fromMusixmatch(song, duration: duration) }),
+                ("Unison", 5, { self.fromUnison(song, duration: duration) }),
+                ("YouLy+", 6, { self.fromYouLyPlus(song, duration: duration) }),
+                ("SimpMusic", 7, { self.fromSimpMusic(song) }),
+                ("NetEase", 8, { self.fromNetEase(song, duration: duration) }),
+                ("QQ Music", 9, { self.fromQQMusic(song, duration: duration) }),
+                ("KuGou", 10, { self.fromKuGou(song, duration: duration) }),
+                ("LRCLIB", 11, { self.fromLRCLIB(song, duration: duration) }),
+                ("Genius", 12, { self.fromGenius(song, duration: duration) })
             ]
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
@@ -298,8 +299,18 @@ final class LyricsService {
                 break
             }
         }
-        guard let (id, key) = candidate,
-              let u3 = url("https://lyrics.kugou.com/download",
+        guard let (id, key) = candidate else { return nil }
+        // Thử KRC trước — word-level timing (giải mã XOR+zlib, xem LyricWordFormats);
+        // fail/không có thì fallback LRC thường như cũ.
+        if let uk = url("https://lyrics.kugou.com/download",
+                        [("fmt", "krc"), ("charset", "utf8"), ("client", "pc"), ("ver", "1"), ("id", String(id)), ("accesskey", key)]),
+           let krcB64 = object(uk)?["content"] as? String,
+           let krcText = LyricWordFormats.decryptKRC(krcB64),
+           let krcLines = LyricWordFormats.parse(krcText),
+           let r = LyricsService.build(krcLines, source: "KuGou", duration: duration) {
+            return r
+        }
+        guard let u3 = url("https://lyrics.kugou.com/download",
                            [("fmt", "lrc"), ("charset", "utf8"), ("client", "pc"), ("ver", "1"), ("id", String(id)), ("accesskey", key)]),
               let content = object(u3)?["content"] as? String,
               let data = Data(base64Encoded: content), let text = String(data: data, encoding: .utf8) else { return nil }
