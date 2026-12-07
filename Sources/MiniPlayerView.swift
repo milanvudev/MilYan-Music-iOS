@@ -78,7 +78,7 @@ final class MiniPlayerView: UIView {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = 12
+        art.layer.cornerRadius = 8
         art.backgroundColor = Theme.placeholder
         blur.contentView.addSubview(art)
 
@@ -108,7 +108,11 @@ final class MiniPlayerView: UIView {
 
         progressTrack.translatesAutoresizingMaskIntoConstraints = false
         progressTrack.backgroundColor = Theme.chip
+        progressTrack.layer.cornerRadius = 1.5
+        progressTrack.clipsToBounds = true
         progressFill.backgroundColor = Theme.accent
+        progressFill.layer.cornerRadius = 1.5
+        progressFill.clipsToBounds = true
         blur.contentView.addSubview(progressTrack)
         progressTrack.addSubview(progressFill)
 
@@ -139,7 +143,7 @@ final class MiniPlayerView: UIView {
             progressTrack.leadingAnchor.constraint(equalTo: blur.contentView.leadingAnchor, constant: 16),
             progressTrack.trailingAnchor.constraint(equalTo: blur.contentView.trailingAnchor, constant: -16),
             progressTrack.bottomAnchor.constraint(equalTo: blur.contentView.bottomAnchor),
-            progressTrack.heightAnchor.constraint(equalToConstant: 2)
+            progressTrack.heightAnchor.constraint(equalToConstant: 3)
         ])
 
         elastic = ElasticTouch(attachedTo: self, pressedScale: 1.04, reach: 16, stretch: 0.07)
@@ -228,7 +232,7 @@ final class MiniPlayerView: UIView {
     private func updateProgress() {
         let engine = PlayerEngine.shared
         let fraction = engine.duration > 0 ? CGFloat(min(1, max(0, engine.currentTime / engine.duration))) : 0
-        progressFill.frame = CGRect(x: 0, y: 0, width: progressTrack.bounds.width * fraction, height: 2)
+        progressFill.frame = CGRect(x: 0, y: 0, width: progressTrack.bounds.width * fraction, height: 3)
     }
 
     func update() {

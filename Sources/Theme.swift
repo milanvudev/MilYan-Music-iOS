@@ -48,10 +48,10 @@ enum Theme {
                        blue: CGFloat(v & 0xFF) / 255.0, alpha: 1)
     }
 
-    /// Màu nhấn nền: kiểu Apple Music thì đỏ-hồng Apple, không thì màu tự chọn trong Cài đặt/mặc định.
+    /// Màu nhấn nền: kiểu Apple Music/Airy thì đỏ #FA2D48 của mockup, không thì màu tự chọn trong Cài đặt/mặc định.
     static var defaultAccent: UIColor {
         if UIStyle.appleMusic {
-            return UIColor(red: 0.99, green: 0.26, blue: 0.30, alpha: 1)   // đỏ Apple Music
+            return fallbackAccent   // #FA2D48 — accent của Airy Glass
         }
         let hex = AppSettings.customAccentHex
         if !hex.isEmpty, let c = color(hex: hex) { return c }
@@ -104,17 +104,19 @@ enum Theme {
         return isDark ? dark : light
     }
 
-    static var background: UIColor { return pick(UIColor(white: 0.0, alpha: 1), UIColor.white) }
-    static var groupedBackground: UIColor { return pick(UIColor(white: 0.0, alpha: 1), UIColor(white: 0.95, alpha: 1)) }
-    static var cellBackground: UIColor { return pick(UIColor(white: 0.11, alpha: 1), UIColor.white) }
-    static var card: UIColor { return pick(UIColor(white: 0.11, alpha: 1), UIColor(white: 0.95, alpha: 1)) }
-    static var primaryText: UIColor { return pick(UIColor.white, UIColor.black) }
-    static var secondaryText: UIColor { return pick(UIColor(white: 0.62, alpha: 1), UIColor(white: 0.45, alpha: 1)) }
-    static var separator: UIColor { return pick(UIColor(white: 1.0, alpha: 0.14), UIColor(white: 0.0, alpha: 0.12)) }
-    static var placeholder: UIColor { return pick(UIColor(white: 0.16, alpha: 1), UIColor(white: 0.92, alpha: 1)) }
-    static var chip: UIColor { return pick(UIColor(white: 1.0, alpha: 0.14), UIColor(white: 0.0, alpha: 0.07)) }
+    // Bảng màu "Airy Glass": sáng theo đúng mockup (#F1F2F6 / #FAFAFC / #16161A / #777781),
+    // tối là bản airy-dark cùng tông (navy-đen thay vì đen tuyền).
+    static var background: UIColor { return pick(UIColor(red: 0x0F/255, green: 0x0F/255, blue: 0x14/255, alpha: 1), UIColor(red: 0xF1/255, green: 0xF2/255, blue: 0xF6/255, alpha: 1)) }
+    static var groupedBackground: UIColor { return pick(UIColor(red: 0x0F/255, green: 0x0F/255, blue: 0x14/255, alpha: 1), UIColor(red: 0xE9/255, green: 0xEA/255, blue: 0xF0/255, alpha: 1)) }
+    static var cellBackground: UIColor { return pick(UIColor(red: 0x16/255, green: 0x16/255, blue: 0x1D/255, alpha: 1), UIColor(red: 0xFA/255, green: 0xFA/255, blue: 0xFC/255, alpha: 1)) }
+    static var card: UIColor { return pick(UIColor(red: 0x1C/255, green: 0x1C/255, blue: 0x24/255, alpha: 1), UIColor(red: 0xFA/255, green: 0xFA/255, blue: 0xFC/255, alpha: 1)) }
+    static var primaryText: UIColor { return pick(UIColor(red: 0xF4/255, green: 0xF4/255, blue: 0xF7/255, alpha: 1), UIColor(red: 0x16/255, green: 0x16/255, blue: 0x1A/255, alpha: 1)) }
+    static var secondaryText: UIColor { return pick(UIColor(red: 0x9C/255, green: 0x9C/255, blue: 0xA8/255, alpha: 1), UIColor(red: 0x77/255, green: 0x77/255, blue: 0x81/255, alpha: 1)) }
+    static var separator: UIColor { return pick(UIColor(white: 1.0, alpha: 0.10), UIColor(white: 0.0, alpha: 0.10)) }
+    static var placeholder: UIColor { return pick(UIColor(red: 0x23/255, green: 0x23/255, blue: 0x2C/255, alpha: 1), UIColor(red: 0xE3/255, green: 0xE4/255, blue: 0xEA/255, alpha: 1)) }
+    static var chip: UIColor { return pick(UIColor(white: 1.0, alpha: 0.08), UIColor(white: 0.0, alpha: 0.06)) }
     /// Mảng chọn hàng phẳng kiểu Apple Music (nhạt hơn `chip`).
-    static var selectionFill: UIColor { return pick(UIColor(white: 1.0, alpha: 0.10), UIColor(white: 0.0, alpha: 0.05)) }
+    static var selectionFill: UIColor { return pick(UIColor(white: 1.0, alpha: 0.06), UIColor(white: 0.0, alpha: 0.05)) }
     static var blurStyle: UIBlurEffect.Style { return isDark ? .dark : .extraLight }
     static var statusBarStyle: UIStatusBarStyle {
         if isDark { return .lightContent }

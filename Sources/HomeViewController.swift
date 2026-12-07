@@ -3,7 +3,8 @@ import UIKit
 /// Thẻ vuông trong một hàng ngang: ảnh bìa + tên + nghệ sĩ.
 final class SongCardCell: UICollectionViewCell {
     static let reuseId = "SongCardCell"
-    static let size = CGSize(width: 142, height: 200)
+    /// Kệ bài kiểu Airy Glass: thẻ rộng 160pt, ảnh vuông 160 + nhãn bên dưới.
+    static let size = CGSize(width: 160, height: 216)
 
     private let art = UIImageView()
     private let titleLabel = UILabel()
@@ -251,8 +252,8 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.itemSize = SongCardCell.size
-        layout.minimumLineSpacing = 14
-        layout.sectionInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        layout.minimumLineSpacing = 16
+        layout.sectionInset = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = Theme.background
@@ -298,10 +299,10 @@ final class ShelfCell: UITableViewCell, UICollectionViewDataSource, UICollection
     }
 }
 
-/// Thẻ nổi bật đầu trang chủ: ảnh lớn, nhãn gợi ý, tên bài và nút Phát.
+/// Thẻ nổi bật đầu trang chủ kiểu Airy Glass "FeaturedCard": thẻ surface bo 26,
+/// ảnh 112pt bên trái, cột chữ (eyebrow accent + tên + nghệ sĩ) và nút Play đỏ capsule.
 final class HeroView: UIView {
     private let art = UIImageView()
-    private let shade = GradientView()
     private let kickerLabel = UILabel()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
@@ -317,31 +318,39 @@ final class HeroView: UIView {
         super.init(frame: frame)
         layer.cornerRadius = 26
         clipsToBounds = true
-        backgroundColor = Theme.placeholder
+        backgroundColor = Theme.card
+        // Viền mảnh 0.5pt + bóng mềm của mockup — nổi nhẹ trên nền #F1F2F6.
+        layer.borderWidth = 0.5
+        layer.borderColor = (Theme.isDark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.05)).cgColor
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = Theme.isDark ? 0.28 : 0.06
+        layer.shadowRadius = 16
+        layer.shadowOffset = CGSize(width: 0, height: 6)
 
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
+        art.layer.cornerRadius = 16
+        art.backgroundColor = Theme.placeholder
         addSubview(art)
-        shade.gradientLayer.colors = [UIColor(white: 0, alpha: 0.0).cgColor, UIColor(white: 0, alpha: 0.78).cgColor]
-        shade.gradientLayer.locations = [0.35, 1.0]
-        addSubview(shade)
 
-        kickerLabel.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
-        kickerLabel.textColor = UIColor(white: 1, alpha: 0.78)
-        titleLabel.font = Theme.heavy(28)
-        titleLabel.textColor = UIColor.white
+        kickerLabel.font = Theme.semibold(12)
+        kickerLabel.textColor = Theme.accent
+        titleLabel.font = Theme.semibold(17)
+        titleLabel.textColor = Theme.primaryText
         titleLabel.numberOfLines = 2
-        artistLabel.font = Theme.bold(16)
-        artistLabel.textColor = UIColor(white: 1, alpha: 0.8)
+        artistLabel.font = Theme.regular(15)
+        artistLabel.textColor = Theme.secondaryText
+        artistLabel.numberOfLines = 1
         for label in [kickerLabel, titleLabel, artistLabel] { addSubview(label) }
 
+        // Nút Play đỏ capsule như mockup.
         playButton.setTitle(L("  Phát"), for: .normal)
-        playButton.setImage(Icons.play(16), for: .normal)
-        playButton.tintColor = UIColor.black
-        playButton.setTitleColor(UIColor.black, for: .normal)
-        playButton.titleLabel?.font = Theme.bold(16)
-        playButton.backgroundColor = UIColor.white
-        playButton.layer.cornerRadius = 20
+        playButton.setImage(Icons.play(14), for: .normal)
+        playButton.tintColor = UIColor.white
+        playButton.setTitleColor(UIColor.white, for: .normal)
+        playButton.titleLabel?.font = Theme.semibold(15)
+        playButton.backgroundColor = Theme.accent
+        playButton.layer.cornerRadius = 18
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
 
@@ -381,20 +390,22 @@ final class HeroView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        art.frame = bounds
-        shade.frame = bounds
-        let pad: CGFloat = 20
-        let width = bounds.width - pad * 2
-        playButton.frame = CGRect(x: pad, y: bounds.height - pad - 40, width: 112, height: 40)
-        let artistSize = artistLabel.sizeThatFits(CGSize(width: width, height: 30))
-        artistLabel.frame = CGRect(x: pad, y: playButton.frame.minY - 12 - artistSize.height, width: width, height: artistSize.height)
-        let titleSize = titleLabel.sizeThatFits(CGSize(width: width, height: 80))
-        titleLabel.frame = CGRect(x: pad, y: artistLabel.frame.minY - 2 - titleSize.height, width: width, height: titleSize.height)
-        kickerLabel.frame = CGRect(x: pad, y: titleLabel.frame.minY - 6 - 16, width: width, height: 16)
+        // Bố cục ngang của FeaturedCard: ảnh 112pt trái, cột chữ phải, nút Play capsule dưới.
+        let pad: CGFloat = 16
+        let artSize: CGFloat = 112
+        art.frame = CGRect(x: pad, y: (bounds.height - artSize) / 2, width: artSize, height: artSize)
+        let tx = pad + artSize + 16
+        let tw = bounds.width - tx - pad
+        kickerLabel.frame = CGRect(x: tx, y: 22, width: tw, height: 16)
+        titleLabel.frame = CGRect(x: tx, y: 42, width: tw, height: 40)
+        artistLabel.frame = CGRect(x: tx, y: 86, width: tw, height: 20)
+        let playW: CGFloat = 96
+        playButton.frame = CGRect(x: tx, y: bounds.height - 16 - 36, width: playW, height: 36)
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 26).cgPath
     }
 
     func configure(song: Song, kicker: String) {
-        kickerLabel.text = kicker
+        kickerLabel.text = kicker.uppercased()
         titleLabel.text = song.title
         artistLabel.text = song.artist
         setNeedsLayout()
@@ -429,6 +440,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let headerContainer = UIView()
+    private let homeTitle = UILabel()
     private let hero = HeroView()
     private let searchBar = GlassPillButton(type: .custom)
     private let categoryButton = GlassCircleButton(icon: Icons.grid(24))
@@ -534,6 +546,12 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         headerContainer.addSubview(hero)
         headerContainer.frame = CGRect(x: 0, y: 0, width: 320, height: 1)
 
+        // Tiêu đề lớn "Trang chủ" 34pt bold — đặc trưng của mockup Airy Glass.
+        homeTitle.text = L("Trang chủ")
+        homeTitle.font = Theme.bold(34)
+        homeTitle.textColor = Theme.primaryText
+        headerContainer.addSubview(homeTitle)
+
         // Ô tìm kiếm to kiểu Spotify, nổi trên đầu trang chủ.
         searchBar.setImage(Icons.search(20), for: .normal)
         searchBar.setTitle("  " + L("Tìm kiếm bài hát, nghệ sĩ…"), for: .normal)
@@ -592,16 +610,20 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let width = tableView.bounds.width
         guard width > 0 else { return }
         let showHero = !heroPool.isEmpty
-        let heroHeight: CGFloat = showHero ? width * 0.95 : 0
-        let height: CGFloat = showHero ? 64 + heroHeight + 8 : 62
+        // Airy Glass: tiêu đề "Trang chủ" 34pt + hàng tìm kiếm + thẻ nổi bật cao 160.
+        let heroHeight: CGFloat = showHero ? 160 : 0
+        let titleH: CGFloat = 50
+        let searchH: CGFloat = 62
+        let height: CGFloat = titleH + searchH + (showHero ? heroHeight + 8 : 0)
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != height {
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: height)
             tableView.tableHeaderView = headerContainer
         }
-        searchBar.frame = CGRect(x: 16, y: 5, width: width - 32 - 54, height: 52)
-        categoryButton.frame = CGRect(x: width - 16 - 46, y: 4, width: 46, height: 46)
+        homeTitle.frame = CGRect(x: 20, y: 2, width: width - 40, height: 44)
+        searchBar.frame = CGRect(x: 16, y: titleH, width: width - 32 - 54, height: 52)
+        categoryButton.frame = CGRect(x: width - 16 - 46, y: titleH + 4, width: 46, height: 46)
         hero.isHidden = !showHero
-        hero.frame = CGRect(x: 16, y: 64, width: width - 32, height: heroHeight)
+        hero.frame = CGRect(x: 16, y: titleH + searchH, width: width - 32, height: heroHeight)
     }
 
     private func load(force: Bool) {
@@ -826,10 +848,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
-        label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
+        label.font = Theme.bold(20)
         label.textColor = Theme.primaryText
         label.text = title
-        label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
+        label.frame = CGRect(x: 20, y: 10, width: tableView.bounds.width - 40, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
         return container
