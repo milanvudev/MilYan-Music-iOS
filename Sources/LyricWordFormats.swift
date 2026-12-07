@@ -82,7 +82,7 @@ enum LyricWordFormats {
               raw.count > 4 else { return nil }
         var body = [UInt8](raw.dropFirst(4))
         for i in body.indices { body[i] ^= krcKey[i % krcKey.count] }
-        guard let inflated = inflate(body), inflated.count > 1,
+        guard let inflated = zlibInflate(body), inflated.count > 1,
               let text = String(data: Data(inflated.dropFirst()), encoding: .utf8) else { return nil }
         return text
     }
@@ -114,12 +114,12 @@ enum LyricWordFormats {
             QqDes.cryptBlock(&bytes, off, qrcSchedule2)
             QqDes.cryptBlock(&bytes, off, qrcSchedule3)
         }
-        guard let inflated = inflate(bytes) else { return nil }
+        guard let inflated = zlibInflate(bytes) else { return nil }
         return String(data: Data(inflated), encoding: .utf8)?.replacingOccurrences(of: "\u{FEFF}", with: "")
     }
 
     /// inflate zlib (RFC1950) qua zlib C API — KRC/QRC đều nén zlib sau khi giải mã.
-    private static func inflate(_ src: [UInt8]) -> [UInt8]? {
+    private static func zlibInflate(_ src: [UInt8]) -> [UInt8]? {
         var stream = z_stream()
         guard let ver = zlibVersion(),
               inflateInit_(&stream, ver, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
@@ -301,12 +301,12 @@ private enum QqDes {
             (ushr(t2, 16) & 0xFF) ^ key[4], (ushr(t2, 8) & 0xFF) ^ key[5],
         ]
         var result = (sbox1[sBoxBit(Int(lrg[0]) >> 2)] << 28)
-            | (sbox2[sBoxBit(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4))] << 24)
-            | (sbox3[sBoxBit(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6))] << 20)
+            | (sbox2[sBoxBit(Int(((lrg[0] & 0x03) << 4) | (lrg[1] >> 4)))] << 24)
+            | (sbox3[sBoxBit(Int(((lrg[1] & 0x0F) << 2) | (lrg[2] >> 6)))] << 20)
             | (sbox4[sBoxBit(Int(lrg[2] & 0x3F))] << 16)
             | (sbox5[sBoxBit(Int(lrg[3]) >> 2)] << 12)
-            | (sbox6[sBoxBit(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4))] << 8)
-            | (sbox7[sBoxBit(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6))] << 4)
+            | (sbox6[sBoxBit(Int(((lrg[3] & 0x03) << 4) | (lrg[4] >> 4)))] << 8)
+            | (sbox7[sBoxBit(Int(((lrg[4] & 0x0F) << 2) | (lrg[5] >> 6)))] << 4)
             | sbox8[sBoxBit(Int(lrg[5] & 0x3F))]
         result = bitNumIntL(result, 15, 0) | bitNumIntL(result, 6, 1)
             | bitNumIntL(result, 19, 2) | bitNumIntL(result, 20, 3)
