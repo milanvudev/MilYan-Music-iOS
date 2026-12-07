@@ -748,30 +748,53 @@ final class LyricCell: UITableViewCell {
         guard !merged.isEmpty else { return [] }
         let span = max(0.5, end - start)
         let per = span / Double(merged.count)
-        var starts = (0..<merged.count).map { start + Double($0) * per }
-        // Có mốc Whisper: mỗi từ bám vào onset gần nhất trong ±0.75 ô, giữ thứ tự tăng dần.
+        // Trọng số theo số ký tự hát được: từ dài ("không thể nào") được giữ lâu
+        // hơn từ ngắn ("và") — chia đều theo số từ làm animation nhanh/chậm so với giọng.
+        // Token CJK mỗi chữ 1 token → trọng số 1; cụm Latin/Việt tính theo chữ-cái-số.
+        let weights: [Double] = merged.map { w in
+            var n = 0
+            for s in w.unicodeScalars where CharacterSet.alphanumerics.contains(s) { n += 1 }
+            return Double(max(1, n))
+        }
+        let totalW = weights.reduce(0, +)
+        var cum = 0.0
+        var starts = weights.map { w -> Double in
+            let s = start + span * cum / totalW
+            cum += w
+            return s
+        }
+        // Có mốc Whisper: gán onset cho từng từ theo thứ tự (onset chỉ đi tới, không lùi),
+        // mỗi từ bám vào onset gần vị trí lý tưởng nhất trong ±0.75 ô.
         // Bỏ qua khi onset dày hơn từ nhiều (trống/nhạc cụ nổ liên tục — neo vào đó chỉ làm
         // timing loạn hơn chia đều; nhạc cụ/ballad ít onset vẫn dùng được).
         if !onsets.isEmpty {
-            let near = onsets.filter { $0 >= start - 0.3 && $0 <= end + 0.3 }
+            let near = onsets.filter { $0 >= start - 0.3 && $0 <= end + 0.3 }.sorted()
             if near.count >= max(3, merged.count / 3), near.count <= merged.count * 2 {
                 let tol = min(0.6, per * 0.75)
+                let minGap = max(per * 0.3, 0.05)
+                var ni = 0
+                var prevStart = -Double.infinity
                 for i in 0..<starts.count {
                     let ideal = starts[i]
-                    var bestD = tol, bestT = ideal
-                    for o in near where abs(o - ideal) < bestD {
-                        bestD = abs(o - ideal); bestT = o
+                    while ni < near.count && near[ni] < ideal - tol { ni += 1 }
+                    var bestT = ideal, bestD = tol
+                    var j = ni
+                    while j < near.count && near[j] <= ideal + tol {
+                        let t = near[j]
+                        if t >= prevStart + minGap && abs(t - ideal) < bestD {
+                            bestD = abs(t - ideal); bestT = t
+                        }
+                        j += 1
                     }
-                    starts[i] = bestT
+                    starts[i] = min(max(bestT, prevStart + minGap), end - 0.05)
+                    prevStart = starts[i]
                 }
-                // Giữ khoảng cách tối thiểu ~1/3 ô đều — tránh 2 từ dính nhau thành 1 chớp.
-                let minGap = max(per * 0.3, 0.05)
-                for i in 1..<starts.count { starts[i] = max(starts[i], starts[i - 1] + minGap) }
             }
         }
         return merged.enumerated().map { i, t in
             let s = starts[i]
-            let e = i + 1 < starts.count ? starts[i + 1] : min(end, s + per)
+            // Từ cuối giữ sáng tới hết dòng (hát nốt chữ) thay vì tắt sớm.
+            let e = i + 1 < starts.count ? starts[i + 1] : end
             return LyricWord(text: t, start: s, end: max(e, s + 0.08))
         }
     }
