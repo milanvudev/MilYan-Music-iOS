@@ -606,6 +606,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         // Tiêu đề "Trang chủ" đã do nav bar large title lo (34pt bold, đúng mockup Airy).
         let titleH: CGFloat = 0
         let searchH: CGFloat = 62
+        let heroHeight: CGFloat = 160
         let height: CGFloat = titleH + searchH + (showHero ? heroHeight + 8 : 0)
         if headerContainer.frame.size.width != width || headerContainer.frame.size.height != height {
             headerContainer.frame = CGRect(x: 0, y: 0, width: width, height: height)
