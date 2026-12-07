@@ -41,12 +41,6 @@ IPA build ra là **unsigned** — cần sign trước khi cài
 
 👉 **[Tải bản mới nhất](https://github.com/milanvudev/MilYan-Music-iOS/releases)** 
 
-## 🔨 Build
-
-Workflow **Build and release** trên GitHub Actions (macos-latest) tự build
-Swift + Rust (`milyan-core`, target `aarch64-apple-ios`) rồi đóng gói IPA/deb
-và đẩy lên release `dev`. Chạy tay: Actions → Build and release → Run workflow.
-
 ---
 
 ## 🙏 Credits
