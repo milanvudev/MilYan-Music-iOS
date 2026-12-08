@@ -63,7 +63,7 @@ jobs:
         if: env.CHANNEL == 'dev'
         run: |
           COMMITS=$(git rev-list --count HEAD)
-          echo "APP_VERSION=1.$((COMMITS - 162))" >> "$GITHUB_ENV"
+          echo "APP_VERSION=1.$((COMMITS - 163))" >> "$GITHUB_ENV"
 
       - name: Build .deb and .ipa
         run: |
