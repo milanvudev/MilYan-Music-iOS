@@ -58,12 +58,10 @@ jobs:
           echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
           echo "BundledSecrets.spotifySpDc length: ${#DC}"
 
-      # Dev: số phiên bản 1.N tăng theo số commit (commit #160 trở đi -> 1.0, 1.1, 1.2...).
+      # Dev: số phiên bản 1.N tăng theo mỗi lần build (run #169 trở đi -> 1.0, 1.1, 1.2...).
       - name: Compute dev version
         if: env.CHANNEL == 'dev'
-        run: |
-          COMMITS=$(git rev-list --count HEAD)
-          echo "APP_VERSION=1.$((COMMITS - 163))" >> "$GITHUB_ENV"
+        run: echo "APP_VERSION=1.$((GITHUB_RUN_NUMBER - 169))" >> "$GITHUB_ENV"
 
       - name: Build .deb and .ipa
         run: |
