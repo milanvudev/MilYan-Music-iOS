@@ -238,6 +238,19 @@ final class BeatDetector {
         return (pred > t + 0.04 && pred <= t + window) ? pred : nil
     }
 
+    /// Khoảng cách beat trung vị quanh vị trí `t` — lượng tử hoá độ dài hoà âm
+    /// để fade kết thúc tròn nhịp thay vì cắt giữa chừng.
+    func beatInterval(at t: Double) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard let li = beats.lastIndex(where: { $0 <= t + 0.05 }), li >= 1 else { return nil }
+        var diffs: [Double] = []
+        for i in max(1, li - 12)...min(li, beats.count - 1) { diffs.append(beats[i] - beats[i - 1]) }
+        guard !diffs.isEmpty else { return nil }
+        diffs.sort()
+        let iv = diffs[diffs.count / 2]
+        return (iv > 0.2 && iv < 1.6) ? iv : nil
+    }
+
     // MARK: - Lưu theo bài hát
 
     private static let storeKey = "player.beats.v1"

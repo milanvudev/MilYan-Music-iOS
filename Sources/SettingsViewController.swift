@@ -606,6 +606,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 self?.tableView.reloadData()
             })
         }
+        sheet.addAction(UIAlertAction(title: (AutomixSettings.enabled ? "✓ " : "") + L("Automix (vào đúng nhịp)"), style: .default) { [weak self] _ in
+            AutomixSettings.enabled.toggle()
+            self?.tableView.reloadData()
+        })
         sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
         if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
         present(sheet, animated: true, completion: nil)

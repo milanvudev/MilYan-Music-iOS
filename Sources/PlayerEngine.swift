@@ -856,16 +856,22 @@ final class PlayerEngine: NSObject {
 
         if let local = Library.shared.localURL(for: song.videoId) {
             build(url: local, headers: nil, stream: nil, local: true, real: DownloadStore.realDuration(for: song))
-            return
-        }
-        StreamResolver.resolve(song) { [weak self] result in
-            guard let self = self, token == self.requestToken, self.preparing == song.videoId else { return }
-            switch result {
-            case .success(let info):
-                build(url: info.url, headers: ["User-Agent": info.userAgent], stream: info, local: false, real: info.durationSeconds)
-            case .failure:
-                self.preparing = nil
-                self.prepareFailedKey = key
+        } else {
+            // Automix cần biết câu hát đầu của bài kế để tua bỏ intro — hâm nóng
+            // cache lời sớm (~45s trước khi hết bài) để lúc chuyển đã có sẵn.
+            if AutomixSettings.enabled, CrossfadeSettings.effectiveSeconds > 0,
+               LyricsService.shared.cached(song.videoId) == nil {
+                LyricsService.shared.lyrics(for: song, durationHint: 0) { _ in }
+            }
+            StreamResolver.resolve(song) { [weak self] result in
+                guard let self = self, token == self.requestToken, self.preparing == song.videoId else { return }
+                switch result {
+                case .success(let info):
+                    build(url: info.url, headers: ["User-Agent": info.userAgent], stream: info, local: false, real: info.durationSeconds)
+                case .failure:
+                    self.preparing = nil
+                    self.prepareFailedKey = key
+                }
             }
         }
     }
@@ -891,13 +897,24 @@ final class PlayerEngine: NSObject {
         localRealDuration = pr.realDuration
         streamInfo = pr.stream
         artwork = nil
-        currentTime = 0
+        // Automix: snap độ dài fade về bội số của beat đang phát (fade kết thúc
+        // tròn phách), và tua bài mới tới ngay trước câu hát đầu — intro được bỏ qua
+        // để giọng hát vào đúng lúc fade khép lại (khác hẳn simpmusic: mình đo theo
+        // lời đồng bộ thay vì phân tích phổ âm thanh).
+        let fadeLen = automixFade(fade)
+        // Automix: tua bài mới tới ngay trước câu hát đầu (intro bị bỏ qua) —
+        // handleReady sẽ seek tới pendingSeek và neo mốc đo nhịp/năng lượng đúng chỗ.
+        if fadeLen > 0.05, AutomixSettings.enabled,
+           let first = LyricsService.shared.cached(pr.song.videoId)?.synced.first?.time, first > 5 {
+            let real = pr.realDuration > 0 ? pr.realDuration : duration
+            pendingSeek = min(max(0, first - fadeLen), min(45, real * 0.6))
+        }
         loadArtwork(for: pr.song, token: requestToken)
         player = pr.player
         chunkLoader = newLoader
         attach(pr.player, item: pr.item)
         try? AVAudioSession.sharedInstance().setActive(true)
-        if fade > 0.05 {
+        if fadeLen > 0.05 {
             // Crossfade thật: bài mới fade-in 0→1, bài cũ fade-out 1→0 trong `fade` giây
             // (đường cong cos/sin bằng công suất → độ lớn cảm nhận đều, không bị hụt tiếng giữa chừng).
             pr.player.volume = 0
@@ -905,7 +922,7 @@ final class PlayerEngine: NSObject {
             // Tap của bài cũ ngừng ghi năng lượng — hai tap cùng ghi sẽ làm onset chạy nhanh gấp đôi.
             energyDsp?.feedEnergy = false
             fadeStart = Date()
-            fadeLength = fade
+            fadeLength = fadeLen
             fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.fadeTick() }
         } else {
             pr.player.volume = 1
@@ -914,6 +931,15 @@ final class PlayerEngine: NSObject {
         pr.player.play()
         handleReady(pr.item)
         return true
+    }
+
+    /// Automix: lượng tử độ dài fade về bội số của beat trung vị — fade luôn
+    /// khép đúng phách thay vì cắt giữa nhịp. Không đo được beat thì giữ nguyên.
+    private func automixFade(_ len: Double) -> Double {
+        guard AutomixSettings.enabled, len > 0.15 else { return len }
+        guard let iv = BeatDetector.shared.beatInterval(at: currentTime) else { return len }
+        let snapped = (len / iv).rounded() * iv
+        return min(12, max(iv * 2, snapped))
     }
 
     private func fadeTick() {
@@ -1072,4 +1098,13 @@ enum CrossfadeSettings {
     }
     /// tắt = -1; bật = số giây đã chọn (0 = liền mạch, >0 = hoà âm chồng tiếng).
     static var effectiveSeconds: Int { return enabled ? max(0, seconds) : -1 }
+}
+
+/// Automix: lượng tử fade theo beat đang phát + tua bài mới tới trước câu hát đầu
+/// (bỏ intro) để giọng vào đúng lúc hoà âm khép. Chỉ tác dụng khi crossfade > 0.
+enum AutomixSettings {
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "player.automix") == nil ? true : UserDefaults.standard.bool(forKey: "player.automix") }
+        set { UserDefaults.standard.set(newValue, forKey: "player.automix") }
+    }
 }
