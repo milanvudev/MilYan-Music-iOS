@@ -15,7 +15,7 @@
 </div>
 
 Ứng dụng nghe nhạc cho iOS, viết bằng Swift/UIKit — fork từ
-[Mochy Music](https://github.com/realidkroo/mochy-music) (github.com/realidkroo/mochy-music).
+[Mochy Music](https://github.com/realidkroo/mochy-music).
 Dựa trên Mochy Music by realidkroo, giấy phép GPL-3.0.
 
 ---
