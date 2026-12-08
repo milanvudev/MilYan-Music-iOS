@@ -93,7 +93,8 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
     private let blocks: [Block] = [
         Block(title: L("Dự án gốc"),
               footer: L("MilYan là bản viết lại bằng Swift/UIKit cho iOS 12 trở lên, dựa trên ý tưởng, cách gọi YouTube Music, bộ thông số client và thiết kế giao diện của Mochy Music. Ported from Mochy Music."),
-              items: [Item(title: "Mochy Music", detail: "realidkroo", url: "https://github.com/realidkroo/mochy-music")]),
+              items: [Item(title: "Mochy Music", detail: "realidkroo", url: "https://github.com/realidkroo/mochy-music"),
+                      Item(title: "pucpucpuc", detail: "github.com/pucpucpuc", url: "https://github.com/pucpucpuc")]),
         Block(title: L("Phát triển MilYan"),
               footer: nil,
               items: [Item(title: "MilanVu", detail: "github.com/milanvudev", url: "https://github.com/milanvudev"),
@@ -193,6 +194,7 @@ final class CreditsViewController: UIViewController, UITableViewDataSource, UITa
         switch item.title {
         case "Mochy Music": return ("music.note", .systemRed)
         case "MilanVu", "Minhhozhang": return ("person.crop.rectangle", .systemBlue)
+        case "pucpucpuc": return ("person.crop.circle", .systemOrange)
         case "YouTube Music": return ("play.rectangle.fill", .systemRed)
         case "Deezer": return ("waveform", .systemPurple)
         case "Tidal": return ("bolt.fill", .systemBlue)
