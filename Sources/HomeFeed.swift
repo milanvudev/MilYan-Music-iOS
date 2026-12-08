@@ -126,6 +126,27 @@ final class HomeFeed {
         return youngArtists.contains { hasTerm(artist, $0) }
     }
 
+    /// Từ khoá nhạc vàng / bolero / trữ tình / nhạc AI — chỉ ẩn ở Khám phá, tìm kiếm vẫn ra.
+    private static let goldenWords: [String] = [
+        "bolero", "tru tinh", "tinh ca", "nhac vang", "vang do", "nhac do", "nhac vang do",
+        "cai luong", "tai tu", "ho nhau", "luu thuy", "phieu lau", "que huong", "nam ai",
+        "dao hoa", "kim tien", "hoai lang", "mong tung", "suno", "udio", "ai generated",
+        "nhac ai", "bai hat ai", "ai cover", "ai song"
+    ]
+
+    static func isGoldenOldie(_ song: Song) -> Bool {
+        for raw in [song.title, song.subtitle, song.artist] {
+            let text = fold(raw)
+            for word in goldenWords where hasTerm(text, word) { return true }
+        }
+        return false
+    }
+
+    /// Lọc cho trang Khám phá: sạch remix/cover/artists chặn + nhạc vàng/bolero/nhạc AI.
+    static func cleanExplore(_ songs: [Song]) -> [Song] {
+        clean(songs, requireYoung: false).filter { !isGoldenOldie($0) }
+    }
+
     /// `requireYoung`: chỉ nhận nghệ sĩ nằm trong danh sách trẻ; không bật thì chỉ loại bản remix/cover và nghệ sĩ bolero/trung niên.
     static func clean(_ songs: [Song], requireYoung: Bool) -> [Song] {
         var seen = Set<String>()

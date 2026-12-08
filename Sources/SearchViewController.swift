@@ -21,6 +21,8 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private var hapticsSongs: [Song] = []
     /// Các bài trong kết quả của nghệ sĩ trẻ (mục "Nhạc trẻ").
     private var youngSongs: [Song] = []
+    /// Thẻ nghệ sĩ khớp tên tìm kiếm — hiện mục "Nghệ sĩ" ngay đầu kết quả.
+    private var artistCards: [BrowseCard] = []
     /// true = chỉ hiện mục Music Haptics (chip "Nhạc rung").
     private var hapticsOnly = false
     private var hapticsToken = 0
@@ -52,6 +54,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         tableView.delegate = self
         tableView.register(SongCell.self, forCellReuseIdentifier: SongCell.reuseId)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "recent")
+        tableView.register(ArtistResultCell.self, forCellReuseIdentifier: ArtistResultCell.reuseId)
         tableView.separatorStyle = .none
         tableView.keyboardDismissMode = .onDrag
         let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 106))
@@ -260,6 +263,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         songs = []
         hapticsSongs = []
         youngSongs = []
+        artistCards = []
         updateClearBottom()
         tableView.reloadData()
         messageLabel.text = nil
@@ -271,6 +275,13 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             case .success(let found):
                 self.songs = found
                 self.youngSongs = HomeFeed.clean(found, requireYoung: true)
+                // Tên nghệ sĩ → thẻ nghệ sĩ hiện đầu kết quả (search không lọc theo bài hát).
+                InnerTube.shared.searchArtists(query) { [weak self] r in
+                    guard let self = self, token == self.searchToken, self.mode == .results,
+                          case .success(let cards) = r, !cards.isEmpty else { return }
+                    self.artistCards = cards
+                    self.tableView.reloadData()
+                }
                 self.tableView.reloadData()
                 self.tableView.animateRowsIn()
                 self.probeHaptics(token: htoken)
@@ -401,13 +412,15 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         }
     }
 
-    /// Thứ tự mục kết quả: Tất cả → Nhạc trẻ → Music Haptics (mục trống tự ẩn).
-    private enum ResultKind { case all, young, haptics }
+    /// Thứ tự mục kết quả: Nghệ sĩ → Tất cả → Nhạc trẻ → Music Haptics (mục trống tự ẩn).
+    private enum ResultKind { case artists, all, young, haptics }
 
     private var resultKinds: [ResultKind] {
         if mode != .results { return [.all] }
         if hapticsOnly { return [.haptics] }
-        var kinds: [ResultKind] = [.all]
+        var kinds: [ResultKind] = []
+        if !artistCards.isEmpty { kinds.append(.artists) }
+        kinds.append(.all)
         if !youngSongs.isEmpty { kinds.append(.young) }
         if !hapticsSongs.isEmpty { kinds.append(.haptics) }
         return kinds
@@ -424,6 +437,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private func song(at indexPath: IndexPath) -> Song {
         if mode == .results {
             switch kind(at: indexPath.section) {
+            case .artists: return songs.first ?? Song(videoId: "", title: "", artist: "", subtitle: "", duration: nil, thumbnailURL: nil)
             case .all: return songs[indexPath.row]
             case .young: return youngSongs[indexPath.row]
             case .haptics: return hapticsSongs[indexPath.row]
@@ -435,6 +449,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
     private func rowCount(forSection section: Int) -> Int {
         if mode == .results {
             switch kind(at: section) {
+            case .artists: return artistCards.count
             case .all: return songs.count
             case .young: return youngSongs.count
             case .haptics: return hapticsSongs.count
@@ -491,6 +506,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             cell.imageView?.tintColor = Theme.secondaryText
             return cell
         }
+        if mode == .results, kind(at: indexPath.section) == .artists {
+            let cell = tableView.dequeueReusableCell(withIdentifier: ArtistResultCell.reuseId, for: indexPath) as! ArtistResultCell
+            Theme.style(cell: cell, grouped: false)
+            cell.configure(card: artistCards[indexPath.row])
+            return cell
+        }
         let cell = tableView.dequeueReusableCell(withIdentifier: SongCell.reuseId, for: indexPath) as! SongCell
         let song = song(at: indexPath)
         cell.configure(song: song, isCurrent: PlayerEngine.shared.currentSong == song)
@@ -518,6 +539,7 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             guard resultKinds.count > 1 else { return nil }
             let kind = self.kind(at: section)
             if kind == .haptics { return hapticsHeader() }
+            if kind == .artists { return plainHeader(L("Nghệ sĩ")) }
             return plainHeader(kind == .young ? L("Nhạc trẻ") : L("Tất cả"))
         }
         guard mode == .recents, !AppSettings.recentSearches.isEmpty else { return nil }
@@ -626,9 +648,12 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             runSearch(query)
             return
         }
-        // Mỗi mục phát theo đúng danh sách của nó (Tất cả / Nhạc trẻ / Music Haptics).
+        // Mỗi mục phát theo đúng danh sách của nó (Nghệ sĩ / Tất cả / Nhạc trẻ / Music Haptics).
         if mode == .results {
             switch kind(at: indexPath.section) {
+            case .artists:
+                let card = artistCards[indexPath.row]
+                MusicPageViewController.present(artist: card.title, id: card.browseId, from: self)
             case .all: PlayerEngine.shared.play(queue: songs, index: indexPath.row)
             case .young: PlayerEngine.shared.play(queue: youngSongs, index: indexPath.row)
             case .haptics: PlayerEngine.shared.play(queue: hapticsSongs, index: indexPath.row)
@@ -636,5 +661,57 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
             return
         }
         PlayerEngine.shared.play(queue: songs, index: indexPath.row)
+    }
+}
+
+/// Ô kết quả nghệ sĩ: avatar tròn + tên + phụ đề, chạm mở trang nghệ sĩ.
+final class ArtistResultCell: UITableViewCell {
+    static let reuseId = "artistResult"
+    private let thumb = UIImageView()
+    private let nameLabel = UILabel()
+    private let subLabel = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .default
+        thumb.contentMode = .scaleAspectFill
+        thumb.clipsToBounds = true
+        thumb.layer.cornerRadius = 22
+        thumb.backgroundColor = Theme.placeholder
+        nameLabel.font = Theme.bold(16)
+        nameLabel.textColor = Theme.primaryText
+        subLabel.font = Theme.regular(13)
+        subLabel.textColor = Theme.secondaryText
+        let stack = UIStackView(arrangedSubviews: [nameLabel, subLabel])
+        stack.axis = .vertical
+        stack.spacing = 2
+        for v in [thumb, stack] as [UIView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            thumb.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            thumb.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            thumb.widthAnchor.constraint(equalToConstant: 44),
+            thumb.heightAnchor.constraint(equalToConstant: 44),
+            stack.leadingAnchor.constraint(equalTo: thumb.trailingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func configure(card: BrowseCard) {
+        nameLabel.text = card.title
+        subLabel.text = card.subtitle.isEmpty ? L("Nghệ sĩ") : card.subtitle
+        thumb.image = nil
+        if let url = card.thumbnail {
+            ImageLoader.shared.load(url) { [weak self] image in
+                guard let self = self, self.nameLabel.text == card.title else { return }
+                self.thumb.image = image
+            }
+        }
     }
 }

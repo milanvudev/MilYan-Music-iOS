@@ -61,7 +61,7 @@ final class ExploreFeed {
                 if case .success(let found) = result {
                     lock.lock()
                     for shelf in found where shelf.songs.count >= 3 {
-                        charts.append(Shelf(title: shelf.title, songs: Array(HomeFeed.clean(shelf.songs, requireYoung: false).prefix(30))))
+                        charts.append(Shelf(title: shelf.title, songs: Array(HomeFeed.cleanExplore(shelf.songs).prefix(30))))
                     }
                     lock.unlock()
                 }
@@ -80,7 +80,6 @@ final class ExploreFeed {
             ("nhạc thiếu nhi", L("Thiếu nhi")),
             ("nhạc cổ truyền việt nam", L("Cổ truyền")),
             ("nhạc tết", L("Nhạc Tết")),
-            ("bolero trữ tình hay", L("Bolero")),
             ("reggaeton latin hits", L("Latin")),
             ("country music", L("Country")),
             ("indie alternative rock", L("Indie")),
@@ -98,7 +97,7 @@ final class ExploreFeed {
                 InnerTube.shared.search(entry.query) { result in
                     switch result {
                     case .success(let songs):
-                        let ok = HomeFeed.clean(songs, requireYoung: false)
+                        let ok = HomeFeed.cleanExplore(songs)
                         lock.lock(); genreSongs[i] = Array(ok.prefix(30)); lock.unlock()
                     case .failure(let error): add(error)
                     }

@@ -249,6 +249,42 @@ final class InnerTube {
         }
     }
 
+    /// Thẻ nghệ sĩ trong kết quả tìm kiếm (không lọc theo bài hát — search trả mọi loại).
+    func searchArtists(_ query: String, completion: @escaping (Result<[BrowseCard], Error>) -> Void) {
+        music("search", extra: ["query": query]) { result in
+            switch result {
+            case .failure(let error): completion(.failure(error))
+            case .success(let json): completion(.success(InnerTube.parseArtistCards(json)))
+            }
+        }
+    }
+
+    private static func collectTwoRow(_ node: Any, into out: inout [[String: Any]]) {
+        if let dict = node as? [String: Any] {
+            if let item = dict["musicTwoRowItemRenderer"] as? [String: Any] {
+                out.append(item)
+                return
+            }
+            for (_, value) in dict { collectTwoRow(value, into: &out) }
+        } else if let array = node as? [Any] {
+            for value in array { collectTwoRow(value, into: &out) }
+        }
+    }
+
+    /// Các thẻ nghệ sĩ (browseId kênh "UC…") trong response search — tối đa 5.
+    static func parseArtistCards(_ json: [String: Any]) -> [BrowseCard] {
+        var items: [[String: Any]] = []
+        collectTwoRow(json, into: &items)
+        var out: [BrowseCard] = []
+        var seen = Set<String>()
+        for item in items {
+            guard let card = makeCard(item), card.browseId.hasPrefix("UC"), seen.insert(card.browseId).inserted else { continue }
+            out.append(card)
+            if out.count >= 5 { break }
+        }
+        return out
+    }
+
     // MARK: - Khám phá (browse)
 
     func browse(_ browseId: String, formData: [String: Any]? = nil,
