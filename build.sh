@@ -15,19 +15,21 @@ ROOT="$(pwd)"
 APP="MilYan"
 BUNDLE_ID="com.milyan.music"
 VERSION="$(tr -d '[:space:]' < VERSION)"
+# Dev build: APP_VERSION do workflow tính theo số commit (1.0, 1.1, 1.2...). Stable dùng VERSION.
+APP_VERSION="${APP_VERSION:-$VERSION}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 BUILD_COMMIT="${BUILD_COMMIT:-local}"
 BUILD_CHANNEL="${BUILD_CHANNEL:-dev}"
 if [ "$BUILD_CHANNEL" = "stable" ]; then
   PKG_VERSION="$VERSION"
 else
-  PKG_VERSION="$VERSION.$BUILD_NUMBER"
+  PKG_VERSION="$APP_VERSION"
 fi
 OUT="build"
 DIST="dist"
 APPDIR="$OUT/pkg/Applications/$APP.app"
 
-echo "Version $VERSION, package version $PKG_VERSION, build $BUILD_NUMBER, channel $BUILD_CHANNEL, commit ${BUILD_COMMIT:0:7}"
+echo "Version $APP_VERSION (base $VERSION), package version $PKG_VERSION, build $BUILD_NUMBER, channel $BUILD_CHANNEL, commit ${BUILD_COMMIT:0:7}"
 
 rm -rf "$OUT" "$DIST"
 mkdir -p "$APPDIR" "$DIST"
@@ -111,7 +113,7 @@ echo "Embedded $(ls "$APPDIR/Frameworks" | wc -l | tr -d ' ') dylibs"
 
 echo "==> Assembling bundle"
 cp app/Info.plist "$APPDIR/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APPDIR/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APPDIR/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :MochyBuildCommit ${BUILD_COMMIT:0:7}" "$APPDIR/Info.plist"
