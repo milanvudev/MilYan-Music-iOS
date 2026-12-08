@@ -412,6 +412,11 @@ final class NowPlayingViewController: UIViewController {
         lyricsView.onInteraction = { [weak self] in self?.scheduleIdle() }
         view.addSubview(lyricsView)
 
+        // Nhấn đúp lên vùng nội dung: tim bay lên kiểu TikTok + yêu thích bài hát.
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(doubleTap)
+
         stage.alpha = 0
         stage.isHidden = true
         stage.close.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
@@ -660,6 +665,8 @@ final class NowPlayingViewController: UIViewController {
                 self.infoB.alpha = new == .lyrics ? 1 : 0
             }
             self.lyricsView.alpha = lyr ? 1 : 0
+            // Lời ẩn (chế độ bìa) không được hứng chạm — kẻo chạm bìa lại tua nhầm.
+            self.lyricsView.isUserInteractionEnabled = lyr
             if toggle { self.lyricsView.transform = lyr ? .identity : CGAffineTransform(translationX: 0, y: 70) }
             chromeViews.forEach { $0.alpha = chromeAlpha }
             alwaysVisible.forEach { $0.alpha = 1 }
@@ -1285,6 +1292,28 @@ final class NowPlayingViewController: UIViewController {
         } else {
             apply(mode: .cover, animated: true)
         }
+    }
+
+    /// Nhấn đúp trên bìa/lời: tim lớn bay lên tại điểm chạm (mỗi nhịp đúp một tim,
+    /// nhấn liên tục thì nhiều tim) + tự thích bài nếu chưa thích.
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        let point = gesture.location(in: view)
+        // Bỏ qua các nút bấm — chỉ nhận trên vùng nội dung (bìa, lời, nền).
+        var node: UIView? = view.hitTest(point, with: nil)
+        var onControl = false
+        while let u = node, u !== view {
+            if u is UIControl { onControl = true; break }
+            node = u.superview
+        }
+        guard !onControl else { return }
+        Haptics.tap()
+        HeartBurstView.play(in: view,
+                            at: CGPoint(x: point.x + CGFloat.random(in: -26...26),
+                                        y: point.y + CGFloat.random(in: -20...20)),
+                            size: CGFloat.random(in: 95...150))
+        guard let song = PlayerEngine.shared.currentSong, !Library.shared.isLiked(song) else { return }
+        _ = Library.shared.toggleLike(song)
+        LastFM.shared.love(song, loved: true)
     }
 
     @objc private func likeTapped() {

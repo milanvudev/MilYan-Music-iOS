@@ -1117,6 +1117,9 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     func setRunning(_ on: Bool) {
         if on {
             guard link == nil else { return }
+            // Lời được nạp lúc đang ẩn (chế độ bìa) thì gate "đang tìm lời" không được
+            // cập nhật — mở lại phải hiện ngay, không chờ hết hạn gate cũ.
+            if !revealed { gateStart = .distantPast }
             let l = CADisplayLink(target: self, selector: #selector(displayTick))
             l.add(to: .main, forMode: .common)
             link = l
@@ -1525,6 +1528,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         guard !lines.isEmpty else { return }
+        tableView.deselectRow(at: indexPath, animated: true)
         userScrolledAt = .distantPast
         // Seek tới đúng vị trí dòng đang hiển thị: display ở playback-time = time − offset.
         onSeek?(lines[indexPath.row].time - LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId))
