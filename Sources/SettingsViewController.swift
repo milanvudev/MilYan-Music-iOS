@@ -591,28 +591,35 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     /// Chọn kiểu chuyển bài: Tắt / Liền mạch (gapless) / hoà âm chồng tiếng N giây.
+    private var crossfadePanel: CrossfadePanel?
+
     private func chooseCrossfade() {
-        let sheet = UIAlertController(title: L("Chuyển bài mượt"),
-                                      message: L("Bài mới tự tải sẵn; hoà âm làm hai bài chồng tiếng rồi tan vào nhau, mượt như Apple Music."),
-                                      preferredStyle: .actionSheet)
-        // Các mức hoà âm: 3s vừa đủ nghe rõ hai bài đè nhau, 6/10s là mix dài.
-        let cur = CrossfadeSettings.effectiveSeconds
-        for v in [-1, 0, 3, 6, 10] {
-            let isCurrent = (v < 0 && cur < 0) || (v == cur)
-            let title = (isCurrent ? "✓ " : "") + SettingsViewController.crossfadeTitle(v)
-            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                CrossfadeSettings.enabled = v >= 0
-                CrossfadeSettings.seconds = max(0, v)
-                self?.tableView.reloadData()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: (AutomixSettings.enabled ? "✓ " : "") + L("Automix (vào đúng nhịp)"), style: .default) { [weak self] _ in
-            AutomixSettings.enabled.toggle()
+        guard crossfadePanel == nil else { return }
+        let panel = CrossfadePanel(mode: CrossfadeSettings.effectiveSeconds, automix: AutomixSettings.enabled)
+        panel.onChange = { [weak self] seconds, automix in
+            CrossfadeSettings.enabled = seconds >= 0
+            CrossfadeSettings.seconds = max(0, seconds)
+            AutomixSettings.enabled = automix
             self?.tableView.reloadData()
-        })
-        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
-        present(sheet, animated: true, completion: nil)
+        }
+        panel.onClose = { [weak self] in self?.hideCrossfadePanel() }
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.alpha = 0
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        crossfadePanel = panel
+        UIView.animate(withDuration: 0.25) { panel.alpha = 1 }
+    }
+
+    private func hideCrossfadePanel() {
+        guard let panel = crossfadePanel else { return }
+        crossfadePanel = nil
+        UIView.animate(withDuration: 0.2, animations: { panel.alpha = 0 }) { _ in panel.removeFromSuperview() }
     }
 
     private func chooseTranslateLanguage() {
