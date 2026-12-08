@@ -28,6 +28,7 @@ final class SplashView: UIView {
     private let logo = UIImageView()
     private let disc = CAShapeLayer()       // vòng tròn nền quanh logo
     private let ring = CAShapeLayer()       // vòng xung nhịp
+    private let eqHost = UIView()           // hàng thanh equalizer "nhạc đập" dưới logo
     private var born = Date()
     private var homeReady = false
     private var finishing = false
@@ -87,6 +88,7 @@ final class SplashView: UIView {
 
         NotificationCenter.default.addObserver(self, selector: #selector(homeLoaded), name: .homeLoaded, object: nil)
         startPulse(from: side * 0.9)
+        startBeat()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in self?.tryFinish() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in self?.finish() }   // chờ tối đa 5 giây
     }
@@ -116,6 +118,45 @@ final class SplashView: UIView {
         ring.add(group, forKey: "pulse")
     }
 
+    /// Nhịp "âm nhạc đập": logo co bóp kiểu tim (lub-dub) + 5 thanh equalizer
+    /// nhảy lên xuống, mỗi thanh lệch pha nhau như đang phát nhạc.
+    private func startBeat() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let beat = CAKeyframeAnimation(keyPath: "transform.scale")
+        beat.values = [1, 1.14, 0.97, 1.07, 1]
+        beat.keyTimes = [0, 0.18, 0.38, 0.6, 1]
+        beat.duration = 0.9
+        beat.repeatCount = .infinity
+        beat.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        logo.layer.add(beat, forKey: "beat")
+
+        let count = 5, w: CGFloat = 7, gap: CGFloat = 9
+        let heights: [CGFloat] = [26, 38, 30, 42, 24]
+        let total = CGFloat(count) * w + CGFloat(count - 1) * gap
+        let hostH: CGFloat = 44
+        eqHost.frame = CGRect(x: bounds.midX - total / 2, y: logo.frame.maxY + 34 - hostH,
+                              width: total, height: hostH)
+        eqHost.isUserInteractionEnabled = false
+        addSubview(eqHost)
+        for i in 0..<count {
+            let bar = CALayer()
+            bar.backgroundColor = UIColor(white: 1, alpha: 0.8).cgColor
+            bar.cornerRadius = w / 2
+            bar.anchorPoint = CGPoint(x: 0.5, y: 1)          // phóng to từ chân thanh
+            bar.bounds = CGRect(x: 0, y: 0, width: w, height: heights[i])
+            bar.position = CGPoint(x: CGFloat(i) * (w + gap) + w / 2, y: hostH)
+            eqHost.layer.addSublayer(bar)
+            let wave = CAKeyframeAnimation(keyPath: "transform.scale.y")
+            wave.values = [0.3, 1, 0.5, 0.85, 0.3]
+            wave.keyTimes = [0, 0.25, 0.5, 0.75, 1]
+            wave.duration = 0.9
+            wave.beginTime = CACurrentMediaTime() + Double(i) * 0.13
+            wave.repeatCount = .infinity
+            wave.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(wave, forKey: "eq")
+        }
+    }
+
     private func tryFinish() {
         guard !finishing, homeReady, Date().timeIntervalSince(born) >= 1.3 else { return }
         finish()
@@ -133,6 +174,9 @@ final class SplashView: UIView {
     private func wobble(_ done: @escaping () -> Void) {
         ring.removeAnimation(forKey: "pulse")
         ring.opacity = 0
+        logo.layer.removeAnimation(forKey: "beat")
+        UIView.animate(withDuration: 0.25) { self.eqHost.alpha = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.eqHost.removeFromSuperview() }
         let wob = CAKeyframeAnimation(keyPath: "transform")
         func t(_ s: CGFloat, _ r: CGFloat) -> NSValue {
             return NSValue(caTransform3D: CATransform3DRotate(CATransform3DMakeScale(s, s, 1), r, 0, 0, 1))
