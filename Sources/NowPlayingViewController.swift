@@ -307,6 +307,9 @@ final class NowPlayingViewController: UIViewController {
             if mode == .cover { fluidView.setReveal(.band, animated: true) }
             refreshVideo()
         }
+        // viewDidDisappear đã detach — gắn lại vòng beat (trước đây mất hẳn sau lần đóng đầu).
+        beatRing.attach(behind: playButton, padding: 16)
+        beatRing.setEnabled(mode == .cover)
     }
 
     deinit {
@@ -643,6 +646,7 @@ final class NowPlayingViewController: UIViewController {
             slideDest = dst
         }
         mode = new
+        beatRing.setEnabled(new == .cover)   // vòng đập theo beat chỉ hiện ở chế độ bìa
         let lyr = new != .cover
         lyricsView.immersive = new == .immersive
         lyricsView.anchorFraction = new == .immersive ? 0.36 : 0.2

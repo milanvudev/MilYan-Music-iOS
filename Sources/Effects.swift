@@ -643,6 +643,13 @@ final class BeatRing {
     private var link: CADisplayLink?
     private var smoothed: Float = 0
     private var padding: CGFloat = 14
+    /// Tắt khi đang xem lời/immersive — vòng nhạc chỉ nên đập ở chế độ bìa.
+    private var enabled = true
+
+    func setEnabled(_ on: Bool) {
+        enabled = on
+        if !on { ring?.alpha = 0 }
+    }
 
     func attach(behind view: UIView, padding: CGFloat = 14) {
         detach()
@@ -681,6 +688,7 @@ final class BeatRing {
     @objc private func tick() {
         guard host != nil, ring != nil else { detach(); return }
         layout()
+        guard enabled else { ring?.alpha = 0; return }
         let raw = PlayerEngine.shared.isPlaying ? ReverbParams.shared.level : 0
         smoothed += (raw - smoothed) * (raw > smoothed ? 0.5 : 0.1)
         let k = CGFloat(smoothed)
