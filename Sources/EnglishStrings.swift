@@ -334,6 +334,7 @@ enum EnglishStrings {
 "Reverb (độ vang)": "Reverb",
 "Bật · %@%": "On · %@%",
 "Tắt": "Off",
+"Không gian": "Spatial",
 "YouTube đang yêu cầu xác minh \"không phải robot\" (thường do IP của VPN bị nghi ngờ). Hãy đổi máy chủ VPN khác hoặc tắt VPN rồi thử lại.": "YouTube is asking to verify you are not a robot (usually because the VPN IP is flagged). Try another VPN server or turn the VPN off.",
 "Ẩn lời đã hát": "Hide past lyrics",
 "Luôn ẩn": "Always hide",

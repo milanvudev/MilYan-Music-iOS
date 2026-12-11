@@ -51,7 +51,7 @@ final class EqualizerViewController: UITableViewController {
         case 1: return EQPreset.all.count
         case 2: return 2          // bass, treble
         case 3: return EQKernel.frequencies.count
-        default: return 1         // reverb
+        default: return 2         // reverb + không gian
         }
     }
 
@@ -104,15 +104,31 @@ final class EqualizerViewController: UITableViewController {
             return cell
 
         case 4:
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "eqReverb")
+            if indexPath.row == 0 {
+                let cell = UITableViewCell(style: .value1, reuseIdentifier: "eqReverb")
+                cell.backgroundColor = Theme.card
+                cell.textLabel?.text = "Reverb"
+                cell.textLabel?.font = Theme.semibold(16)
+                cell.textLabel?.textColor = Theme.primaryText
+                cell.detailTextLabel?.text = ReverbSettings.enabled ? L("Đang bật") : L("Tắt")
+                cell.detailTextLabel?.font = Theme.regular(13)
+                cell.detailTextLabel?.textColor = Theme.secondaryText
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            }
+            let cell = UITableViewCell(style: .value1, reuseIdentifier: "eqSpatial")
             cell.backgroundColor = Theme.card
-            cell.textLabel?.text = "Reverb"
+            cell.selectionStyle = .none
+            cell.textLabel?.text = L("Không gian")
             cell.textLabel?.font = Theme.semibold(16)
             cell.textLabel?.textColor = Theme.primaryText
-            cell.detailTextLabel?.text = ReverbSettings.enabled ? L("Đang bật") : L("Tắt")
+            cell.detailTextLabel?.text = SpatialSettings.enabled ? L("Đang bật") : L("Tắt")
             cell.detailTextLabel?.font = Theme.regular(13)
             cell.detailTextLabel?.textColor = Theme.secondaryText
-            cell.accessoryType = .disclosureIndicator
+            let sw = M3Switch()
+            sw.isOn = SpatialSettings.enabled
+            sw.addTarget(self, action: #selector(spatialChanged(_:)), for: .valueChanged)
+            cell.accessoryView = sw
             return cell
 
         default:
@@ -150,7 +166,7 @@ final class EqualizerViewController: UITableViewController {
             EQManager.presetId = EQPreset.all[indexPath.row].id
             EQManager.bandOffsets = EQManager.zeroBands
         case 4:
-            ReverbPanelViewController.present(from: self)
+            if indexPath.row == 0 { ReverbPanelViewController.present(from: self) }
         default:
             break
         }
@@ -158,6 +174,13 @@ final class EqualizerViewController: UITableViewController {
 
     @objc private func enableChanged(_ sender: M3Switch) {
         EQManager.enabled = sender.isOn
+    }
+
+    @objc private func spatialChanged(_ sender: M3Switch) {
+        SpatialSettings.enabled = sender.isOn
+        if let c = tableView.cellForRow(at: IndexPath(row: 1, section: 4)) {
+            c.detailTextLabel?.text = SpatialSettings.enabled ? L("Đang bật") : L("Tắt")
+        }
     }
 
     @objc private func sliderChanged(_ sender: UISlider) {
@@ -195,6 +218,9 @@ final class EqualizerViewController: UITableViewController {
         }
         if let c = tableView.cellForRow(at: IndexPath(row: 0, section: 4)) {
             c.detailTextLabel?.text = ReverbSettings.enabled ? L("Đang bật") : L("Tắt")
+        }
+        if let c = tableView.cellForRow(at: IndexPath(row: 1, section: 4)) {
+            c.detailTextLabel?.text = SpatialSettings.enabled ? L("Đang bật") : L("Tắt")
         }
         tableView.reloadSections(IndexSet(integer: 1), with: .none)
     }

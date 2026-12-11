@@ -80,6 +80,36 @@ enum KaraokeSettings {
 
 extension Notification.Name {
     static let karaokeChanged = Notification.Name("MochyiOSKaraokeChanged")
+    static let spatialChanged = Notification.Name("MochyiOSSpatialChanged")
+}
+
+/// Cài đặt "Không gian" (spatial widening): nới rộng sân khấu nổi, giữ giọng hát neo giữa.
+/// Chạy trên cùng tap với EQ/reverb nên áp dụng ngay khi đang phát.
+enum SpatialSettings {
+    private static let defaults = UserDefaults.standard
+
+    static var enabled: Bool {
+        get { return defaults.bool(forKey: "spatial.enabled") }
+        set {
+            defaults.set(newValue, forKey: "spatial.enabled")
+            ReverbParams.shared.spatial = newValue ? amount : 0
+            NotificationCenter.default.post(name: .spatialChanged, object: nil)
+        }
+    }
+
+    /// Độ rộng 0…1.
+    static var amount: Float {
+        get { return defaults.object(forKey: "spatial.amount") == nil ? 0.65 : defaults.float(forKey: "spatial.amount") }
+        set {
+            defaults.set(min(1, max(0, newValue)), forKey: "spatial.amount")
+            ReverbParams.shared.spatial = enabled ? newValue : 0
+        }
+    }
+
+    /// Đẩy giá trị sang vùng nhớ luồng âm thanh đọc (gọi khi gắn tap).
+    static func sync() {
+        ReverbParams.shared.spatial = enabled ? amount : 0
+    }
 }
 
 /// Tham số dùng chung giữa giao diện và luồng âm thanh (đọc/ghi số đơn giản, lệch một nhịp cũng không sao).
@@ -95,6 +125,8 @@ final class ReverbParams {
     var level: Float = 0
     /// Tổng số frame đã đo — PlayerEngine dùng để biết tap có thật sự đang chạy.
     var levelFrames: Int64 = 0
+    /// Độ rộng hiệu ứng không gian 0…1 (0 = tắt). Luồng âm thanh đọc trực tiếp.
+    var spatial: Float = 0
 }
 
 /// Reverb kiểu Freeverb (Schroeder/Moorer): 8 bộ lọc lược song song + 4 bộ lọc thông-tất qua mỗi kênh.
@@ -111,6 +143,9 @@ final class ReverbDSP {
     /// Tap của bài đang hòa âm nhỏ dần (outgoing) phải ngừng ghi năng lượng — nếu không
     /// hai tap cùng ghi làm mốc thời gian onset chạy nhanh gấp đôi suốt thời gian fade.
     var feedEnergy = true
+    /// Vòng đệm kênh side cho hiệu ứng không gian (~12ms trễ).
+    private var spatialRing: [Float] = []
+    private var spatialPos = 0
 
     init() { dsp = milyan_reverb_create() }
     deinit { milyan_reverb_destroy(dsp) }
@@ -128,6 +163,8 @@ final class ReverbDSP {
         interleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) == 0
         channels = Int(asbd.mChannelsPerFrame)
         eq = EQKernel(sampleRate: asbd.mSampleRate, channels: channels)
+        spatialRing = [Float](repeating: 0, count: max(16, Int(asbd.mSampleRate * 0.012)))
+        spatialPos = 0
         AudioEnergy.shared.prepare(sampleRate: asbd.mSampleRate)
         BeatDetector.shared.prepare(sampleRate: asbd.mSampleRate, channels: channels, interleaved: interleaved)
         ready = milyan_reverb_prepare(dsp, asbd.mSampleRate, Int32(channels), interleaved ? 1 : 0) != 0
@@ -194,6 +231,46 @@ final class ReverbDSP {
         }
     }
 
+    /// Hiệu ứng "không gian": khuếch đại kênh side (mid/giọng hát giữ nguyên ở giữa)
+    /// rồi trộn thêm thành phần side trễ ~12ms — hai kênh tai nghe nhận tín hiệu hơi
+    /// lệch pha nên sân khấu nghe rộng và có chiều sâu hơn. Chỉ chạy trên stereo.
+    private func spatialWiden(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int,
+                              interleaved: Bool, amount: Float) {
+        guard !spatialRing.isEmpty else { return }
+        let width = 1.0 + 0.9 * Double(amount)
+        let decor = 0.35 * Double(amount)
+        let buffers = UnsafeMutableAudioBufferListPointer(list)
+        func widen(_ l: Float, _ r: Float) -> (Float, Float) {
+            let mid = (Double(l) + Double(r)) * 0.5
+            let side = (Double(l) - Double(r)) * 0.5
+            let delayed = Double(spatialRing[spatialPos])
+            spatialRing[spatialPos] = Float(side)
+            spatialPos += 1
+            if spatialPos >= spatialRing.count { spatialPos = 0 }
+            let s = side * width, d = delayed * decor
+            return (Float(mid + s + d), Float(mid - s - d))
+        }
+        if interleaved {
+            guard let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return }
+            let step = max(1, Int(buffers.first!.mNumberChannels))
+            for f in 0..<frames {
+                let i = f * step
+                let (l, r) = widen(data[i], data[i + 1])
+                data[i] = l
+                data[i + 1] = r
+            }
+        } else {
+            guard buffers.count >= 2,
+                  let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                  let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+            for f in 0..<frames {
+                let (l, r) = widen(left[f], right[f])
+                left[f] = l
+                right[f] = r
+            }
+        }
+    }
+
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         guard frames > 0 else { return }
         // Đo mức trước cả khi kiểm tra DSP: tap có thể chỉ tồn tại để nuôi cảm ứng nhạc.
@@ -204,6 +281,10 @@ final class ReverbDSP {
         let karaoke = KaraokeSettings.amount
         if karaoke > 0.01 {
             Self.vocalReduce(list, frames: frames, interleaved: interleaved, channels: channels, amount: karaoke)
+        }
+        let spatial = ReverbParams.shared.spatial
+        if spatial > 0.01, channels == 2 {
+            spatialWiden(list, frames: frames, interleaved: interleaved, amount: spatial)
         }
         if levelOK {
             measureLevel(list, frames: frames)
@@ -256,6 +337,7 @@ enum ReverbTap {
     /// Trả kèm ReverbDSP để PlayerEngine điều khiển việc ghi năng lượng karaoke.
     static func makeMix(for track: AVAssetTrack) -> (AVAudioMix?, ReverbDSP?) {
         ReverbSettings.sync()
+        SpatialSettings.sync()
         let dsp = ReverbDSP()
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
