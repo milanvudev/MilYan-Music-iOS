@@ -1,11 +1,11 @@
-Version 1.2 (base 1.0), package version 1.2, build 171, channel dev, commit 9458599
+Version 1.3 (base 1.0), package version 1.3, build 172, channel dev, commit f609e2c
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 2.53s
+    Finished `release` profile [optimized] target(s) in 3.05s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -39,13 +39,29 @@ Sources/HomeFeed.swift:399:23: warning: value 'self' was defined but never used;
 400 |             var shelves: [Shelf] = []
 401 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
 
-Sources/HomeViewController.swift:984:19: warning: value 'hero' was defined but never used; consider replacing with boolean test [#no-usage]
- 982 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
- 983 |     private func openTodayList() {
- 984 |         guard let hero = HomeFeed.shared.heroSong() else { return }
+Sources/LibrarySync.swift:9:13: error: overriding declaration requires an 'override' keyword
+  7 | final class LibrarySync: NSObject {
+  8 |     static let shared = LibrarySync()
+  9 |     private init() {
+    |             `- error: overriding declaration requires an 'override' keyword
+ 10 |         NotificationCenter.default.addObserver(self, selector: #selector(authChanged), name: .supabaseAuthChanged, object: nil)
+ 11 |     }
+
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/usr/include/objc/NSObject.h:66:1: note: overridden declaration is here
+ 64 | 
+ 65 | + (void)initialize;
+ 66 | - (instancetype)init
+    | `- note: overridden declaration is here
+ 67 | #if NS_ENFORCE_NSOBJECT_DESIGNATED_INITIALIZER
+ 68 |     NS_DESIGNATED_INITIALIZER
+
+Sources/HomeViewController.swift:985:19: warning: value 'hero' was defined but never used; consider replacing with boolean test [#no-usage]
+ 983 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
+ 984 |     private func openTodayList() {
+ 985 |         guard let hero = HomeFeed.shared.heroSong() else { return }
      |                   `- warning: value 'hero' was defined but never used; consider replacing with boolean test [#no-usage]
- 985 |         Haptics.tap()
- 986 |         var songs: [Song] = []
+ 986 |         Haptics.tap()
+ 987 |         var songs: [Song] = []
 
 Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngle' was never used; consider replacing with assignment to '_' or removing it [#no-usage]
 323 |             for i in 0..<teethCount {
@@ -54,6 +70,24 @@ Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngl
     |                     `- warning: initialization of immutable value 'nextAngle' was never used; consider replacing with assignment to '_' or removing it [#no-usage]
 326 |                 
 327 |                 // Răng bánh xe
+
+Sources/LibrarySync.swift:31:35: error: value of optional type 'LibrarySync.Remote?' must be unwrapped to a value of type 'LibrarySync.Remote'
+ 29 |             guard let self = self else { return }
+ 30 |             self.mergeRemote(remote)
+ 31 |             self.pushLocalMissing(remote)
+    |                                   |- error: value of optional type 'LibrarySync.Remote?' must be unwrapped to a value of type 'LibrarySync.Remote'
+    |                                   |- note: coalesce using '??' to provide a default when the optional value contains 'nil'
+    |                                   `- note: force-unwrap using '!' to abort execution if the optional value contains 'nil'
+ 32 |             self.syncing = false
+ 33 |             if self.resyncRequested {
+
+Sources/LibrarySync.swift:326:28: error: value of type 'ISO8601DateFormatter' has no member 'dateFormat'
+324 | 
+325 |     private func iso(_ date: Date) -> String {
+326 |         LibrarySync.isoOut.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
+    |                            `- error: value of type 'ISO8601DateFormatter' has no member 'dateFormat'
+327 |         return LibrarySync.isoOut.string(from: date)
+328 |     }
 
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
@@ -86,81 +120,3 @@ Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'con
     |                              `- warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  63 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  64 |         close.widthAnchor.constraint(equalToConstant: 36).isActive = true
-==> Binary info
-build/pkg/Applications/MilYan.app/MilYan: Mach-O 64-bit executable arm64
-build/pkg/Applications/MilYan.app/MilYan:
-Load command 9
-      cmd LC_BUILD_VERSION
-  cmdsize 32
- platform IOS
-    minos 12.2
-      sdk 26.5
-   ntools 1
-     tool LD
-  version 1267.0
-build/pkg/Applications/MilYan.app/MilYan:
-	/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics (compatibility version 1.0.0, current version 1.0.0, weak)
-	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
-	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
-	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/Accelerate.framework/Accelerate (compatibility version 1.0.0, current version 4.0.0)
-	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3860.255.12)
-	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
-	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 7.0.0)
-	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility (compatibility version 1.0.0, current version 62.0.0, weak)
-	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
-	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
-	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
-	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 624.2.5)
-	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
-	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
-	/usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)
-	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2420.7.1, weak)
-	/usr/lib/swift/libswiftAccelerate.dylib (compatibility version 1.0.0, current version 77.100.2, weak)
-	/usr/lib/swift/libswiftCore.dylib (compatibility version 0.0.0, current version 0.0.0)
-	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 411.255.0)
-	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0)
-	/usr/lib/swift/libswiftCoreImage.dylib (compatibility version 1.0.0, current version 2.2.0, weak)
-	/usr/lib/swift/libswiftCoreMIDI.dylib (compatibility version 1.0.0, current version 6.0.0, weak)
-	/usr/lib/swift/libswiftCoreMedia.dylib (compatibility version 1.0.0, current version 3320.8.1)
-          cmd LC_RPATH
-      cmdsize 32
-         path /usr/lib/swift (offset 12)
---
-          cmd LC_RPATH
-      cmdsize 40
-         path @executable_path/Frameworks (offset 12)
-==> Embedding Swift runtime
-Embedded 41 dylibs
-==> Assembling bundle
-==> Compiling launch screen
-LaunchScreen.storyboardc OK
-==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
-==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
-==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.2_iphoneos-arm.deb'.
-==> Packaging .ipa
-==> Done
-total 78200
--rw-r--r--  1 runner  staff  19857310 Dec 11 04:58 com.milyan.music_1.2_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19954942 Dec 11 04:58 MilYan_1.2.ipa
- new Debian package, version 2.0.
- size 19857310 bytes: control archive=612 bytes.
-     464 bytes,    10 lines      control
-     179 bytes,     5 lines   *  postinst             #!/bin/sh
-      86 bytes,     5 lines   *  postrm               #!/bin/sh
- Package: com.milyan.music
- Name: MilYan
- Version: 1.2
- Architecture: iphoneos-arm
- Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
- Depends: firmware (>= 12.2)
- Section: Utilities
- Maintainer: milanvudev <milanvudev@users.noreply.github.com>
- Author: milanvudev <milanvudev@users.noreply.github.com>
- Icon: file:///Applications/MilYan.app/AppIcon60x60@2x.png
