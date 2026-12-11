@@ -1,11 +1,11 @@
-Version 1.5 (base 1.0), package version 1.5, build 174, channel dev, commit dcbe52d
+Version 1.6 (base 1.0), package version 1.6, build 175, channel dev, commit eae9589
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.54s
+    Finished `release` profile [optimized] target(s) in 3.82s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -143,20 +143,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.5_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.6_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 78048
--rw-r--r--  1 runner  staff  19885176 Dec 11 05:23 com.milyan.music_1.5_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19980739 Dec 11 05:23 MilYan_1.5.ipa
+total 78216
+-rw-r--r--  1 runner  staff  19885956 Dec 11 06:01 com.milyan.music_1.6_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  19984672 Dec 11 06:01 MilYan_1.6.ipa
  new Debian package, version 2.0.
- size 19885176 bytes: control archive=611 bytes.
+ size 19885956 bytes: control archive=612 bytes.
      464 bytes,    10 lines      control
      179 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.milyan.music
  Name: MilYan
- Version: 1.5
+ Version: 1.6
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
