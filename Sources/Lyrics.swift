@@ -489,6 +489,8 @@ final class WordView: UIView {
     private let dim = UILabel()
     private let bright = UILabel()
     private let glow = UIImageView()
+    /// Nền bo tròn mờ sau từ đang hát — kiểu "highlight surface" của am-lyrics/Apple Music.
+    private let pill = UIView()
     private static let glowCache = NSCache<NSString, UIImage>()
     private static let glowPad: CGFloat = 32
     private let maskLayer = CAGradientLayer()
@@ -513,6 +515,11 @@ final class WordView: UIView {
         }
         glow.alpha = 0
         addSubview(glow)
+        pill.isUserInteractionEnabled = false
+        pill.backgroundColor = UIColor.white.withAlphaComponent(0.09)
+        pill.layer.cornerRadius = frame.height * 0.34
+        pill.alpha = 0
+        addSubview(pill)
         for label in [dim, bright] {
             label.text = text
             label.font = font
@@ -601,8 +608,12 @@ final class WordView: UIView {
         maskLayer.frame = CGRect(x: (p - 1) * total, y: -16, width: total, height: bounds.height + 32)
         CATransaction.commit()
         glow.alpha = glowReady ? 0.9 * lift : 0
-        let scale = 1 + 0.075 * lift
-        transform = CGAffineTransform(translationX: 0, y: -4.5 * lift).scaledBy(x: scale, y: scale)
+        // Pill bo tròn hiện cùng nhịp từ nổi — nhẹ, không lấn chữ.
+        pill.frame = bounds.insetBy(dx: -7, dy: -3)
+        pill.alpha = 0.85 * lift
+        // Chuyển động kiểu am-lyrics: nhấc nhẹ ~2pt, phồng 3% — tinh tế hơn kiểu nhảy cũ.
+        let scale = 1 + 0.03 * lift
+        transform = CGAffineTransform(translationX: 0, y: -2.2 * lift).scaledBy(x: scale, y: scale)
     }
 }
 
@@ -611,14 +622,16 @@ final class LyricCell: UITableViewCell {
     /// Xoay ngang: chữ nhỏ lại, các dòng gần bằng nhau (giống Apple Music).
     static var landscape = false
     static var font: UIFont { return RoundedFont.font(landscape ? 23 : 30, index: AppSettings.lyricWeight) }
-    static var inactiveScale: CGFloat { return landscape ? 0.94 : 0.78 }
+    /// am-lyrics giữ các dòng gần như cùng cỡ (inactive ~0.98), phân biệt bằng độ mờ —
+    /// MilYan thu nhỏ vừa phải (0.88) để vẫn thấy thứ bậc mà không bị "thu nhỏ nhiều" như cũ.
+    static var inactiveScale: CGFloat { return landscape ? 0.95 : 0.88 }
     static var sideInset: CGFloat { return landscape ? 20 : 26 }
     static let vPad: CGFloat = 11
     static let blurPad: CGFloat = 44   // đủ rộng để vầng mờ lan hết, không bị cắt
 
     static func attributes(font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
         let p = NSMutableParagraphStyle()
-        p.lineSpacing = 5
+        p.lineSpacing = 8
         return [.font: font, .foregroundColor: color, .paragraphStyle: p]
     }
 
