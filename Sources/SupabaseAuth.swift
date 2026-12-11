@@ -41,6 +41,7 @@ final class SupabaseAuth {
 
     var isSignedIn: Bool { currentSession() != nil }
     var currentEmail: String? { currentSession()?.email }
+    var currentUserId: String? { currentSession()?.userId }
 
     // MARK: - Phiên hiện tại
 

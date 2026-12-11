@@ -817,6 +817,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
         load(force: true)
+        LibrarySync.shared.syncNow()
     }
 
     @objc private func libraryChanged() {

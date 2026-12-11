@@ -117,6 +117,15 @@ final class Library {
 
     static let cloudDownloadsId = "acct-downloads"
 
+    /// Xoá dữ liệu thuộc tài khoản khi đăng xuất — tránh lẫn dữ liệu khi đăng nhập tài khoản khác.
+    /// Giữ lại bài đã tải và playlist nhập từ file/dịch vụ (dữ liệu của máy, không thuộc tài khoản).
+    func resetForAccountSwitch() {
+        liked.removeAll()
+        history.removeAll()
+        playlists.removeAll { $0.sourceURL == nil }
+        save()
+    }
+
     /// Danh sách bài đã tải trên các máy khác của tài khoản: gom thành một playlist để tải lại một chạm.
     func setCloudDownloads(_ songs: [Song]) {
         let missing = songs.filter { !isDownloaded($0) }
@@ -141,17 +150,21 @@ final class Library {
         if let index = liked.firstIndex(of: song) {
             liked.remove(at: index)
             save()
+            LibrarySync.shared.likeChanged(song, liked: false)
             return false
         }
         liked.insert(song, at: 0)
         save()
+        LibrarySync.shared.likeChanged(song, liked: true)
         return true
     }
 
     func removeLiked(at index: Int) {
         guard index >= 0 && index < liked.count else { return }
+        let song = liked[index]
         liked.remove(at: index)
         save()
+        LibrarySync.shared.likeChanged(song, liked: false)
     }
 
     // MARK: - Playlist
@@ -167,6 +180,7 @@ final class Library {
                             songs: song.map { [$0] } ?? [], created: Date())
         playlists.insert(list, at: 0)
         save()
+        LibrarySync.shared.playlistUpserted(list)
         return list
     }
 
@@ -200,11 +214,15 @@ final class Library {
         if clean.isEmpty { return }
         playlists[i].name = clean
         save()
+        LibrarySync.shared.playlistUpserted(playlists[i])
     }
 
     func deletePlaylist(id: String) {
         if let key = playlists.first(where: { $0.id == id })?.sourceURL, key.hasPrefix("acct:") {
             AccountSync.shared.dismiss(key)
+        }
+        if let pl = playlists.first(where: { $0.id == id }) {
+            LibrarySync.shared.playlistDeleted(pl)
         }
         PlaylistCover.remove(file: playlists.first(where: { $0.id == id })?.customCover)
         playlists.removeAll { $0.id == id }
@@ -233,6 +251,7 @@ final class Library {
         if playlists[i].songs.contains(song) { return false }
         playlists[i].songs.append(song)
         save()
+        LibrarySync.shared.playlistUpserted(playlists[i])
         return true
     }
 
@@ -241,6 +260,7 @@ final class Library {
               index >= 0 && index < playlists[i].songs.count else { return }
         playlists[i].songs.remove(at: index)
         save()
+        LibrarySync.shared.playlistUpserted(playlists[i])
     }
 
     func moveSong(from: Int, to: Int, inPlaylist id: String) {
@@ -249,6 +269,7 @@ final class Library {
         let song = playlists[i].songs.remove(at: from)
         playlists[i].songs.insert(song, at: to)
         save()
+        LibrarySync.shared.playlistUpserted(playlists[i])
     }
 
     // MARK: - Lịch sử
@@ -259,17 +280,21 @@ final class Library {
         history.insert(HistoryEntry(song: song, date: Date()), at: 0)
         if history.count > historyLimit { history.removeLast(history.count - historyLimit) }
         save()
+        LibrarySync.shared.playStarted(song)
     }
 
     func removeHistory(at index: Int) {
         guard index >= 0 && index < history.count else { return }
+        let song = history[index].song
         history.remove(at: index)
         save()
+        LibrarySync.shared.historyEntryRemoved(song)
     }
 
     func clearHistory() {
         history.removeAll()
         save()
+        LibrarySync.shared.historyCleared()
     }
 
     /// Các bài nghe gần đây, không trùng.

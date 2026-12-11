@@ -135,6 +135,8 @@ final class RootViewController: UIViewController {
         DeviceGuard.start()
 
         // Đăng nhập Google là tuỳ chọn (Hồ sơ / Cài đặt) — không bắt lúc mở app nữa.
+        // Đồng bộ thư viện với Supabase nếu đã đăng nhập (liked / playlist / lịch sử nghe).
+        LibrarySync.shared.syncNow()
     }
 
     /// Màn đăng nhập Google — dùng chung cho lần đầu mở app, nút avatar và hộp báo robot-check.
