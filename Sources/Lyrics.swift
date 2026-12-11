@@ -79,16 +79,14 @@ final class LyricsService {
                 ("Apple Music", 0, { self.fromAppleMusic(song, duration: duration) }),
                 ("Spicy Lyrics", 1, { self.fromSpicyLyrics(song, duration: duration) }),
                 ("Lyrics+", 2, { self.fromLyricsPlus(song, duration: duration) }),
-                ("BiniLyrics", 3, { self.fromBiniLyrics(song, duration: duration) }),
-                ("Musixmatch", 4, { self.fromMusixmatch(song, duration: duration) }),
-                ("Unison", 5, { self.fromUnison(song, duration: duration) }),
-                ("YouLy+", 6, { self.fromYouLyPlus(song, duration: duration) }),
-                ("SimpMusic", 7, { self.fromSimpMusic(song) }),
-                ("NetEase", 8, { self.fromNetEase(song, duration: duration) }),
-                ("QQ Music", 9, { self.fromQQMusic(song, duration: duration) }),
-                ("KuGou", 10, { self.fromKuGou(song, duration: duration) }),
-                ("LRCLIB", 11, { self.fromLRCLIB(song, duration: duration) }),
-                ("Genius", 12, { self.fromGenius(song, duration: duration) })
+                ("Musixmatch", 3, { self.fromMusixmatch(song, duration: duration) }),
+                ("Unison", 4, { self.fromUnison(song, duration: duration) }),
+                ("SimpMusic", 5, { self.fromSimpMusic(song) }),
+                ("NetEase", 6, { self.fromNetEase(song, duration: duration) }),
+                ("QQ Music", 7, { self.fromQQMusic(song, duration: duration) }),
+                ("KuGou", 8, { self.fromKuGou(song, duration: duration) }),
+                ("LRCLIB", 9, { self.fromLRCLIB(song, duration: duration) }),
+                ("Genius", 10, { self.fromGenius(song, duration: duration) })
             ]
             let resultLock = NSLock()
             var found: [(Int, LyricsResult)] = []
@@ -214,50 +212,6 @@ final class LyricsService {
         }.resume()
         sem.wait()
         return out
-    }
-
-    /// YouLy+: gom lời từ Apple Music / Musixmatch / Spotify, không cần khoá; có cả nhạc Việt.
-    private func fromYouLyPlus(_ song: Song, duration: Double) -> LyricsResult? {
-        let title = LyricsService.cleanTitle(song.title)
-        let artist = LyricsService.cleanArtist(song.artist)
-        for base in ["https://lyricsplus.prjktla.my.id", "https://lyricsplus.binimum.org"] {
-            var c = URLComponents(string: base + "/v2/lyrics/get")
-            var items = [URLQueryItem(name: "title", value: title), URLQueryItem(name: "artist", value: artist)]
-            items.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded()))))
-            c?.queryItems = items
-            guard let url = c?.url, let json = getJSON(url) as? [String: Any] else { continue }
-            var lines: [LyricLine] = []
-            if let list = json["lyrics"] as? [[String: Any]] {
-                for item in list {
-                    guard let ms = item["time"] as? Double ?? (item["time"] as? Int).map(Double.init) else { continue }
-                    var text = (item["text"] as? String) ?? ""
-                    var words: [LyricWord] = []
-                    if let syl = item["syllabus"] as? [[String: Any]] {
-                        let lineStart = ms / 1000
-                        for sy in syl {
-                            if (sy["isBackground"] as? Bool) == true { continue }
-                            guard let t = sy["text"] as? String else { continue }
-                            let st = (sy["time"] as? Double) ?? Double((sy["time"] as? Int) ?? 0)
-                            let du = (sy["duration"] as? Double) ?? Double((sy["duration"] as? Int) ?? 0)
-                            // thời gian âm tiết có thể tuyệt đối hoặc tính từ đầu dòng
-                            var start = st / 1000
-                            if start < lineStart - 0.5 { start += lineStart }
-                            words.append(LyricWord(text: t, start: start, end: start + max(0.05, du / 1000)))
-                        }
-                        if text.isEmpty { text = words.map { $0.text }.joined() }
-                    }
-                    var line = LyricLine(time: ms / 1000, text: text.trimmingCharacters(in: .whitespaces))
-                    if words.map({ $0.text }).joined().trimmingCharacters(in: .whitespaces) == line.text { line.words = words }
-                    lines.append(line)
-                }
-            }
-            if lines.isEmpty, let lrc = json["syncedLyrics"] as? String { lines = LyricsService.parseLRC(lrc) }
-            if !lines.isEmpty { return LyricsResult(synced: lines.sorted { $0.time < $1.time }, plain: json["plainLyrics"] as? String, source: "YouLy+") }
-            if let plain = json["plainLyrics"] as? String, !plain.isEmpty {
-                return LyricsResult(synced: [], plain: plain, source: "YouLy+")
-            }
-        }
-        return nil
     }
 
     /// KuGou: nguồn lời LRC lớn, hay có nhạc Việt/Hoa.

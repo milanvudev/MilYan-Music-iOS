@@ -333,18 +333,6 @@ extension LyricsService {
         return LyricsService.build(lines, plain: plain, source: credit, duration: duration)
     }
 
-    // MARK: - 2. BiniLyrics (TTML theo ISRC, lấy ISRC từ Deezer)
-
-    func fromBiniLyrics(_ song: Song, duration: Double) -> LyricsResult? {
-        guard let isrc = LyricsService.isrc(for: song, duration: duration) else { return nil }
-        for base in ["https://lyrics-storage.binimum.org/", "https://lrc.red/s/"] {
-            guard let url = URL(string: base + isrc + ".ttml"), let xml = LyricsHTTP.text(url) else { continue }
-            let lines = TTMLParser.parse(xml)
-            if let r = LyricsService.build(lines, source: "BiniLyrics", duration: duration) { return r }
-        }
-        return nil
-    }
-
     private static let isrcLock = NSLock()
     private static var isrcCache: [String: String] = [:]
 

@@ -27,7 +27,7 @@ final class SourcesViewController: UIViewController {
         note.numberOfLines = 0
         note.font = Theme.regular(13)
         note.textColor = Theme.secondaryText
-        note.text = L("• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.\n• Các nguồn còn lại (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) không cần khoá.")
+        note.text = L("• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.\n• Các nguồn còn lại (Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, SimpMusic) không cần khoá.")
         let save = UIButton(type: .system)
         save.setTitle(L("Lưu"), for: .normal)
         save.titleLabel?.font = Theme.bold(17)

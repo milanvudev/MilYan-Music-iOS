@@ -473,8 +473,8 @@ enum EnglishStrings {
 "Nguồn nâng cao": "Advanced sources",
 "Cookie sp_dc của Spotify": "Spotify sp_dc cookie",
 "• sp_dc: đăng nhập open.spotify.com trên trình duyệt, mở công cụ nhà phát triển ▸ Cookies, sao chép giá trị sp_dc. Dùng để lấy video Canvas của bài hát; bài không có Canvas thì app dùng MV YouTube, không có nữa thì hiện ảnh bìa. Đây là API không chính thức của Spotify, có thể ngừng hoạt động hoặc vi phạm điều khoản của họ, hãy cân nhắc. Cookie chỉ lưu trên máy này.
-• Các nguồn còn lại (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) không cần khoá.": "• sp_dc: sign in to open.spotify.com in a browser, open developer tools ▸ Cookies and copy the sp_dc value. It's used to get a song's Canvas video; songs without a Canvas use the YouTube MV, and if there's none the cover is shown. This is an unofficial Spotify API that may stop working or violate their terms, so consider it carefully. The cookie is stored only on this device.
-• The other sources (BiniLyrics, Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, YouLy+, SimpMusic) need no key.",
+• Các nguồn còn lại (Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, SimpMusic) không cần khoá.": "• sp_dc: sign in to open.spotify.com in a browser, open developer tools ▸ Cookies and copy the sp_dc value. It's used to get a song's Canvas video; songs without a Canvas use the YouTube MV, and if there's none the cover is shown. This is an unofficial Spotify API that may stop working or violate their terms, so consider it carefully. The cookie is stored only on this device.
+• The other sources (Musixmatch, Unison, NetEase, LRCLIB, QQ Music, KuGou, Genius, SimpMusic) need no key.",
 "Đã lưu": "Saved",
 "Đã căn giờ lời bằng AI (Whisper)": "Lyrics timing aligned by AI (Whisper)",
 "Tự động": "Auto",
