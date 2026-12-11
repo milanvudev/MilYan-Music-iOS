@@ -676,7 +676,7 @@ final class WaveBackdropView: UIView {
         let w = rect.width, h = rect.height
         let amp = 8 + CGFloat(level) * 34          // biên độ sóng phóng theo beat
         let speed = 1 + CGFloat(level) * 0.6        // nhạc càng to sóng chạy càng nhanh
-        ctx.setLineCapStyle(.round)
+        ctx.setLineCap(.round)
         for side in 0..<2 {
             let left = side == 0
             let edge: CGFloat = left ? 0 : w
