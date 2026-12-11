@@ -113,6 +113,16 @@ final class PlayerEngine: NSObject {
 
     func play(queue: [Song], index: Int, context: String? = nil) {
         guard index >= 0 && index < queue.count else { return }
+        // Chạm lại đúng bài đang phát/đang tải: không huỷ player rồi resolve + tải lại
+        // stream — trước đây mỗi lần chạm là một lần reload nên nhạc cứ cắt "nhảy"
+        // liên tục dù bìa/tên bài trên màn hình không đổi. Chỉ tua về đầu.
+        if queue[index].videoId == currentSong?.videoId, player != nil {
+            contextTitle = context
+            if isLoading { return }
+            seek(to: 0)
+            if !isPlaying { resume() }
+            return
+        }
         contextTitle = context
         var list = queue
         var start = index
