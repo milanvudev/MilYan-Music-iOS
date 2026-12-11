@@ -763,31 +763,51 @@ final class LyricCell: UITableViewCell {
             cum += w
             return s
         }
-        // Có mốc Whisper: gán onset cho từng từ theo thứ tự (onset chỉ đi tới, không lùi),
-        // mỗi từ bám vào onset gần vị trí lý tưởng nhất trong ±0.75 ô.
-        // Bỏ qua khi onset dày hơn từ nhiều (trống/nhạc cụ nổ liên tục — neo vào đó chỉ làm
-        // timing loạn hơn chia đều; nhạc cụ/ballad ít onset vẫn dùng được).
+        // Có mốc onset (năng lượng tăng ≈ chỗ giọng/cụm nhạc cất lên): gán từng từ vào
+        // onset bằng quy hoạch động — mỗi từ hoặc bám một onset (theo đúng thứ tự, onset
+        // thừa bị bỏ qua) hoặc giữ giờ ước lượng, chọn phương án tổng lệch nhỏ nhất.
+        // Bản cũ tham lam + bỏ qua toàn bộ khi onset dày gấp đôi số từ → bài nhạc cụ
+        // nhiều nhịp (đa số nhạc trẻ) rơi về chia đều và trôi dần so với giọng hát.
         if !onsets.isEmpty {
-            let near = onsets.filter { $0 >= start - 0.3 && $0 <= end + 0.3 }.sorted()
-            if near.count >= max(3, merged.count / 3), near.count <= merged.count * 2 {
-                let tol = min(0.6, per * 0.75)
+            let near = onsets.filter { $0 >= start - 0.4 && $0 <= end + 0.4 }.sorted()
+            if near.count >= 3 {
+                let n = starts.count, m = near.count
+                let snapPenalty = 0.3   // "giá" của việc giữ giờ ước lượng — chỉ bám onset khi lợi hơn mức này
                 let minGap = max(per * 0.3, 0.05)
-                var ni = 0
-                var prevStart = -Double.infinity
-                for i in 0..<starts.count {
-                    let ideal = starts[i]
-                    while ni < near.count && near[ni] < ideal - tol { ni += 1 }
-                    var bestT = ideal, bestD = tol
-                    var j = ni
-                    while j < near.count && near[j] <= ideal + tol {
-                        let t = near[j]
-                        if t >= prevStart + minGap && abs(t - ideal) < bestD {
-                            bestD = abs(t - ideal); bestT = t
+                // dp[i][j]: min cost cho i từ đầu, đã xét j onset đầu.
+                // choice: 0 = bỏ onset j, 1 = từ i giữ giờ lý tưởng, 2 = từ i bám onset j.
+                var dp = [[Double]](repeating: [Double](repeating: .infinity, count: m + 1), count: n + 1)
+                var choice = [[Int8]](repeating: [Int8](repeating: 0, count: m + 1), count: n + 1)
+                for j in 0...m { dp[0][j] = 0 }
+                for i in 1...n { dp[i][0] = Double(i) * snapPenalty; choice[i][0] = 1 }
+                for i in 1...n {
+                    for j in 1...m {
+                        var best = dp[i][j - 1]                       // bỏ onset j
+                        var pick: Int8 = 0
+                        if dp[i - 1][j] + snapPenalty < best {        // từ i giữ giờ lý tưởng
+                            best = dp[i - 1][j] + snapPenalty; pick = 1
                         }
-                        j += 1
+                        let c = dp[i - 1][j - 1] + abs(starts[i - 1] - near[j - 1])
+                        if c < best { best = c; pick = 2 }            // từ i bám onset j
+                        dp[i][j] = best
+                        choice[i][j] = pick
                     }
-                    starts[i] = min(max(bestT, prevStart + minGap), end - 0.05)
-                    prevStart = starts[i]
+                }
+                var snapped = [Double?](repeating: nil, count: n)
+                var i = n, j = m
+                while i > 0 {
+                    switch choice[i][j] {
+                    case 2: snapped[i - 1] = near[j - 1]; i -= 1; j -= 1
+                    case 1: i -= 1
+                    default: j -= 1
+                    }
+                }
+                var prevStart = -Double.infinity
+                for k in 0..<n {
+                    var t = snapped[k] ?? starts[k]
+                    t = min(max(t, prevStart + minGap), end - 0.05)
+                    starts[k] = t
+                    prevStart = t
                 }
             }
         }

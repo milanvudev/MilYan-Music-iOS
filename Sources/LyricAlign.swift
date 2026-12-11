@@ -146,17 +146,29 @@ enum LyricsAlign {
         lock.unlock()
     }
 
-    /// Trích đỉnh "năng lượng tăng" từ envelope (đệm ~23ms): mức tăng RMS so với 2 đệm
-    /// trước, làm mượt, giữ các cực đại vượt 30% đỉnh toàn cục, cách nhau tối thiểu 0.15s.
+    /// Trích đỉnh "năng lượng tăng" từ envelope (đệm ~23ms): độ tăng RMS so với nền
+    /// cục bộ ~1 giây, chia cho nền đó — giọng hát nhỏ trong đoạn nhạc cụ lớn vẫn
+    /// được ghi nhận (bản cũ so tuyệt đối nên đoạn ồn bỏ sót gần hết onset của giọng,
+    /// còn đoạn trầm thì bắt cả tiếng trống). Giữ cực đại vượt 30% đỉnh, cách ≥0.15s.
     static func energyOnsetTimes(_ env: [(t: Double, rms: Float)]) -> [Double] {
         guard env.count > 200 else { return [] }
+        let win = 43   // ~1 giây ở nhịp ~23ms/đệm
+        var base = [Float](repeating: 0, count: env.count)
+        var acc: Float = 0
+        for i in 0..<env.count {
+            acc += env[i].rms
+            if i >= win { acc -= env[i - win].rms }
+            base[i] = acc / Float(min(i + 1, win))
+        }
         var d = [Float](repeating: 0, count: env.count)
         var peak: Float = 0
         for i in 2..<env.count {
-            d[i] = max(0, env[i].rms - env[i - 2].rms)
+            // Tăng so với 2 đệm trước, nhưng không tính phần đã nằm trong nền nhạc.
+            let rise = env[i].rms - max(env[i - 2].rms, base[i - 2] * 0.9)
+            d[i] = max(0, rise) / (base[i] + 0.02)
             peak = max(peak, d[i])
         }
-        guard peak > 0.001 else { return [] }
+        guard peak > 0.08 else { return [] }
         var s = [Float](repeating: 0, count: env.count)
         for i in 1..<env.count - 1 { s[i] = (d[i - 1] + d[i] * 2 + d[i + 1]) * 0.25 }
         let thr = peak * 0.3
