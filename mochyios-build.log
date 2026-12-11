@@ -1,11 +1,11 @@
-Version 1.3 (base 1.0), package version 1.3, build 172, channel dev, commit f609e2c
+Version 1.4 (base 1.0), package version 1.4, build 173, channel dev, commit 5dcd48f
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.05s
+    Finished `release` profile [optimized] target(s) in 3.26s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -81,13 +81,13 @@ Sources/LibrarySync.swift:31:35: error: value of optional type 'LibrarySync.Remo
  32 |             self.syncing = false
  33 |             if self.resyncRequested {
 
-Sources/LibrarySync.swift:326:28: error: value of type 'ISO8601DateFormatter' has no member 'dateFormat'
-324 | 
-325 |     private func iso(_ date: Date) -> String {
-326 |         LibrarySync.isoOut.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
+Sources/LibrarySync.swift:329:28: error: value of type 'ISO8601DateFormatter' has no member 'dateFormat'
+327 | 
+328 |     private func iso(_ date: Date) -> String {
+329 |         LibrarySync.isoOut.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
     |                            `- error: value of type 'ISO8601DateFormatter' has no member 'dateFormat'
-327 |         return LibrarySync.isoOut.string(from: date)
-328 |     }
+330 |         return LibrarySync.isoOut.string(from: date)
+331 |     }
 
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
