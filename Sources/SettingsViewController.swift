@@ -23,7 +23,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case musicAccount(MusicAccountService)
         case equalizer
         case musicHaptics
-        case translateLang
         case crossfade
         case hidePast
         case lyricGlow
@@ -111,7 +110,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: nil,
-                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop]),
+                    rows: [.crossfade, .equalizer, .musicHaptics, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
@@ -245,11 +244,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Chỉnh thời gian lời")
             let offset = AppSettings.lyricOffset
             cell.detailTextLabel?.text = offset == 0 ? L("Mặc định") : String(format: "%.1f giây", offset)
-            cell.accessoryType = .disclosureIndicator
-
-        case .translateLang:
-            cell.textLabel?.text = L("Dịch lời sang")
-            cell.detailTextLabel?.text = TranslateSettings.targetName
             cell.accessoryType = .disclosureIndicator
 
         case .downloadsInfo:
@@ -387,8 +381,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
             chooseMusicHaptics()
-        case .translateLang:
-            chooseTranslateLanguage()
         case .theme, .uiStyle, .dynamicAccent, .videoBackdrop:
             break   // hàng có control (switch/segmented), không mở gì khi chạm
         case .crossfade:
@@ -534,7 +526,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .musicAccount: return ("person.2", .systemGreen)
         case .equalizer: return ("slider.horizontal.3", .systemBlue)
         case .musicHaptics: return ("dot.radiowaves.left.and.right", .systemOrange)
-        case .translateLang: return ("text.bubble", .systemTeal)
         case .crossfade: return ("arrow.left.arrow.right", .systemOrange)
         case .hidePast: return ("eye.slash", .systemGray)
         case .lyricGlow: return ("textformat", .systemPink)
@@ -620,20 +611,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         guard let panel = crossfadePanel else { return }
         crossfadePanel = nil
         UIView.animate(withDuration: 0.2, animations: { panel.alpha = 0 }) { _ in panel.removeFromSuperview() }
-    }
-
-    private func chooseTranslateLanguage() {
-        let sheet = UIAlertController(title: L("Dịch lời sang"), message: L("Nút dịch nằm cạnh tên bài trong màn hình lời."), preferredStyle: .actionSheet)
-        for lang in TranslateSettings.languages {
-            let title = (lang.code == TranslateSettings.target ? "✓ " : "") + lang.name
-            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                TranslateSettings.target = lang.code
-                self?.tableView.reloadData()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
-        present(sheet, animated: true, completion: nil)
     }
 
     private func chooseQuality() {

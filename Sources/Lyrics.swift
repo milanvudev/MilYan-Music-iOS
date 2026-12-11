@@ -998,7 +998,6 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var blurCache: [String: UIImage] = [:]
     private var heightCache: [String: CGFloat] = [:]
     private var transCache: [String: CGFloat] = [:]
-    private var translations: [String] = []
     private var pinCache: [Int: String] = [:]
     private var lastWidth: CGFloat = 0
     private static var plainFont: UIFont { return RoundedFont.font(22, index: AppSettings.lyricWeight - 1) }
@@ -1109,22 +1108,6 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
                offset: LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId))
     }
 
-    var lineTexts: [String] { return lines.map { $0.text } }
-
-    /// Đặt (hoặc xoá, nếu nil) bản dịch cho từng dòng.
-    func setTranslations(_ t: [String]?) {
-        let new = (t != nil && t!.count == lines.count) ? t! : []
-        if new == translations { return }
-        translations = new
-        heightCache.removeAll(); transCache.removeAll()
-        blurCache.removeAll()
-        UIView.performWithoutAnimation {
-            self.table.reloadData()
-            self.table.layoutIfNeeded()
-        }
-        if current >= 0 { scrollToCurrent(animated: false) }
-    }
-
     func showLoading() { set(lines: [], plain: nil, message: L("Đang tìm lời…")) }
 
     func show(_ result: LyricsResult?) {
@@ -1136,7 +1119,6 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         self.lines = lines
         self.plain = plain
         lastOnsetVersion = LyricsAlign.onsetsVersion()
-        translations = []
         pinCache = [:]
         current = -1
         blurCache.removeAll()
@@ -1355,14 +1337,9 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         return LyricCell.vPad * 2 + base * scale + extra
     }
 
-    /// Dòng phụ dưới lời: pinyin (nếu câu có chữ Hán) rồi tới bản dịch nếu có.
+    /// Dòng phụ dưới lời: pinyin (nếu câu có chữ Hán).
     private func subText(for row: Int) -> String {
-        let tr = row < translations.count ? translations[row] : ""
-        let pin = pinyin(for: row)
-        if let p = pin {
-            return tr.isEmpty ? p : p + "\n" + tr
-        }
-        return tr
+        return pinyin(for: row) ?? ""
     }
 
     private func pinyin(for row: Int) -> String? {
@@ -1442,8 +1419,9 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
                 let text = lines[r].text.isEmpty ? "♪" : lines[r].text
                 let bucket = min(max(abs(r - target), 1), 4)
                 _ = blurred(row: r, bucket: bucket, text: text, keep: nil, prewarm: true)
-                if r < translations.count, !translations[r].isEmpty {
-                    _ = blurred(row: r, bucket: bucket, text: translations[r], keep: nil, prewarm: true, translation: true)
+                let sub = subText(for: r)
+                if !sub.isEmpty {
+                    _ = blurred(row: r, bucket: bucket, text: sub, keep: nil, prewarm: true, translation: true)
                 }
             }
         }
