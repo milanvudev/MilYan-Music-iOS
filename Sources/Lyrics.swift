@@ -364,6 +364,16 @@ final class LyricsService {
 
     static func parseLRC(_ text: String) -> [LyricLine] {
         guard let stamp = try? NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]", options: []) else { return [] }
+        // Thẻ [offset:±ms] dịch toàn bộ timestamp (rất hay gặp ở LRC Việt upload tay —
+        // trước đây bị bỏ qua nên cả bài lệch vài giây so với giọng hát).
+        var offsetSec = 0.0
+        if let tag = try? NSRegularExpression(pattern: "(?i)\\[offset:([+-]?\\d+(?:\\.\\d+)?)\\]", options: []) {
+            let nsAll = text as NSString
+            if let m = tag.firstMatch(in: text, options: [], range: NSRange(location: 0, length: nsAll.length)),
+               let v = Double(nsAll.substring(with: m.range(at: 1))) {
+                offsetSec = v / 1000.0
+            }
+        }
         var lines: [LyricLine] = []
         for raw in text.components(separatedBy: .newlines) {
             let ns = raw as NSString
@@ -383,7 +393,7 @@ final class LyricsService {
                     let f = ns.substring(with: m.range(at: 3))
                     frac = (Double(f) ?? 0) / pow(10, Double(f.count))
                 }
-                var line = LyricLine(time: mm * 60 + ss + frac, text: body)
+                var line = LyricLine(time: max(0, mm * 60 + ss + frac + offsetSec), text: body)
                 if words.map({ $0.text }).joined().trimmingCharacters(in: .whitespaces) == body { line.words = words }
                 lines.append(line)
             }
@@ -652,16 +662,31 @@ final class LyricCell: UITableViewCell {
 
     /// Word-timing có khả thi không: từ phải dương và giờ bắt đầu gần như không lùi.
     /// Dung sai ~10% lỗi — auto-generated timing của vài nguồn hay sai cục bộ.
+    /// Ngoài ra loại luôn timing "đều máy móc": duration các từ gần như giống hệt nhau
+    /// (hệ số biến thiên < 15%) là dấu hiệu nguồn auto-gen rải đều theo ký tự chứ không
+    /// căn theo giọng — timing thật (KRC/QRC/TTML) luôn nhịp không đều theo giai điệu.
+    /// Bài Việt hay dính nguồn này → karaoke chạy theo nhịp ảo, lệch hẳn lời hát.
     static func wordsPlausible(_ w: [LyricWord]) -> Bool {
         guard w.count > 1 else { return true }
         var bad = 0
         var prevStart = -Double.infinity
+        var durs: [Double] = []
+        durs.reserveCapacity(w.count)
         for word in w {
             if word.end <= word.start + 0.02 { bad += 1 }
             if word.start < prevStart - 0.05 { bad += 1 }
             prevStart = max(prevStart, word.start)
+            durs.append(max(0.01, word.end - word.start))
         }
-        return bad <= w.count / 10 + 1
+        if bad > w.count / 10 + 1 { return false }
+        if durs.count >= 6 {
+            let mean = durs.reduce(0, +) / Double(durs.count)
+            if mean > 0 {
+                let varSum = durs.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }
+                if (varSum / Double(durs.count)).squareRoot() / mean < 0.15 { return false }
+            }
+        }
+        return true
     }
 
     /// Tách câu thành "từ" để ước lượng thời gian từng từ khi bài không có dữ liệu word-timing:
@@ -702,11 +727,12 @@ final class LyricCell: UITableViewCell {
         guard !merged.isEmpty else { return [] }
         let fullSpan = max(0.5, end - start)
         // Chia đều trên toàn bộ khoảng tới dòng sau làm từ cuối "trôi" cả đoạn nhạc đệm/
-        // ngắt nhạc (rất hay gặp): ước lượng thời lượng hát theo độ dài câu (~11 ký tự/giây,
-        // vừa phải giữa ballad và pop) rồi chỉ rải từ trong đoạn đó. Từ cuối vẫn sáng tới
-        // `end` như cũ nên nốt kéo dài không bị cắt sớm.
+        // ngắt nhạc (rất hay gặp): ước lượng thời lượng hát theo độ dài câu (~9 ký tự/giây,
+        // chậm vừa phải — ballad Việt ~6-7, pop ~11; thà hơi dài còn hơn hát xong sớm)
+        // rồi chỉ rải từ trong đoạn đó. Từ cuối vẫn sáng tới `end` như cũ nên nốt kéo
+        // dài không bị cắt sớm.
         let sungChars = text.unicodeScalars.reduce(0) { $0 + (CharacterSet.alphanumerics.contains($1) ? 1 : 0) }
-        let span = min(fullSpan, max(2.0, Double(sungChars) / 11.0))
+        let span = min(fullSpan, max(2.0, Double(sungChars) / 9.0))
         let spanEnd = start + span
         let per = span / Double(merged.count)
         // Trọng số theo số ký tự hát được: từ dài ("không thể nào") được giữ lâu
