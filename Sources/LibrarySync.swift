@@ -157,8 +157,9 @@ final class LibrarySync: NSObject {
     func likeChanged(_ song: Song, liked: Bool) {
         guard syncable(song), SupabaseAuth.shared.isSignedIn, let uid = SupabaseAuth.shared.currentUserId else { return }
         if liked {
-            post("liked_songs", body: [["user_id": uid, "song_id": song.videoId,
-                                        "song_metadata": metadata(song) ?? [:]]],
+            let row: [String: Any] = ["user_id": uid, "song_id": song.videoId,
+                                      "song_metadata": metadata(song) ?? [:]]
+            post("liked_songs", body: [row],
                  prefer: "resolution=merge-duplicates,return=minimal")
         } else {
             delete("liked_songs", query: "user_id=eq.\(uid)&song_id=eq.\(encoded(song.videoId))")
@@ -176,9 +177,9 @@ final class LibrarySync: NSObject {
             let dur = PlayerEngine.shared.duration
             let heard = pos >= 8 || (dur > 0 && dur < 15 && pos >= dur - 2)
             guard heard, SupabaseAuth.shared.isSignedIn else { return }
-            self.post("rpc/record_play",
-                      body: ["p_song_id": song.videoId, "p_metadata": self.metadata(song) ?? [:]],
-                      prefer: "return=minimal")
+            let row: [String: Any] = ["p_song_id": song.videoId,
+                                      "p_metadata": self.metadata(song) ?? [:]]
+            self.post("rpc/record_play", body: row, prefer: "return=minimal")
         }
     }
 
@@ -216,9 +217,10 @@ final class LibrarySync: NSObject {
     // MARK: - Ghi playlist
 
     private func upsertPlaylist(_ pl: Playlist, uid: String, done: (() -> Void)? = nil) {
-        post("playlists", body: [["id": pl.id, "user_id": uid, "name": pl.name,
+        let row: [String: Any] = ["id": pl.id, "user_id": uid, "name": pl.name,
                                   "cover_url": NSNull(),
-                                  "created_at": iso(pl.created), "updated_at": iso(Date())]],
+                                  "created_at": iso(pl.created), "updated_at": iso(Date())]
+        post("playlists", body: [row],
              prefer: "resolution=merge-duplicates,return=minimal") { _ in done?() }
     }
 
@@ -228,8 +230,9 @@ final class LibrarySync: NSObject {
         delete("playlist_items", query: "playlist_id=eq.\(pl.id)") { [weak self] _ in
             let rows: [[String: Any]] = pl.songs.enumerated().compactMap { i, song in
                 guard self?.syncable(song) == true else { return nil }
-                return ["playlist_id": pl.id, "song_id": song.videoId,
-                        "song_metadata": self?.metadata(song) ?? [:], "position": i]
+                let row: [String: Any] = ["playlist_id": pl.id, "song_id": song.videoId,
+                                          "song_metadata": self?.metadata(song) ?? [:], "position": i]
+                return row
             }
             if !rows.isEmpty {
                 self?.post("playlist_items", body: rows, prefer: "return=minimal")
