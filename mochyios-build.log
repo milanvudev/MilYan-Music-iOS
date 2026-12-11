@@ -1,12 +1,28 @@
-Version 1.12 (base 1.0), package version 1.12, build 181, channel dev, commit 484c23a
+Version 1.13 (base 1.0), package version 1.13, build 182, channel dev, commit fbc115c
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 5.11s
+    Finished `release` profile [optimized] target(s) in 3.81s
 ==> Compiling Swift (arm64, iOS 12.2+)
+Sources/Effects.swift:679:13: error: value of type 'CGContext' has no member 'setLineCapStyle'
+677 |         let amp = 8 + CGFloat(level) * 34          // biên độ sóng phóng theo beat
+678 |         let speed = 1 + CGFloat(level) * 0.6        // nhạc càng to sóng chạy càng nhanh
+679 |         ctx.setLineCapStyle(.round)
+    |             `- error: value of type 'CGContext' has no member 'setLineCapStyle'
+680 |         for side in 0..<2 {
+681 |             let left = side == 0
+
+Sources/Effects.swift:679:30: error: cannot infer contextual base in reference to member 'round'
+677 |         let amp = 8 + CGFloat(level) * 34          // biên độ sóng phóng theo beat
+678 |         let speed = 1 + CGFloat(level) * 0.6        // nhạc càng to sóng chạy càng nhanh
+679 |         ctx.setLineCapStyle(.round)
+    |                              `- error: cannot infer contextual base in reference to member 'round'
+680 |         for side in 0..<2 {
+681 |             let left = side == 0
+
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
 233 |     private func updateTints() {
@@ -71,13 +87,13 @@ Sources/SearchViewController.swift:319:53: warning: variable 'self' was written 
 320 |             InnerTube.shared.search(query) { ytResult in
 321 |                 switch (dzResult, ytResult) {
 
-Sources/SettingsViewController.swift:668:35: warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
-666 |             MusicAccountManager.shared.linkAccount(service, from: self) { [weak self] result in
-667 |                 switch result {
-668 |                 case .success(let user):
+Sources/SettingsViewController.swift:694:35: warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
+692 |             MusicAccountManager.shared.linkAccount(service, from: self) { [weak self] result in
+693 |                 switch result {
+694 |                 case .success(let user):
     |                                   `- warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
-669 |                     Toast.show(Lf("Đã liên kết %@ thành công", service.title))
-670 |                     self?.tableView.reloadData()
+695 |                     Toast.show(Lf("Đã liên kết %@ thành công", service.title))
+696 |                     self?.tableView.reloadData()
 
 Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  60 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
@@ -86,81 +102,3 @@ Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'con
     |                              `- warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  63 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  64 |         close.widthAnchor.constraint(equalToConstant: 36).isActive = true
-==> Binary info
-build/pkg/Applications/MilYan.app/MilYan: Mach-O 64-bit executable arm64
-build/pkg/Applications/MilYan.app/MilYan:
-Load command 9
-      cmd LC_BUILD_VERSION
-  cmdsize 32
- platform IOS
-    minos 12.2
-      sdk 26.5
-   ntools 1
-     tool LD
-  version 1267.0
-build/pkg/Applications/MilYan.app/MilYan:
-	/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics (compatibility version 1.0.0, current version 1.0.0, weak)
-	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
-	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
-	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/Accelerate.framework/Accelerate (compatibility version 1.0.0, current version 4.0.0)
-	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3860.255.12)
-	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
-	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 7.0.0)
-	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
-	/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility (compatibility version 1.0.0, current version 62.0.0, weak)
-	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
-	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
-	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
-	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
-	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
-	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 624.2.5)
-	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
-	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
-	/usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)
-	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2420.7.1, weak)
-	/usr/lib/swift/libswiftAccelerate.dylib (compatibility version 1.0.0, current version 77.100.2, weak)
-	/usr/lib/swift/libswiftCore.dylib (compatibility version 0.0.0, current version 0.0.0)
-	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 411.255.0)
-	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0)
-	/usr/lib/swift/libswiftCoreImage.dylib (compatibility version 1.0.0, current version 2.2.0, weak)
-	/usr/lib/swift/libswiftCoreMIDI.dylib (compatibility version 1.0.0, current version 6.0.0, weak)
-	/usr/lib/swift/libswiftCoreMedia.dylib (compatibility version 1.0.0, current version 3320.8.1)
-          cmd LC_RPATH
-      cmdsize 32
-         path /usr/lib/swift (offset 12)
---
-          cmd LC_RPATH
-      cmdsize 40
-         path @executable_path/Frameworks (offset 12)
-==> Embedding Swift runtime
-Embedded 41 dylibs
-==> Assembling bundle
-==> Compiling launch screen
-LaunchScreen.storyboardc OK
-==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
-==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
-==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.12_iphoneos-arm.deb'.
-==> Packaging .ipa
-==> Done
-total 77944
--rw-r--r--  1 runner  staff  19884500 Dec 11 07:55 com.milyan.music_1.12_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  19979845 Dec 11 07:55 MilYan_1.12.ipa
- new Debian package, version 2.0.
- size 19884500 bytes: control archive=617 bytes.
-     465 bytes,    10 lines      control
-     179 bytes,     5 lines   *  postinst             #!/bin/sh
-      86 bytes,     5 lines   *  postrm               #!/bin/sh
- Package: com.milyan.music
- Name: MilYan
- Version: 1.12
- Architecture: iphoneos-arm
- Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
- Depends: firmware (>= 12.2)
- Section: Utilities
- Maintainer: milanvudev <milanvudev@users.noreply.github.com>
- Author: milanvudev <milanvudev@users.noreply.github.com>
- Icon: file:///Applications/MilYan.app/AppIcon60x60@2x.png
