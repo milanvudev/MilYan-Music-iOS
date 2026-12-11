@@ -187,7 +187,7 @@ enum LyricsAlign {
         guard let vid = PlayerEngine.shared.currentSong?.videoId,
               PlayerEngine.shared.isPlaying else { return }
         let covered = AudioEnergy.shared.coveredSeconds
-        guard covered > 20 else { return }
+        guard covered > 12 else { return }
         let now = Date().timeIntervalSince1970
         let last = lastTry[vid] ?? 0
         guard now - last > 8 else { return }
@@ -257,8 +257,9 @@ enum LyricsAlign {
         // (onset trống dày đặc khớp lung tung) — chỉ nhận offset khi thắng rõ.
         let zeroScore = score(0, tol: 0.25)
         var bestDelta = 0.0, bestScore = zeroScore
-        var d = -12.0
-        while d <= 12.001 {
+        // Quét ±30s: bản lời của video khác (live/extended) có thể lệch intro hàng chục giây.
+        var d = -30.0
+        while d <= 30.001 {
             let s = score(d, tol: 0.25)
             if s > bestScore { bestScore = s; bestDelta = d }
             d += 0.1

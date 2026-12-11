@@ -700,7 +700,14 @@ final class LyricCell: UITableViewCell {
             }
         }
         guard !merged.isEmpty else { return [] }
-        let span = max(0.5, end - start)
+        let fullSpan = max(0.5, end - start)
+        // Chia đều trên toàn bộ khoảng tới dòng sau làm từ cuối "trôi" cả đoạn nhạc đệm/
+        // ngắt nhạc (rất hay gặp): ước lượng thời lượng hát theo độ dài câu (~11 ký tự/giây,
+        // vừa phải giữa ballad và pop) rồi chỉ rải từ trong đoạn đó. Từ cuối vẫn sáng tới
+        // `end` như cũ nên nốt kéo dài không bị cắt sớm.
+        let sungChars = text.unicodeScalars.reduce(0) { $0 + (CharacterSet.alphanumerics.contains($1) ? 1 : 0) }
+        let span = min(fullSpan, max(2.0, Double(sungChars) / 11.0))
+        let spanEnd = start + span
         let per = span / Double(merged.count)
         // Trọng số theo số ký tự hát được: từ dài ("không thể nào") được giữ lâu
         // hơn từ ngắn ("và") — chia đều theo số từ làm animation nhanh/chậm so với giọng.
@@ -723,7 +730,7 @@ final class LyricCell: UITableViewCell {
         // Bản cũ tham lam + bỏ qua toàn bộ khi onset dày gấp đôi số từ → bài nhạc cụ
         // nhiều nhịp (đa số nhạc trẻ) rơi về chia đều và trôi dần so với giọng hát.
         if !onsets.isEmpty {
-            let near = onsets.filter { $0 >= start - 0.4 && $0 <= end + 0.4 }.sorted()
+            let near = onsets.filter { $0 >= start - 0.4 && $0 <= spanEnd + 0.4 }.sorted()
             if near.count >= 3 {
                 let n = starts.count, m = near.count
                 let snapPenalty = 0.3   // "giá" của việc giữ giờ ước lượng — chỉ bám onset khi lợi hơn mức này
@@ -759,7 +766,7 @@ final class LyricCell: UITableViewCell {
                 var prevStart = -Double.infinity
                 for k in 0..<n {
                     var t = snapped[k] ?? starts[k]
-                    t = min(max(t, prevStart + minGap), end - 0.05)
+                    t = min(max(t, prevStart + minGap), spanEnd - 0.05)
                     starts[k] = t
                     prevStart = t
                 }
