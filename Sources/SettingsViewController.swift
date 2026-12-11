@@ -28,6 +28,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case hidePast
         case lyricGlow
         case lyricOffset
+        case landscapeStyle
         case language
         case videoBackdrop
         case glassFX
@@ -111,7 +112,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: nil,
-                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .videoBackdrop]),
+                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
@@ -245,6 +246,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Chỉnh thời gian lời")
             let offset = AppSettings.lyricOffset
             cell.detailTextLabel?.text = offset == 0 ? L("Mặc định") : String(format: "%.1f giây", offset)
+            cell.accessoryType = .disclosureIndicator
+
+        case .landscapeStyle:
+            cell.textLabel?.text = L("Kiểu lời khi xoay ngang")
+            cell.detailTextLabel?.text = AppSettings.landscapeLyricStyle == 1 ? L("Sóng biển") : L("Cổ điển")
             cell.accessoryType = .disclosureIndicator
 
         case .translateLang:
@@ -399,6 +405,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseLyricGlow()
         case .lyricOffset:
             chooseLyricOffset()
+        case .landscapeStyle:
+            chooseLandscapeStyle()
         case .accentColor:
             chooseAccent()
         case .glassFX:
@@ -506,6 +514,23 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
+    /// Chọn kiểu giao diện lời khi xoay ngang: cổ điển hoặc sóng biển theo beat.
+    private func chooseLandscapeStyle() {
+        let sheet = UIAlertController(title: L("Kiểu lời khi xoay ngang"),
+                                      message: L("Sóng biển: ẩn bìa, lời chạy giữa màn hình, hai mép có sóng uốn theo nhạc."),
+                                      preferredStyle: .actionSheet)
+        for (value, title) in [(0, L("Cổ điển")), (1, L("Sóng biển"))] {
+            let mark = AppSettings.landscapeLyricStyle == value ? "✓ " : ""
+            sheet.addAction(UIAlertAction(title: mark + title, style: .default) { [weak self] _ in
+                AppSettings.landscapeLyricStyle = value
+                self?.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
+        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
+        present(sheet, animated: true, completion: nil)
+    }
+
     /// Chọn màu vầng sáng của lời bài hát (và dòng đang hát, kể cả bản dịch).
     private func chooseLyricGlow() {
         let sheet = UIAlertController(title: L("Màu phát sáng lời bài hát"),
@@ -539,6 +564,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .hidePast: return ("eye.slash", .systemGray)
         case .lyricGlow: return ("textformat", .systemPink)
         case .lyricOffset: return ("timelapse", .systemPurple)
+        case .landscapeStyle: return ("water.waves", .systemBlue)
         case .language: return ("globe", .systemBlue)
         case .videoBackdrop: return ("film", .systemPurple)
         case .glassFX: return ("drop", .systemTeal)

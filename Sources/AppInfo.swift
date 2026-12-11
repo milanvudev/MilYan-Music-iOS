@@ -124,6 +124,13 @@ enum AppSettings {
         set { defaults.set(min(max(newValue, 0), 2), forKey: "lyrics.hidePast") }
     }
 
+    /// Kiểu lời khi xoay ngang: 0 = cổ điển (bìa + lời), 1 = sóng biển theo beat
+    /// (ẩn bìa, lời chạy giữa màn hình, hai mép có sóng uốn theo nhạc).
+    static var landscapeLyricStyle: Int {
+        get { return min(max(defaults.integer(forKey: "lyrics.landscapeStyle"), 0), 1) }
+        set { defaults.set(min(max(newValue, 0), 1), forKey: "lyrics.landscapeStyle") }
+    }
+
     /// Offset lời bài hát (giây): dương = lời chậm hơn nhạc, âm = lời nhanh hơn nhạc.
     /// Dùng để chỉnh khi lời không khớp thời gian thực tế (đặc biệt nhạc nước ngoài).
     static var lyricOffset: Double {

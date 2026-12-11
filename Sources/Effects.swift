@@ -635,6 +635,71 @@ final class CategorySheetViewController: UIViewController {
     }
 }
 
+/// Nền "sóng biển" hai mép cho chế độ lời ngang: nhiều đường sine uốn dọc cạnh
+/// trái/phải màn hình, biên độ phóng theo mức năng lượng âm thanh thật nên sóng
+/// "vỗ" theo nhạc. Chỉ vẽ — không nhận chạm.
+final class WaveBackdropView: UIView {
+    private var link: CADisplayLink?
+    private var phase: CGFloat = 0
+    private var level: Float = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
+
+    func start() {
+        guard link == nil else { return }
+        let l = CADisplayLink(target: self, selector: #selector(tick))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+    func stop() {
+        link?.invalidate()
+        link = nil
+        level = 0
+        setNeedsDisplay()
+    }
+
+    @objc private func tick() {
+        phase += 0.05
+        let raw = PlayerEngine.shared.isPlaying ? ReverbParams.shared.level : 0
+        level += (raw - level) * 0.18
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let ctx = UIGraphicsGetCurrentContext(), !rect.isEmpty else { return }
+        let w = rect.width, h = rect.height
+        let amp = 8 + CGFloat(level) * 34          // biên độ sóng phóng theo beat
+        let speed = 1 + CGFloat(level) * 0.6        // nhạc càng to sóng chạy càng nhanh
+        ctx.setLineCapStyle(.round)
+        for side in 0..<2 {
+            let left = side == 0
+            let edge: CGFloat = left ? 0 : w
+            let dir: CGFloat = left ? 1 : -1
+            for k in 0..<4 {
+                // Mỗi mép 4 sợi sóng lệch pha, mờ dần từ mép vào trong.
+                let base = 14 + CGFloat(k) * 20
+                let alpha = max(0.03, 0.16 - CGFloat(k) * 0.035 + CGFloat(level) * 0.15)
+                ctx.setStrokeColor(UIColor.white.withAlphaComponent(alpha).cgColor)
+                ctx.setLineWidth(2.2 - CGFloat(k) * 0.3)
+                ctx.beginPath()
+                let phaseK = phase * speed + CGFloat(k) * 1.7 + (left ? 0 : .pi)
+                for i in 0...Int(h / 8) {
+                    let y = CGFloat(i) * 8
+                    let x = edge + dir * (base + amp * 0.55 * sin(phaseK + CGFloat(y) * 0.018 + CGFloat(k)))
+                    if i == 0 { ctx.move(to: CGPoint(x: x, y: y)) } else { ctx.addLine(to: CGPoint(x: x, y: y)) }
+                }
+                ctx.strokePath()
+            }
+        }
+    }
+}
+
 /// Vòng năng lượng "theo nhạc": một quầng sáng sau nút phát, phóng to và mờ dần theo mức năng lượng
 /// âm thanh thật (RMS đo từ audio tap). Dùng cho nút phát ở cả dọc lẫn ngang — hiệu ứng kiểu QQ Music.
 final class BeatRing {

@@ -88,6 +88,13 @@ final class LandscapeStage: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
+    /// Ẩn/hiện cụm bìa (kiểu lời "sóng biển" không dùng bìa — lời chạy giữa màn hình).
+    /// Khi ẩn, chạm vào vùng bìa cũng phải xuyên qua để lời phía dưới nhận được.
+    func setCoverVisible(_ on: Bool) {
+        cover.isHidden = !on
+        coverShadow.isHidden = !on
+    }
+
     var onScrub: ((Double, Bool) -> Void)?
 
     /// Chỉ nút đóng, bìa (chạm để thu/mở panel) và panel đang mở nhận chạm;
@@ -96,7 +103,7 @@ final class LandscapeStage: UIView {
     /// mọi chạm đều rơi vào detail và bìa không bấm thu được panel.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if close.frame.contains(point) { return close }
-        if cover.frame.contains(point) { return cover }
+        if !cover.isHidden && cover.frame.contains(point) { return cover }
         if expanded && point.x > bounds.width * 0.44 {
             let hit = super.hitTest(point, with: event)
             // Bỏ qua chính detail/coverShadow/nền — chỉ nhận phần tử con thật

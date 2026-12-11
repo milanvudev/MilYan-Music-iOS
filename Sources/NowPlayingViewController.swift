@@ -161,6 +161,8 @@ final class NowPlayingViewController: UIViewController {
     private let dragZone = UIView()
     private let lyricsView = LyricsView()
     private let stage = LandscapeStage()
+    /// Nền sóng hai mép cho kiểu lời ngang "sóng biển" (Cài đặt → Kiểu lời ngang).
+    private let waveBackdrop = WaveBackdropView()
     private var lyricsLeading: NSLayoutConstraint?
     private var isLandscape = false
     private var modeBeforeLandscape: Mode = .cover
@@ -289,6 +291,7 @@ final class NowPlayingViewController: UIViewController {
         super.viewWillAppear(animated)
         OrientationPolicy.allowLandscape = true
         refreshHidesPast()
+        updateWaveStyle()   // kiểu lời ngang có thể vừa đổi trong Cài đặt
         updateRouteLabel()
     }
 
@@ -408,6 +411,10 @@ final class NowPlayingViewController: UIViewController {
 
         lyricsView.translatesAutoresizingMaskIntoConstraints = false
         lyricsView.alpha = 0
+        waveBackdrop.frame = view.bounds
+        waveBackdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        waveBackdrop.isHidden = true
+        view.addSubview(waveBackdrop)
         lyricsView.onSeek = { [weak self] time in
             guard let self = self, Date() > self.suppressSeekUntil else { return }
             PlayerEngine.shared.seek(to: time)
@@ -604,7 +611,7 @@ final class NowPlayingViewController: UIViewController {
     private func updateLyricsFrame() {
         let safe = view.safeAreaInsets
         if isLandscape {
-            lyricsLeading?.constant = view.bounds.width * 0.44
+            lyricsLeading?.constant = AppSettings.landscapeLyricStyle == 1 ? 0 : view.bounds.width * 0.44
             lyricsTop?.constant = 0
             lyricsBottom?.constant = 0
             return
@@ -720,6 +727,31 @@ final class NowPlayingViewController: UIViewController {
     /// để hiệu ứng mờ dần khi xoay chạy được.
     private var inSetLandscape = false
 
+    private var waveStyleApplied = -1
+
+    /// Kiểu lời ngang "sóng biển": nền sóng hai mép chạy theo beat, ẩn bìa,
+    /// lời chạy giữa màn hình và phóng nhẹ theo nhạc. Kiểu cổ điển giữ nguyên.
+    private func updateWaveStyle() {
+        let style = AppSettings.landscapeLyricStyle
+        let wave = isLandscape && style == 1
+        waveBackdrop.isHidden = !wave
+        if wave { waveBackdrop.start() } else { waveBackdrop.stop() }
+        stage.setCoverVisible(!wave)
+        lyricsView.beatPulse = wave
+        let anchor: CGFloat = wave ? 0.5 : 0.33
+        if lyricsView.anchorFraction != anchor {
+            lyricsView.anchorFraction = anchor
+            lyricsView.reloadStyle()
+        }
+        // Đổi kiểu trong Cài đặt lúc đang ở ngang: bề rộng lời đổi (0 ↔ 44%) nên
+        // phải nạp lại khung + bảng lời.
+        if style != waveStyleApplied {
+            waveStyleApplied = style
+            updateLyricsFrame()
+            if isLandscape { lyricsView.reloadStyle() }
+        }
+    }
+
     private func setLandscape(_ on: Bool) {
         guard on != isLandscape else { return }
         isLandscape = on
@@ -779,6 +811,7 @@ final class NowPlayingViewController: UIViewController {
             })
         }
         refreshHidesPast()
+        updateWaveStyle()
         scheduleIdle()
     }
 
@@ -807,7 +840,7 @@ final class NowPlayingViewController: UIViewController {
         fluidView.setReveal(.full, animated: false)
         fluidView.alpha = 1
         lyricsView.alpha = 1
-        lyricsView.anchorFraction = 0.33
+        lyricsView.anchorFraction = AppSettings.landscapeLyricStyle == 1 ? 0.5 : 0.33
         lyricsView.immersive = false
     }
 
