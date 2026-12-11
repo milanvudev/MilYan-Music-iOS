@@ -4,10 +4,12 @@ import Foundation
 /// REST thuần như SupabaseAuth — không SDK. Chỉ chạy khi đã đăng nhập; thay đổi lúc
 /// chưa đăng nhập vẫn nằm trong Library local và được merge lên cloud ở lần sync sau
 /// (pull 2 chiều: cloud → local merge, rồi local còn thiếu → cloud).
-final class LibrarySync: NSObject {
+final class LibrarySync {
     static let shared = LibrarySync()
     private init() {
-        NotificationCenter.default.addObserver(self, selector: #selector(authChanged), name: .supabaseAuthChanged, object: nil)
+        NotificationCenter.default.addObserver(forName: .supabaseAuthChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.authChanged()
+        }
     }
 
     private var syncing = false
@@ -27,8 +29,10 @@ final class LibrarySync: NSObject {
         syncing = true
         pull { [weak self] remote in
             guard let self = self else { return }
-            self.mergeRemote(remote)
-            self.pushLocalMissing(remote)
+            if let remote = remote {
+                self.mergeRemote(remote)
+                self.pushLocalMissing(remote)
+            }
             self.syncing = false
             if self.resyncRequested {
                 self.resyncRequested = false
@@ -37,7 +41,7 @@ final class LibrarySync: NSObject {
         }
     }
 
-    @objc private func authChanged() {
+    private func authChanged() {
         if SupabaseAuth.shared.isSignedIn {
             hadSession = true
             syncNow()
@@ -317,7 +321,6 @@ final class LibrarySync: NSObject {
 
     // MARK: - Ngày tháng
 
-    private static let isoOut = ISO8601DateFormatter()
     private static let isoFrac: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -326,8 +329,7 @@ final class LibrarySync: NSObject {
     private static let isoPlain = ISO8601DateFormatter()
 
     private func iso(_ date: Date) -> String {
-        LibrarySync.isoOut.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXX"
-        return LibrarySync.isoOut.string(from: date)
+        return LibrarySync.isoPlain.string(from: date)
     }
 
     private func date(from string: String?) -> Date? {
