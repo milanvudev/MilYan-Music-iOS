@@ -5,6 +5,7 @@
 # Biến môi trường giống build.sh (BUILD_NUMBER, BUILD_COMMIT, BUILD_CHANNEL, APP_VERSION).
 set -euo pipefail
 cd "$(dirname "$0")"
+ROOT="$(pwd)"
 
 APP="MilYanAdmin"
 BUNDLE_ID="com.milyan.admin"
