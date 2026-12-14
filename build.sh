@@ -198,6 +198,8 @@ find "$APPDIR/Frameworks" -name '*.dylib' -exec chmod 755 {} +
 # Ký ad-hoc các dylib Swift nhúng cho bản jailbreak.
 find "$APPDIR/Frameworks" -name '*.dylib' -exec ldid -S {} + 2>/dev/null || true
 chmod 755 "$APPDIR/$APP"
+chmod 755 "$APPDIR/PlugIns/$WIDGET.appex/$WIDGET" 2>/dev/null || true
+find "$APPDIR/PlugIns" -name '*.dylib' -exec chmod 755 {} + 2>/dev/null || true
 
 export COPYFILE_DISABLE=1
 DEB="$DIST/${BUNDLE_ID}_${PKG_VERSION}_iphoneos-arm.deb"
@@ -207,6 +209,9 @@ echo "==> Packaging .ipa"
 find "$IPA_ROOT/Payload" -type d -exec chmod 755 {} +
 find "$IPA_ROOT/Payload" -type f -exec chmod 644 {} +
 chmod 755 "$IPA_ROOT/Payload/$APP.app/$APP"
+# appex + dylibs của widget cũng phải executable.
+chmod 755 "$IPA_ROOT/Payload/$APP.app/PlugIns/$WIDGET.appex/$WIDGET" 2>/dev/null || true
+find "$IPA_ROOT/Payload/$APP.app/PlugIns" -name '*.dylib' -exec chmod 755 {} + 2>/dev/null || true
 (cd "$IPA_ROOT" && zip -qry "$ROOT/$DIST/${APP}_${PKG_VERSION}.ipa" Payload)
 
 echo "==> Done"
