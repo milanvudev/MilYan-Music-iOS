@@ -53,6 +53,8 @@
 	<true/>
 	<key>MinimumOSVersion</key>
 	<string>12.2</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>MochyBuildCommit</key>
 	<string>local</string>
 	<key>MochyChannel</key>

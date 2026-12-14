@@ -1016,6 +1016,9 @@ final class PlayerEngine: NSObject {
     }
 
     private func updateNowPlayingInfo() {
+        // Live Activity (Dynamic Island) — no-op trên iOS <16.1 hoặc khi user tắt.
+        LiveActivity.sync(song: currentSong, isPlaying: isPlaying,
+                          elapsed: currentTime, duration: duration)
         guard let song = currentSong else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return

@@ -66,6 +66,7 @@ SWIFTC \
   -Xcc -fmodules -Xcc -fmodule-map-file="$ROOT/milyan-core/module.modulemap" \
   -L "$RUSTLIB" -l milyan_core \
   -Xlinker -weak_framework -Xlinker CoreHaptics \
+  -Xlinker -weak_framework -Xlinker ActivityKit \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   Sources/*.swift \
   "$RUSTLIB/libmilyan_core.a" \
@@ -110,6 +111,48 @@ done
 # dylib không chữ ký trong gói sẽ khiến dyld/amfid kill app khi mở.
 find "$APPDIR/Frameworks" -name '*.dylib' -exec ldid -S {} + 2>/dev/null || true
 echo "Embedded $(ls "$APPDIR/Frameworks" | wc -l | tr -d ' ') dylibs"
+
+# === Widget extension (Live Activity / Dynamic Island), iOS 16.1+ ===
+echo "==> Building widget extension"
+WIDGET="MilYanWidget"
+WIDGET_BUNDLE_ID="$BUNDLE_ID.$WIDGET"
+WIDGETSRC="$OUT/widget-src/$WIDGET.appex"
+WIDGETAPP="$OUT/pkg/Extensions/$WIDGET.appex"
+mkdir -p "$WIDGETSRC/Frameworks" "$WIDGETAPP"
+SWIFTC \
+  -target arm64-apple-ios16.1 \
+  -sdk "$SDK" \
+  -swift-version 5 \
+  -O -whole-module-optimization \
+  -enforce-exclusivity=unchecked \
+  -parse-as-library \
+  -module-name MilYanWidget \
+  -Xlinker -rpath -Xlinker @executable_path/Frameworks \
+  widget/Sources/*.swift Sources/LiveActivityAttributes.swift \
+  -o "$WIDGETSRC/$WIDGET"
+# Nhúng Swift runtime vào appex (cùng cách với app chính).
+for f in "$SWIFT_LIB_DIR"/libswift*.dylib; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  cp "$f" "$WIDGETSRC/Frameworks/$base"
+done
+for f in "$WIDGETSRC/Frameworks"/*.dylib; do
+  base="$(basename "$f")"
+  install_name_tool -id "@rpath/$base" "$f" 2>/dev/null || true
+done
+rewrite_swift_refs "$WIDGETSRC/$WIDGET"
+for f in "$WIDGETSRC/Frameworks"/*.dylib; do
+  rewrite_swift_refs "$f"
+done
+find "$WIDGETSRC/Frameworks" -name '*.dylib' -exec ldid -S {} + 2>/dev/null || true
+cp widget/Info.plist "$WIDGETSRC/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$WIDGETSRC/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$WIDGETSRC/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $WIDGET_BUNDLE_ID" "$WIDGETSRC/Info.plist"
+ldid -S "$WIDGETSRC/$WIDGET"
+# Nhúng appex vào .app/PlugIns — bước "Assembling bundle" copy nguyên APPDIR.
+mkdir -p "$APPDIR/PlugIns"
+cp -R "$WIDGETSRC" "$APPDIR/PlugIns/$WIDGET.appex"
 
 echo "==> Assembling bundle"
 cp app/Info.plist "$APPDIR/Info.plist"
