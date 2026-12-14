@@ -117,13 +117,16 @@ jobs:
           path: |
             dist/*
             build.log
+            build-admin.log
           if-no-files-found: warn
 
       - name: Save build log to branch ci-logs
         if: always()
         run: |
           [ -f build.log ] || echo "no build.log (the build did not start)" > build.log
+          [ -f build-admin.log ] || echo "no build-admin.log (admin build did not start)" > build-admin.log
           cp build.log /tmp/mochyios-build.log
+          cp build-admin.log /tmp/mochyios-build-admin.log
           git config user.name "milanvudev"
           git config user.email "milanvudev@users.noreply.github.com"
           git fetch --depth=1 origin ci-logs || true
@@ -134,6 +137,7 @@ jobs:
             git rm -rf . >/dev/null 2>&1 || true
           fi
           cp /tmp/mochyios-build.log mochyios-build.log
-          git add mochyios-build.log
+          cp /tmp/mochyios-build-admin.log mochyios-build-admin.log
+          git add mochyios-build.log mochyios-build-admin.log
           git commit -m "Build log, run ${GITHUB_RUN_ID}, job ${{ job.status }}" || true
           git push origin ci-logs

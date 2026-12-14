@@ -14,7 +14,7 @@ final class DashboardViewController: UITableViewController {
         super.viewDidLoad()
         title = "MilYan Admin"
         navigationItem.rightBarButtonItems = [
-            UIBarButtonItem(barButtonSystemItem: .refresh, target: self, action: #selector(reload)),
+            UIBarButtonItem(title: "Tải lại", style: .plain, target: self, action: #selector(reload)),
             UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(addNotice))
         ]
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Đăng xuất", style: .plain,
@@ -56,22 +56,22 @@ final class DashboardViewController: UITableViewController {
 
     private func loadNotices(_ done: @escaping (Bool) -> Void) {
         AdminAuth.shared.api(path: "/rest/v1/app_notices?select=*&order=created_at.desc&limit=50") { status, obj in
-            if status == 200, let rows = obj as? [[String: Any]] { self.notices = rows; done(true) }
-            else { done(false) }
+            guard status == 200, let rows = obj as? [[String: Any]] else { done(false); return }
+            DispatchQueue.main.async { self.notices = rows; done(true) }
         }
     }
 
     private func loadDevices(_ done: @escaping (Bool) -> Void) {
         AdminAuth.shared.api(path: "/rest/v1/device_flags?select=*&limit=200") { status, obj in
-            if status == 200, let rows = obj as? [[String: Any]] { self.devices = rows; done(true) }
-            else { done(false) }
+            guard status == 200, let rows = obj as? [[String: Any]] else { done(false); return }
+            DispatchQueue.main.async { self.devices = rows; done(true) }
         }
     }
 
     private func loadUsers(_ done: @escaping (Bool) -> Void) {
         AdminAuth.shared.api(path: "/rest/v1/profiles?select=user_id,email,approved,display_name,password&limit=200") { status, obj in
-            if status == 200, let rows = obj as? [[String: Any]] { self.users = rows; done(true) }
-            else { done(false) }
+            guard status == 200, let rows = obj as? [[String: Any]] else { done(false); return }
+            DispatchQueue.main.async { self.users = rows; done(true) }
         }
     }
 

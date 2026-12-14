@@ -91,7 +91,7 @@ final class LoginViewController: UIViewController {
                 let rows = obj as? [[String: Any]] ?? []
                 if status == 200, !rows.isEmpty {
                     self.statusLabel.text = ""
-                    let dash = DashboardViewController()
+                    let dash = DashboardViewController(style: .grouped)
                     self.navigationController?.setViewControllers([dash], animated: true)
                 } else {
                     AdminAuth.shared.signOut()
