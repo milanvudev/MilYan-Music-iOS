@@ -7,7 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         if #unavailable(iOS 13.0) {
             let window = UIWindow(frame: UIScreen.main.bounds)
-            window.backgroundColor = .systemBackground
+            window.backgroundColor = .milBackground
             window.rootViewController = UINavigationController(rootViewController: LoginViewController())
             window.makeKeyAndVisible()
             self.window = window

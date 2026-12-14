@@ -76,11 +76,15 @@ final class AppNotice {
     }
 
     private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let keyWindow = scenes.first { $0.activationState == .foregroundActive }?.keyWindow
-            ?? scenes.first?.keyWindow
-            ?? UIApplication.shared.windows.first { $0.isKeyWindow }
-        var top = keyWindow?.rootViewController
+        var window: UIWindow?
+        if #available(iOS 13.0, *) {
+            for scene in UIApplication.shared.connectedScenes {
+                guard let ws = scene as? UIWindowScene else { continue }
+                if let w = ws.windows.first(where: { $0.isKeyWindow }) { window = w; break }
+            }
+        }
+        window = window ?? UIApplication.shared.windows.first { $0.isKeyWindow }
+        var top = window?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top
     }

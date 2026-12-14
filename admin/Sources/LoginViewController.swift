@@ -10,7 +10,7 @@ final class LoginViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "MilYan Admin"
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .milBackground
 
         let stack = UIStackView()
         stack.axis = .vertical
@@ -36,14 +36,14 @@ final class LoginViewController: UIViewController {
 
         loginButton.setTitle("Đăng nhập", for: .normal)
         loginButton.titleLabel?.font = .boldSystemFont(ofSize: 17)
-        loginButton.backgroundColor = .systemRed
+        loginButton.backgroundColor = .milRed
         loginButton.setTitleColor(.white, for: .normal)
         loginButton.layer.cornerRadius = 12
         loginButton.heightAnchor.constraint(equalToConstant: 48).isActive = true
         loginButton.addTarget(self, action: #selector(loginTapped), for: .touchUpInside)
 
         statusLabel.font = .systemFont(ofSize: 13)
-        statusLabel.textColor = .secondaryLabel
+        statusLabel.textColor = .milSecondaryLabel
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .center
 

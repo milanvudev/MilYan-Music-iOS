@@ -100,7 +100,7 @@ final class DashboardViewController: UITableViewController {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "cell")
         cell.accessoryView = nil
         cell.accessoryType = .none
-        cell.textLabel?.textColor = .label
+        cell.textLabel?.textColor = .milLabel
         switch Section(rawValue: indexPath.section)! {
         case .notices:
             let n = notices[indexPath.row]
