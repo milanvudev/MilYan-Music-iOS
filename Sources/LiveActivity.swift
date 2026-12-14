@@ -1,18 +1,18 @@
 import Foundation
 import ActivityKit
 
-/// Live Activity (Dynamic Island) cho bài đang phát — iOS 16.1+.
+/// Live Activity (Dynamic Island) cho bài đang phát — iOS 16.2+.
 /// Khác Now Playing của hệ thống (chỉ hiện khi app ở nền), Live Activity hiện
 /// cả khi đang mở app → island cập nhật ngay khi bấm phát.
-/// Mọi thứ bên trong Impl đều @available(iOS 16.1); sync() tự no-op trên máy cũ.
+/// Mọi thứ bên trong Impl đều @available(iOS 16.2); sync() tự no-op trên máy cũ.
 enum LiveActivity {
     static func sync(song: Song?, isPlaying: Bool, elapsed: Double, duration: Double) {
-        guard #available(iOS 16.1, *) else { return }
+        guard #available(iOS 16.2, *) else { return }
         Impl.shared.sync(song: song, isPlaying: isPlaying, elapsed: elapsed, duration: duration)
     }
 }
 
-@available(iOS 16.1, *)
+@available(iOS 16.2, *)
 private final class Impl {
     static let shared = Impl()
     private init() {}
@@ -21,8 +21,7 @@ private final class Impl {
 
     func sync(song: Song?, isPlaying: Bool, elapsed: Double, duration: Double) {
         // Người dùng tắt Live Activities trong Cài đặt → dọn và thôi.
-        // (ActivityAuthorizationInfo chỉ có từ iOS 16.2; 16.1 luôn coi như bật.)
-        if #available(iOS 16.2, *), !ActivityAuthorizationInfo().areActivitiesEnabled {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             if activity != nil { end(); activity = nil }
             return
         }

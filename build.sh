@@ -120,7 +120,7 @@ WIDGETSRC="$OUT/widget-src/$WIDGET.appex"
 WIDGETAPP="$OUT/pkg/Extensions/$WIDGET.appex"
 mkdir -p "$WIDGETSRC/Frameworks" "$WIDGETAPP"
 SWIFTC \
-  -target arm64-apple-ios16.1 \
+  -target arm64-apple-ios16.2 \
   -sdk "$SDK" \
   -swift-version 5 \
   -O -whole-module-optimization \
