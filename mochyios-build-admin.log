@@ -1,77 +1,14 @@
-Admin version 1.24, package version 1.24, build 193, channel dev
+Admin version 1.25, package version 1.25, build 194, channel dev
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Compiling Swift (arm64, iOS 12.2+)
-admin/Sources/Auth.swift:12:25: error: ambiguous use of 'init()'
- 10 | /// app, token hết hạn sau ~1h và tự refresh). Đủ dùng, không cần Keychain.
- 11 | final class AdminAuth {
- 12 |     static let shared = AdminAuth()
-    |                         `- error: ambiguous use of 'init()'
- 13 |     private init() {}
-    |             `- note: found this candidate 
- 14 | 
- 15 |     struct Session {
-    :
- 25 |     var isSignedIn: Bool { session != nil }
- 26 | 
- 27 |     init() {
-    |     `- note: found this candidate 
- 28 |         if let d = UserDefaults.standard.dictionary(forKey: defaultsKey),
- 29 |            let at = d["access_token"] as? String,
-
-admin/Sources/Auth.swift:27:5: error: invalid redeclaration of 'init()'
- 11 | final class AdminAuth {
- 12 |     static let shared = AdminAuth()
- 13 |     private init() {}
-    |             `- note: 'init()' previously declared here
- 14 | 
- 15 |     struct Session {
-    :
- 25 |     var isSignedIn: Bool { session != nil }
- 26 | 
- 27 |     init() {
-    |     `- error: invalid redeclaration of 'init()'
- 28 |         if let d = UserDefaults.standard.dictionary(forKey: defaultsKey),
- 29 |            let at = d["access_token"] as? String,
-
-admin/Sources/DashboardViewController.swift:186:99: error: cannot infer type of closure parameter 'status' without a type annotation
-184 |     private func insertNotice(title: String, body: String) {
-185 |         AdminAuth.shared.api(path: "/rest/v1/app_notices", method: "POST",
-186 |                              body: ["title": title, "body": body, "enabled": true]) { [weak self] status, _ in
-    |                                                                                                   `- error: cannot infer type of closure parameter 'status' without a type annotation
-187 |             DispatchQueue.main.async {
-188 |                 if (200..<300).contains(status) { self?.reload() }
-
-admin/Sources/DashboardViewController.swift:186:107: error: cannot infer type of closure parameter '_' without a type annotation
-184 |     private func insertNotice(title: String, body: String) {
-185 |         AdminAuth.shared.api(path: "/rest/v1/app_notices", method: "POST",
-186 |                              body: ["title": title, "body": body, "enabled": true]) { [weak self] status, _ in
-    |                                                                                                           `- error: cannot infer type of closure parameter '_' without a type annotation
-187 |             DispatchQueue.main.async {
-188 |                 if (200..<300).contains(status) { self?.reload() }
-
-admin/Sources/LoginViewController.swift:71:77: error: cannot infer type of closure parameter 'result' without a type annotation
- 69 |         statusLabel.text = "Đang đăng nhập…"
- 70 |         loginButton.isEnabled = false
- 71 |         AdminAuth.shared.signIn(email: email, password: pass) { [weak self] result in
-    |                                                                             `- error: cannot infer type of closure parameter 'result' without a type annotation
- 72 |             DispatchQueue.main.async {
- 73 |                 guard let self = self else { return }
-
-admin/Sources/LoginViewController.swift:88:90: error: cannot infer type of closure parameter 'status' without a type annotation
- 86 |     private func checkAdminAndEnter() {
- 87 |         statusLabel.text = "Đang kiểm tra quyền admin…"
- 88 |         AdminAuth.shared.api(path: "/rest/v1/admins?select=email&limit=1") { [weak self] status, obj in
-    |                                                                                          `- error: cannot infer type of closure parameter 'status' without a type annotation
- 89 |             DispatchQueue.main.async {
- 90 |                 guard let self = self else { return }
-
-admin/Sources/LoginViewController.swift:88:98: error: cannot infer type of closure parameter 'obj' without a type annotation
- 86 |     private func checkAdminAndEnter() {
- 87 |         statusLabel.text = "Đang kiểm tra quyền admin…"
- 88 |         AdminAuth.shared.api(path: "/rest/v1/admins?select=email&limit=1") { [weak self] status, obj in
-    |                                                                                                  `- error: cannot infer type of closure parameter 'obj' without a type annotation
- 89 |             DispatchQueue.main.async {
- 90 |                 guard let self = self else { return }
+error: link command failed with exit code 1 (use -v to see invocation)
+ld: warning: Could not find or use auto-linked framework 'UIUtilities': framework 'UIUtilities' not found
+ld: warning: Could not parse or use implicit file '/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/System/Library/Frameworks/SwiftUICore.framework/SwiftUICore.tbd': cannot link directly with 'SwiftUICore' because product being built is not an allowed client of it
+Undefined symbols for architecture arm64:
+  "_main", referenced from:
+      <initial-undefines>
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
