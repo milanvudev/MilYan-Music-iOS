@@ -1042,6 +1042,26 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var gateStart = Date()
     private var lastOnsetVersion = 0
     private let fadeMask = CAGradientLayer()
+    /// Chế độ "QQ" (sóng biển, chỉ dùng khi xoay ngang): thay bảng lời bằng
+    /// chữ khổng lồ giữa màn hình + gợn sóng hai mép.
+    private let qq = QQLyricsView()
+    var qqMode = false {
+        didSet {
+            guard qqMode != oldValue else { return }
+            table.isHidden = qqMode
+            statusLabel.isHidden = qqMode || statusLabel.isHidden
+            dotsView.isHidden = true
+            qq.isHidden = !qqMode
+            if qqMode {
+                qq.set(lines: lines)
+                qq.start()
+            } else {
+                qq.stop()
+                statusLabel.isHidden = revealed   // trả lại trạng thái "đang tìm lời" nếu đang tải
+                table.reloadData()
+            }
+        }
+    }
     var onSeek: ((Double) -> Void)?
     var onInteraction: (() -> Void)?
 
@@ -1088,6 +1108,16 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         table.estimatedSectionFooterHeight = 0
         table.translatesAutoresizingMaskIntoConstraints = false
         addSubview(table)
+        qq.translatesAutoresizingMaskIntoConstraints = false
+        qq.isHidden = true
+        addSubview(qq)
+        qq.onSeek = { [weak self] t in self?.onSeek?(t) }
+        NSLayoutConstraint.activate([
+            qq.topAnchor.constraint(equalTo: topAnchor),
+            qq.bottomAnchor.constraint(equalTo: bottomAnchor),
+            qq.leadingAnchor.constraint(equalTo: leadingAnchor),
+            qq.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
         statusLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
         statusLabel.textColor = UIColor.white.withAlphaComponent(0.6)
         statusLabel.textAlignment = .center
@@ -1136,21 +1166,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    /// Chế độ "sóng biển" (lời ngang): cả bảng lời phóng nhẹ theo mức năng lượng
-    /// âm thanh — hiệu ứng nảy/zoom bắt theo nhạc.
-    var beatPulse = false
-    private var pulseLevel: Float = 0
-
     @objc private func displayTick() {
         LyricsAlign.maybeAnalyze()
-        if beatPulse {
-            let raw = PlayerEngine.shared.isPlaying ? ReverbParams.shared.level : 0
-            pulseLevel += (raw - pulseLevel) * (raw > pulseLevel ? 0.5 : 0.1)
-            let s = 1 + CGFloat(pulseLevel) * 0.04
-            table.transform = CGAffineTransform(scaleX: s, y: s)
-        } else if table.transform != .identity {
-            table.transform = .identity
-        }
         update(time: PlayerEngine.shared.livePosition,
                offset: LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId))
     }
@@ -1201,6 +1218,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             table.alpha = 1
         }
         dotsShown = false
+        qq.set(lines: lines)
         if let first = lines.first, first.time > 1.5 {
             dotsShown = true
             dotsView.alpha = 1
@@ -1246,6 +1264,10 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         let adjustedTime = time + offset
+        if qqMode {
+            qq.update(time: adjustedTime)
+            return
+        }
         var lo = 0, hi = lines.count - 1, idx = -1
         // Chỉ dung sai 30 ms: dòng phải bật đúng lúc tiếng hát cất lên, không sớm hơn.
         while lo <= hi {

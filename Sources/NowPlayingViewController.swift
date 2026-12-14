@@ -161,8 +161,6 @@ final class NowPlayingViewController: UIViewController {
     private let dragZone = UIView()
     private let lyricsView = LyricsView()
     private let stage = LandscapeStage()
-    /// Nền sóng hai mép cho kiểu lời ngang "sóng biển" (Cài đặt → Kiểu lời ngang).
-    private let waveBackdrop = WaveBackdropView()
     private var lyricsLeading: NSLayoutConstraint?
     private var isLandscape = false
     private var modeBeforeLandscape: Mode = .cover
@@ -411,10 +409,6 @@ final class NowPlayingViewController: UIViewController {
 
         lyricsView.translatesAutoresizingMaskIntoConstraints = false
         lyricsView.alpha = 0
-        waveBackdrop.frame = view.bounds
-        waveBackdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        waveBackdrop.isHidden = true
-        view.addSubview(waveBackdrop)
         lyricsView.onSeek = { [weak self] time in
             guard let self = self, Date() > self.suppressSeekUntil else { return }
             PlayerEngine.shared.seek(to: time)
@@ -734,10 +728,8 @@ final class NowPlayingViewController: UIViewController {
     private func updateWaveStyle() {
         let style = AppSettings.landscapeLyricStyle
         let wave = isLandscape && style == 1
-        waveBackdrop.isHidden = !wave
-        if wave { waveBackdrop.start() } else { waveBackdrop.stop() }
         stage.setCoverVisible(!wave)
-        lyricsView.beatPulse = wave
+        lyricsView.qqMode = wave   // kiểu QQ: chữ khổng lồ + gợn sóng tự pulse theo beat
         let anchor: CGFloat = wave ? 0.5 : 0.33
         if lyricsView.anchorFraction != anchor {
             lyricsView.anchorFraction = anchor
