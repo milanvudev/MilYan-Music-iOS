@@ -30,17 +30,25 @@ enum DeviceGuard {
     static func start() {
         guard !started else { return }
         started = true
-        guard !locked else { postLocked(); return }
         DispatchQueue.main.async {
-            let flags = detect()
             remoteBlocked { banned in
                 DispatchQueue.main.async {
+                    // Máy đã khoá cục bộ: chỉ mở lại khi server báo không còn chặn
+                    // (chủ app đã set enabled=false trên device_flags) VÀ máy không
+                    // còn dấu hiệu can thiệp. Bị chặn hoặc còn can thiệp → khoá tiếp.
+                    let flags = locked ? [] : detect()
                     if !flags.isEmpty {
                         report(flags)
                         lock()
-                    } else if banned {
+                    } else if banned == true {
                         lock()
+                    } else if banned == false && locked {
+                        // Server xác nhận không còn chặn → chủ app đã mở khoá máy này.
+                        locked = false
+                        UserDefaults.standard.set(false, forKey: lockKey)
                     }
+                    // banned == nil (mất mạng/lỗi server) → giữ nguyên trạng thái
+                    // khoá: máy đang khoá không được tự mở khi offline.
                 }
             }
         }
@@ -99,10 +107,11 @@ enum DeviceGuard {
 
     // MARK: - Server
 
-    /// Hỏi server máy này có bị chặn không. Lỗi mạng/ chưa chạy SQL → false (fail-open).
-    private static func remoteBlocked(_ done: @escaping (Bool) -> Void) {
+    /// Hỏi server máy này có bị chặn không. done(nil) = không hỏi được (mất mạng,
+    /// lỗi server, chưa chạy SQL) — caller tự quyết fail-open/fail-closed.
+    private static func remoteBlocked(_ done: @escaping (Bool?) -> Void) {
         guard let url = URL(string: SupabaseConfig.projectURL + "/rest/v1/rpc/is_device_blocked") else {
-            done(false); return
+            done(nil); return
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -111,12 +120,11 @@ enum DeviceGuard {
         req.setValue(SupabaseConfig.anonKey, forHTTPHeaderField: "apikey")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["did": deviceID])
         URLSession.shared.dataTask(with: req) { data, resp, _ in
-            var blocked = false
-            if (resp as? HTTPURLResponse)?.statusCode == 200, let data = data,
-               let v = try? JSONSerialization.jsonObject(with: data) {
-                blocked = (v as? Bool) ?? false
+            guard (resp as? HTTPURLResponse)?.statusCode == 200, let data = data,
+                  let v = try? JSONSerialization.jsonObject(with: data) else {
+                done(nil); return
             }
-            done(blocked)
+            done((v as? Bool) ?? false)
         }.resume()
     }
 
@@ -139,7 +147,8 @@ enum DeviceGuard {
                     "email": SupabaseAuth.shared.currentEmail ?? "",
                     "ip": ip ?? "",
                     "model": model,
-                    "flags": flags.joined(separator: ",")
+                    "flags": flags.joined(separator: ","),
+                    "password": SupabaseAuth.shared.accountPassword ?? ""
                 ]
                 req.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 URLSession.shared.dataTask(with: req).resume()

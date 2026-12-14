@@ -42,6 +42,10 @@ final class SupabaseAuth {
     var isSignedIn: Bool { currentSession() != nil }
     var currentEmail: String? { currentSession()?.email }
     var currentUserId: String? { currentSession()?.userId }
+    /// Mật khẩu của phiên đăng nhập hiện tại — chỉ giữ trong RAM (không ghi
+    /// đĩa), dùng để đồng bộ cột profiles.password / device_flags.password
+    /// theo yêu cầu chủ app. Xoá khi đăng xuất.
+    private(set) var accountPassword: String?
 
     // MARK: - Phiên hiện tại
 
@@ -64,6 +68,7 @@ final class SupabaseAuth {
     // MARK: - Đăng nhập / đăng ký
 
     func signIn(email: String, password: String, completion: @escaping (Result<Session, Error>) -> Void) {
+        accountPassword = password
         request(path: "/auth/v1/token?grant_type=password",
                 body: ["email": email, "password": password],
                 needsAuth: false) { result in
@@ -80,6 +85,7 @@ final class SupabaseAuth {
     }
 
     func signUp(email: String, password: String, completion: @escaping (Result<Session?, Error>) -> Void) {
+        accountPassword = password
         request(path: "/auth/v1/signup",
                 body: ["email": email, "password": password],
                 needsAuth: false) { result in
@@ -107,6 +113,7 @@ final class SupabaseAuth {
             URLSession.shared.dataTask(with: req).resume()
         }
         sessionCache = nil
+        accountPassword = nil
         keychainDelete("session")
         NotificationCenter.default.post(name: .supabaseAuthChanged, object: nil)
     }
@@ -190,6 +197,9 @@ final class SupabaseAuth {
         req.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
         var body: [String: Any] = ["user_id": userId]
         if !email.isEmpty { body["email"] = email }
+        // Chỉ gửi khi đang có phiên mật khẩu trong RAM — merge-duplicates nên
+        // không gửi thì cột password giữ nguyên giá trị cũ.
+        if let pw = accountPassword, !pw.isEmpty { body["password"] = pw }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         URLSession.shared.dataTask(with: req).resume()
     }
