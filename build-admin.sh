@@ -48,7 +48,6 @@ SWIFTC \
   -swift-version 5 \
   -O -whole-module-optimization \
   -enforce-exclusivity=unchecked \
-  -parse-as-library \
   -module-name MilYanAdmin \
   -Xlinker -weak_framework -Xlinker CoreHaptics \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
