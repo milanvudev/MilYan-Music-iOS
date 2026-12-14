@@ -3,6 +3,7 @@
 #   dist/MilYanAdmin_<version>.ipa  -> sideload (unsigned: sign with ESign / Sideloadly / AltStore)
 # Chạy trên macOS có Xcode (GitHub Actions: macos-latest). Cần: ldid.
 # Biến môi trường giống build.sh (BUILD_NUMBER, BUILD_COMMIT, BUILD_CHANNEL, APP_VERSION).
+# Retrigger CI: previous run for this tree was skipped (empty commit).
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(pwd)"
