@@ -47,6 +47,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case advanced
         case importList
         case recap
+        case notice
         case credits
         case version
         case info(String, String)
@@ -113,7 +114,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: nil,
                     rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap, .notice]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
                 .info(L("Kênh của bản dựng"), builtChannel),
@@ -289,7 +290,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
             cell.textLabel?.textColor = Theme.accent
 
-        case .accounts, .googleAccount, .verifyYouTube, .recap, .importList, .lastfm, .advanced:
+        case .accounts, .googleAccount, .verifyYouTube, .recap, .notice, .importList, .lastfm, .advanced:
             switch row {
             case .accounts:
                 cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
@@ -307,6 +308,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.detailTextLabel?.text = L("Mở YouTube để giải xác minh")
             case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
             case .recap: cell.textLabel?.text = "Recap"
+            case .notice: cell.textLabel?.text = L("Thông báo từ nhà phát triển")
             case .importList: cell.textLabel?.text = L("Nhập playlist từ link")
             default:
                 cell.textLabel?.text = "Last.fm"
@@ -415,6 +417,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseLanguage()
         case .recap:
             navigationController?.pushViewController(RecapViewController(), animated: true)
+        case .notice:
+            AppNotice.shared.showLatest()
         case .importList:
             navigationController?.pushViewController(ImportViewController(), animated: true)
         case .advanced:
@@ -583,6 +587,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .advanced: return ("hammer", .systemOrange)
         case .importList: return ("link", .systemBlue)
         case .recap: return ("calendar", .systemRed)
+        case .notice: return ("megaphone", .systemRed)
         case .credits: return ("info.circle", .systemGray)
         case .version: return ("tag", .systemGray)
         case .info, .link: return nil

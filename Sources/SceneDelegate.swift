@@ -27,6 +27,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             window.rootViewController = RootViewController()
             window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
             SplashView.bringToFront(in: window)
+            AppNotice.shared.check()
         }
     }
 
