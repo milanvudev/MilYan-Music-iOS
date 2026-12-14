@@ -10,7 +10,6 @@ enum AdminConfig {
 /// app, token hết hạn sau ~1h và tự refresh). Đủ dùng, không cần Keychain.
 final class AdminAuth {
     static let shared = AdminAuth()
-    private init() {}
 
     struct Session {
         var accessToken: String
@@ -24,7 +23,7 @@ final class AdminAuth {
 
     var isSignedIn: Bool { session != nil }
 
-    init() {
+    private init() {
         if let d = UserDefaults.standard.dictionary(forKey: defaultsKey),
            let at = d["access_token"] as? String,
            let rt = d["refresh_token"] as? String,
