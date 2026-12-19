@@ -1,11 +1,11 @@
-Version 1.44 (base 1.0), package version 1.44, build 213, channel dev, commit f218017
+Version 1.45 (base 1.0), package version 1.45, build 214, channel dev, commit ec639a5
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.58s
+    Finished `release` profile [optimized] target(s) in 4.43s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -79,53 +79,6 @@ Sources/SettingsViewController.swift:701:35: warning: immutable value 'user' was
 702 |                     Toast.show(Lf("Đã liên kết %@ thành công", service.title))
 703 |                     self?.tableView.reloadData()
 
-Sources/StageLyricsView.swift:9:17: error: overriding property must be as accessible as its enclosing type
-  7 | final class StageLyricsView: UIView {
-  8 |     private let prev = MarqueeLabel()
-  9 |     private let next = MarqueeLabel()
-    |                 `- error: overriding property must be as accessible as its enclosing type
- 10 |     /// Lớp ngoài nhận pulse beat; lớp trong nhận animation đổi dòng — tách để không giẫm transform.
- 11 |     private let pulseHost = UIView()
-
-/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIResponder.h:84:55: note: overridden declaration is here
- 82 | @interface UIResponder : NSObject <UIResponderStandardEditActions>
- 83 | 
- 84 | @property(nonatomic, readonly, nullable) UIResponder *nextResponder;
-    |                                                       `- note: overridden declaration is here
- 85 | 
- 86 | @property(nonatomic, readonly) BOOL canBecomeFirstResponder;    // default is NO
-
-Sources/StageLyricsView.swift:9:17: error: cannot override with a stored property 'next'
-  7 | final class StageLyricsView: UIView {
-  8 |     private let prev = MarqueeLabel()
-  9 |     private let next = MarqueeLabel()
-    |                 `- error: cannot override with a stored property 'next'
- 10 |     /// Lớp ngoài nhận pulse beat; lớp trong nhận animation đổi dòng — tách để không giẫm transform.
- 11 |     private let pulseHost = UIView()
-
-/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/System/Library/Frameworks/UIKit.framework/Headers/UIResponder.h:84:55: note: attempt to override property here
- 82 | @interface UIResponder : NSObject <UIResponderStandardEditActions>
- 83 | 
- 84 | @property(nonatomic, readonly, nullable) UIResponder *nextResponder;
-    |                                                       `- note: attempt to override property here
- 85 | 
- 86 | @property(nonatomic, readonly) BOOL canBecomeFirstResponder;    // default is NO
-
-Sources/StageLyricsView.swift:260:99: error: missing argument for parameter 'context' in call
-258 |         let ns = text as NSString
-259 |         let textHeight = storage.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-260 |                                               options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-    |                                                                                                   `- error: missing argument for parameter 'context' in call
-261 |         let top = max(0, (stageHost.bounds.height - textHeight) / 2)
-262 |         for r in wordRanges {
-
-UIKit.NSAttributedString.boundingRect:3:13: note: 'boundingRect(with:options:context:)' declared here
-1 | class NSAttributedString {
-2 | @available(iOS 6.0, *)
-3 |   open func boundingRect(with size: CGSize, options: NSStringDrawingOptions = [], context: NSStringDrawingContext?) -> CGRect}
-  |             `- note: 'boundingRect(with:options:context:)' declared here
-4 | 
-
 Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  60 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  61 |         titleLabel.centerXAnchor.constraint(equalTo: bar.centerXAnchor).isActive = true
@@ -133,107 +86,82 @@ Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'con
     |                              `- warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  63 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  64 |         close.widthAnchor.constraint(equalToConstant: 36).isActive = true
-
-Sources/UIKitExtras.swift:28:65: error: 'soft' is only available in iOS 13.0 or newer
- 22 | /// Rung xúc giác thống nhất. Generator được giữ lại và prepare() sẵn — tạo
- 23 | /// generator mới rồi impactOccurred ngay thường bị iOS bỏ qua (triệu chứng "chạm không rung").
- 24 | enum Haptics {
-    |      `- note: add '@available' attribute to enclosing enum
- 25 |     private static let light = UIImpactFeedbackGenerator(style: .light)
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
-    |                        |                                        `- error: 'soft' is only available in iOS 13.0 or newer
-    |                        `- note: add '@available' attribute to enclosing static property
- 29 |     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
- 30 |     private static let notification = UINotificationFeedbackGenerator()
-
-Sources/UIKitExtras.swift:29:66: error: 'rigid' is only available in iOS 13.0 or newer
- 22 | /// Rung xúc giác thống nhất. Generator được giữ lại và prepare() sẵn — tạo
- 23 | /// generator mới rồi impactOccurred ngay thường bị iOS bỏ qua (triệu chứng "chạm không rung").
- 24 | enum Haptics {
-    |      `- note: add '@available' attribute to enclosing enum
- 25 |     private static let light = UIImpactFeedbackGenerator(style: .light)
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
- 29 |     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    |                        |                                         `- error: 'rigid' is only available in iOS 13.0 or newer
-    |                        `- note: add '@available' attribute to enclosing static property
- 30 |     private static let notification = UINotificationFeedbackGenerator()
- 31 |     private static let selection = UISelectionFeedbackGenerator()
-
-Sources/UIKitExtras.swift:41:17: error: invalid redeclaration of 'light()'
- 23 | /// generator mới rồi impactOccurred ngay thường bị iOS bỏ qua (triệu chứng "chạm không rung").
- 24 | enum Haptics {
- 25 |     private static let light = UIImpactFeedbackGenerator(style: .light)
-    |                        `- note: 'light' previously declared here
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
-    :
- 39 | 
- 40 |     static func tap() { light.impactOccurred() }
- 41 |     static func light() { light.impactOccurred() }
-    |                 `- error: invalid redeclaration of 'light()'
- 42 |     static func medium() { medium.impactOccurred() }
- 43 |     static func heavy() { heavy.impactOccurred() }
-
-Sources/UIKitExtras.swift:42:17: error: invalid redeclaration of 'medium()'
- 24 | enum Haptics {
- 25 |     private static let light = UIImpactFeedbackGenerator(style: .light)
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
-    |                        `- note: 'medium' previously declared here
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
-    :
- 40 |     static func tap() { light.impactOccurred() }
- 41 |     static func light() { light.impactOccurred() }
- 42 |     static func medium() { medium.impactOccurred() }
-    |                 `- error: invalid redeclaration of 'medium()'
- 43 |     static func heavy() { heavy.impactOccurred() }
- 44 |     static func soft() { soft.impactOccurred() }
-
-Sources/UIKitExtras.swift:43:17: error: invalid redeclaration of 'heavy()'
- 25 |     private static let light = UIImpactFeedbackGenerator(style: .light)
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
-    |                        `- note: 'heavy' previously declared here
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
- 29 |     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    :
- 41 |     static func light() { light.impactOccurred() }
- 42 |     static func medium() { medium.impactOccurred() }
- 43 |     static func heavy() { heavy.impactOccurred() }
-    |                 `- error: invalid redeclaration of 'heavy()'
- 44 |     static func soft() { soft.impactOccurred() }
- 45 |     static func rigid() { rigid.impactOccurred() }
-
-Sources/UIKitExtras.swift:44:17: error: invalid redeclaration of 'soft()'
- 26 |     private static let medium = UIImpactFeedbackGenerator(style: .medium)
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
-    |                        `- note: 'soft' previously declared here
- 29 |     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
- 30 |     private static let notification = UINotificationFeedbackGenerator()
-    :
- 42 |     static func medium() { medium.impactOccurred() }
- 43 |     static func heavy() { heavy.impactOccurred() }
- 44 |     static func soft() { soft.impactOccurred() }
-    |                 `- error: invalid redeclaration of 'soft()'
- 45 |     static func rigid() { rigid.impactOccurred() }
- 46 |     static func selectionChanged() { selection.selectionChanged() }
-
-Sources/UIKitExtras.swift:45:17: error: invalid redeclaration of 'rigid()'
- 27 |     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
- 28 |     private static let soft = UIImpactFeedbackGenerator(style: .soft)
- 29 |     private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    |                        `- note: 'rigid' previously declared here
- 30 |     private static let notification = UINotificationFeedbackGenerator()
- 31 |     private static let selection = UISelectionFeedbackGenerator()
-    :
- 43 |     static func heavy() { heavy.impactOccurred() }
- 44 |     static func soft() { soft.impactOccurred() }
- 45 |     static func rigid() { rigid.impactOccurred() }
-    |                 `- error: invalid redeclaration of 'rigid()'
- 46 |     static func selectionChanged() { selection.selectionChanged() }
- 47 |     static func success() { notification.notificationOccurred(.success) }
+==> Binary info
+build/pkg/Applications/MilYan.app/MilYan: Mach-O 64-bit executable arm64
+build/pkg/Applications/MilYan.app/MilYan:
+Load command 9
+      cmd LC_BUILD_VERSION
+  cmdsize 32
+ platform IOS
+    minos 12.2
+      sdk 26.5
+   ntools 1
+     tool LD
+  version 1267.0
+build/pkg/Applications/MilYan.app/MilYan:
+	/System/Library/Frameworks/CoreHaptics.framework/CoreHaptics (compatibility version 1.0.0, current version 1.0.0, weak)
+	/System/Library/Frameworks/ActivityKit.framework/ActivityKit (compatibility version 1.0.0, current version 1.0.0, weak)
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1356.0.0)
+	/System/Library/Frameworks/AVFoundation.framework/AVFoundation (compatibility version 1.0.0, current version 2.0.0)
+	/System/Library/Frameworks/AVKit.framework/AVKit (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/CFNetwork.framework/CFNetwork (compatibility version 1.0.0, current version 3860.255.12)
+	/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation (compatibility version 150.0.0, current version 5026.5.4)
+	/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics (compatibility version 64.0.0, current version 1965.5.1)
+	/System/Library/Frameworks/CoreImage.framework/CoreImage (compatibility version 1.0.0, current version 7.0.0)
+	/System/Library/Frameworks/CoreMedia.framework/CoreMedia (compatibility version 1.0.0, current version 3320.8.1)
+	/System/Library/Frameworks/Foundation.framework/Foundation (compatibility version 300.0.0, current version 5026.5.4)
+	/System/Library/Frameworks/MediaAccessibility.framework/MediaAccessibility (compatibility version 1.0.0, current version 62.0.0, weak)
+	/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer (compatibility version 1.0.0, current version 1.0.0)
+	/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox (compatibility version 1.0.0, current version 3320.8.1)
+	/System/Library/Frameworks/QuartzCore.framework/QuartzCore (compatibility version 1.2.0, current version 1195.14.4)
+	/System/Library/Frameworks/Security.framework/Security (compatibility version 1.0.0, current version 61901.120.67)
+	/System/Library/Frameworks/UIKit.framework/UIKit (compatibility version 1.0.0, current version 9126.5.5)
+	/System/Library/Frameworks/WebKit.framework/WebKit (compatibility version 1.0.0, current version 624.2.5)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2100.43.0)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+	/usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)
+	/usr/lib/swift/libswiftAVFoundation.dylib (compatibility version 1.0.0, current version 2420.7.1, weak)
+	/usr/lib/swift/libswiftAccelerate.dylib (compatibility version 1.0.0, current version 77.100.2, weak)
+	/usr/lib/swift/libswiftCore.dylib (compatibility version 0.0.0, current version 0.0.0)
+	/usr/lib/swift/libswiftCoreAudio.dylib (compatibility version 1.0.0, current version 411.255.0)
+	/usr/lib/swift/libswiftCoreFoundation.dylib (compatibility version 1.0.0, current version 120.100.0)
+	/usr/lib/swift/libswiftCoreImage.dylib (compatibility version 1.0.0, current version 2.2.0, weak)
+	/usr/lib/swift/libswiftCoreMIDI.dylib (compatibility version 1.0.0, current version 6.0.0, weak)
+          cmd LC_RPATH
+      cmdsize 32
+         path /usr/lib/swift (offset 12)
+--
+          cmd LC_RPATH
+      cmdsize 40
+         path @executable_path/Frameworks (offset 12)
+==> Embedding Swift runtime
+Embedded 41 dylibs
+==> Building widget extension
+==> Assembling bundle
+==> Compiling launch screen
+LaunchScreen.storyboardc OK
+==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
+==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
+==> Packaging .deb
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.45_iphoneos-arm.deb'.
+==> Packaging .ipa
+==> Done
+total 147640
+-rw-r--r--  1 runner  staff  37597870 Dec 19 02:17 com.milyan.music_1.45_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  37781626 Dec 19 02:17 MilYan_1.45.ipa
+ new Debian package, version 2.0.
+ size 37597870 bytes: control archive=612 bytes.
+     465 bytes,    10 lines      control
+     179 bytes,     5 lines   *  postinst             #!/bin/sh
+      86 bytes,     5 lines   *  postrm               #!/bin/sh
+ Package: com.milyan.music
+ Name: MilYan
+ Version: 1.45
+ Architecture: iphoneos-arm
+ Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
+ Depends: firmware (>= 12.2)
+ Section: Utilities
+ Maintainer: milanvudev <milanvudev@users.noreply.github.com>
+ Author: milanvudev <milanvudev@users.noreply.github.com>
+ Icon: file:///Applications/MilYan.app/AppIcon60x60@2x.png
