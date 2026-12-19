@@ -743,8 +743,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         // Nút "Danh mục" kính ở góc phải header, cạnh ô tìm kiếm.
         categoryButton.translatesAutoresizingMaskIntoConstraints = false
         categoryButton.addTarget(self, action: #selector(openCategories), for: .touchUpInside)
-        categoryButton.alpha = SplashView.landing ? 0 : 1
-        SplashView.targetView = categoryButton
         headerContainer.addSubview(categoryButton)
 
         // Chạm/kéo nhẹ trên nền như chạm mặt nước: toả các vòng gợn mờ.
@@ -811,7 +809,6 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             self.tableView.refreshControl?.endRefreshing()
             self.spinner.stopAnimating()
             self.reload(animated: true)
-            NotificationCenter.default.post(name: .homeLoaded, object: nil)
         }
     }
 

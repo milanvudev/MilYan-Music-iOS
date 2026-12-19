@@ -20,19 +20,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             // iOS 12 không có scene lifecycle: tự tạo window như cũ.
             let window = UIWindow(frame: UIScreen.main.bounds)
             Theme.applyWindowStyle(window)
-            window.rootViewController = SplashHostController()
-            SplashView.landing = true
+            window.rootViewController = RootViewController()
+            window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
             window.makeKeyAndVisible()
             self.window = window
-            SplashView.show(on: window)
-            DispatchQueue.main.async { [weak self, weak window] in
-                guard let self = self, let window = window else { return }
+            DispatchQueue.main.async {
                 _ = PlayerEngine.shared
                 ScrobbleTracker.shared.start()
-                window.rootViewController = RootViewController()
-                window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
-                SplashView.bringToFront(in: window)
-                _ = self
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged),
