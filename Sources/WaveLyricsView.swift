@@ -235,7 +235,7 @@ final class WaveLyricsView: UIView {
         progressKnob.center.x = progressTrack.frame.minX
     }
 
-    /// `time` đã quy về giờ lời — giống update() của StageLyricsView.
+    /// `time` đã quy về giờ lời (điều chỉnh offset như update() của bảng lời).
     func update(time: Double) {
         guard !lines.isEmpty else {
             if current != -1 { current = -1; clearStage() }
@@ -403,8 +403,10 @@ final class WaveLyricsView: UIView {
     }
 
     @objc private func tapped() {
-        guard current >= 0, current < lines.count else { return }
-        let t = lines[current].time - LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId)
+        // Đoạn intro/nghỉ nhạc (current = -1) vẫn tua được — về dòng đầu.
+        guard !lines.isEmpty else { return }
+        let idx = max(current, 0)
+        let t = lines[idx].time - LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId)
         onSeek?(t)
     }
 }

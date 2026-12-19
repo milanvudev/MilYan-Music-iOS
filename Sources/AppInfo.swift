@@ -124,8 +124,9 @@ enum AppSettings {
         set { defaults.set(min(max(newValue, 0), 2), forKey: "lyrics.hidePast") }
     }
 
-    /// Kiểu lời khi xoay ngang: 0 = cổ điển (bìa + lời), 1 = sân khấu karaoke
-    /// (ẩn bìa, lời to giữa màn hình, từng từ sáng dần theo giọng hát).
+    /// Kiểu lời khi xoay ngang: 0 = cổ điển (bìa + lời), 1 = Wave
+    /// (nền gradient + gợn sóng + chữ bóng serif full màn hình).
+    /// Giá trị 1 từng là "Sân khấu" — tự chuyển thành Wave.
     static var landscapeLyricStyle: Int {
         get { return min(max(defaults.integer(forKey: "lyrics.landscapeStyle"), 0), 1) }
         set { defaults.set(min(max(newValue, 0), 1), forKey: "lyrics.landscapeStyle") }

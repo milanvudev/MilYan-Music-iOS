@@ -1042,9 +1042,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var gateStart = Date()
     private var lastOnsetVersion = 0
     private let fadeMask = CAGradientLayer()
-    /// Chế độ lời full-màn khi xoay ngang: 0 = bảng thường, 1 = "Sân khấu"
-    /// (karaoke từng từ), 2 = "Wave" (nền gradient + gợn sóng + chữ bóng).
-    private let stage = StageLyricsView()
+    /// Chế độ lời full-màn khi xoay ngang: 0 = bảng thường, 1 = "Wave"
+    /// (nền gradient + gợn sóng + chữ bóng serif).
     private let wave = WaveLyricsView()
     var stageStyle = 0 {
         didSet {
@@ -1053,11 +1052,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             table.isHidden = custom
             statusLabel.isHidden = custom || statusLabel.isHidden
             dotsView.isHidden = true
-            stage.isHidden = stageStyle != 1
-            wave.isHidden = stageStyle != 2
+            wave.isHidden = stageStyle != 1
             if stageStyle == 1 {
-                stage.set(lines: lines)
-            } else if stageStyle == 2 {
                 wave.set(lines: lines)
             } else {
                 statusLabel.isHidden = revealed   // trả lại trạng thái "đang tìm lời" nếu đang tải
@@ -1111,19 +1107,11 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         table.estimatedSectionFooterHeight = 0
         table.translatesAutoresizingMaskIntoConstraints = false
         addSubview(table)
-        stage.translatesAutoresizingMaskIntoConstraints = false
-        stage.isHidden = true
-        addSubview(stage)
-        stage.onSeek = { [weak self] t in self?.onSeek?(t) }
         wave.translatesAutoresizingMaskIntoConstraints = false
         wave.isHidden = true
         addSubview(wave)
         wave.onSeek = { [weak self] t in self?.onSeek?(t) }
         NSLayoutConstraint.activate([
-            stage.topAnchor.constraint(equalTo: topAnchor),
-            stage.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stage.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stage.trailingAnchor.constraint(equalTo: trailingAnchor),
             wave.topAnchor.constraint(equalTo: topAnchor),
             wave.bottomAnchor.constraint(equalTo: bottomAnchor),
             wave.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -1229,7 +1217,6 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             table.alpha = 1
         }
         dotsShown = false
-        stage.set(lines: lines)
         wave.set(lines: lines)
         if let first = lines.first, first.time > 1.5 {
             dotsShown = true
@@ -1277,10 +1264,6 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
         let adjustedTime = time + offset
         if stageStyle == 1 {
-            stage.update(time: adjustedTime)
-            return
-        }
-        if stageStyle == 2 {
             wave.update(time: adjustedTime)
             return
         }

@@ -723,8 +723,8 @@ final class NowPlayingViewController: UIViewController {
 
     private var waveStyleApplied = -1
 
-    /// Kiểu lời ngang custom: 1 = "Sân khấu" (karaoke), 2 = "Wave" (gradient +
-    /// gợn sóng + chữ bóng). Cả hai đều ẩn bìa, lời full màn hình; 0 = cổ điển.
+    /// Kiểu lời ngang custom: 1 = "Wave" (gradient + gợn sóng + chữ bóng).
+    /// Ẩn bìa, lời full màn hình; 0 = cổ điển.
     private func updateWaveStyle() {
         let style = AppSettings.landscapeLyricStyle
         let custom = isLandscape && style >= 1
