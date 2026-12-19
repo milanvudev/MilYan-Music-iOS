@@ -154,13 +154,15 @@ final class WaveLyricsView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    /// Serif đậm — "New York" trên iOS, gần Noto Serif của mockup.
+    /// Serif đậm — "New York" trên iOS 13+, Georgia cho iOS 12 (target app là 12.2).
     static func lyricFont(_ size: CGFloat) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: .bold)
-        if let d = base.fontDescriptor.withDesign(.serif) {
-            return UIFont(descriptor: d, size: size)
+        if #available(iOS 13.0, *) {
+            let base = UIFont.systemFont(ofSize: size, weight: .bold)
+            if let d = base.fontDescriptor.withDesign(.serif) {
+                return UIFont(descriptor: d, size: size)
+            }
         }
-        return base
+        return UIFont(name: "Georgia-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
     }
 
     // MARK: - Layout
@@ -279,7 +281,7 @@ final class WaveLyricsView: UIView {
         var size: CGFloat = 34
         if maxW > 1 {
             let f = WaveLyricsView.lyricFont(34)
-            let r = (text as NSString).boundingRect(with: CGSize(width: .greatestFiniteMagnitude, height: 200),
+            let r = (text as NSString).boundingRect(with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 200),
                                                     options: .usesLineFragmentOrigin, attributes: [.font: f], context: nil)
             if r.width > maxW { size = max(20, 34 * maxW / r.width) }
         }
