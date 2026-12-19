@@ -40,13 +40,15 @@ struct PlayerClient {
         name: "ANDROID_VR", clientId: "28", version: "1.61.48",
         userAgent: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)",
         origin: "https://music.youtube.com",
-        osName: "Android", osVersion: "12", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: "32")
+        osName: "Android", osVersion: "12", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: "32",
+        ownVisitor: true)
 
     static let androidVR143 = PlayerClient(
         name: "ANDROID_VR", clientId: "28", version: "1.43.32",
         userAgent: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
         origin: "https://music.youtube.com",
-        osName: "Android", osVersion: "12", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: "32")
+        osName: "Android", osVersion: "12", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: "32",
+        ownVisitor: true)
 
     /// Client "VISIONOS": từ giữa tháng 8/2026 YouTube chỉ còn cho ANDROID_VR tải khoảng 1 MB đầu (bắt buộc token),
     /// nên nhạc dừng ở khoảng 59 giây. VISIONOS vẫn trả link âm thanh AAC đầy đủ, không cần token.
@@ -65,7 +67,8 @@ struct PlayerClient {
         name: "IOS", clientId: "5", version: "21.03.1",
         userAgent: "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
         origin: "https://music.youtube.com",
-        osName: "iPhone", osVersion: "18.2.22C152", deviceMake: "Apple", deviceModel: "iPhone16,2", androidSdkVersion: nil)
+        osName: "iPhone", osVersion: "18.2.22C152", deviceMake: "Apple", deviceModel: "iPhone16,2", androidSdkVersion: nil,
+        ownVisitor: true)
 
     /// App YouTube Music Android chính chủ (clientId 21) — client "sạch",
     /// ít bị YouTube flag bot-check hơn các client VR/web.
@@ -73,7 +76,8 @@ struct PlayerClient {
         name: "ANDROID_MUSIC", clientId: "21", version: "7.14.52",
         userAgent: "com.google.android.apps.youtube.music/7.14.52 (Linux; U; Android 11) gzip",
         origin: "https://music.youtube.com",
-        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30")
+        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30",
+        ownVisitor: true)
 
     /// App YouTube Android chính chủ (clientId 3): thường ít bị chặn bot-check hơn các client VR,
     /// trả link trực tiếp không cần chữ ký — phương án cuối khi IP bị YouTube nghi ngờ.
@@ -81,7 +85,8 @@ struct PlayerClient {
         name: "ANDROID", clientId: "3", version: "20.10.38",
         userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
         origin: "https://music.youtube.com",
-        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30")
+        osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30",
+        ownVisitor: true)
 
     /// Client web YouTube Music chính chủ (clientId 67) — giống nguồn YT Music của
     /// Music Assistant: cần poToken (Proof-of-Origin) từ server riêng, chỉ thử khi
