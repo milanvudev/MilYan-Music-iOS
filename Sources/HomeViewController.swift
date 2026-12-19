@@ -809,6 +809,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             self.tableView.refreshControl?.endRefreshing()
             self.spinner.stopAnimating()
             self.reload(animated: true)
+            NotificationCenter.default.post(name: .homeLoaded, object: nil)
         }
     }
 

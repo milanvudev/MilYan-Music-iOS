@@ -12,15 +12,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
         Theme.applyWindowStyle(window)
-        window.rootViewController = RootViewController()
-        window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+        // Khung tạm khớp màn hình chờ của hệ thống; giao diện thật dựng ngay sau đó.
+        window.rootViewController = SplashHostController()
         window.makeKeyAndVisible()
         self.window = window
         // Toast và các nơi khác vẫn đọc AppDelegate.window.
         (UIApplication.shared.delegate as? AppDelegate)?.window = window
-        DispatchQueue.main.async {
+        SplashView.show(on: window)
+        DispatchQueue.main.async { [weak window] in
+            guard let window = window else { return }
             _ = PlayerEngine.shared
             ScrobbleTracker.shared.start()
+            window.rootViewController = RootViewController()
+            window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+            SplashView.bringToFront(in: window)
         }
     }
 
