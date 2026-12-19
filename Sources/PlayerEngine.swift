@@ -1047,9 +1047,12 @@ final class PlayerEngine: NSObject {
 
     /// Tra ISRC một lần mỗi bài (sau khi đã rõ độ dài để khớp đúng bản ghi), chạy ngoài main thread.
     private func refreshISRC() {
-        guard let song = currentSong, duration > 0, !isrcRequested.contains(song.videoId) else { return }
+        guard let song = currentSong, !isrcRequested.contains(song.videoId) else { return }
+        // duration thật có thể chưa rõ (0) — fallback sang duration metadata của bài
+        // để vẫn tra được ISRC, vì Music Haptics cần ISRC trong nowPlayingInfo.
+        let dur = duration > 0 ? duration : LyricsService.seconds(song.duration)
+        guard dur > 0 else { return }
         isrcRequested.insert(song.videoId)
-        let dur = duration
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let code = LyricsService.isrc(for: song, duration: dur)
             guard let code = code, !code.isEmpty else { return }
