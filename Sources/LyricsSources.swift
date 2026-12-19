@@ -344,14 +344,27 @@ extension LyricsService {
         var found: String?
         if let url = LyricsHTTP.url("https://api.deezer.com/search", [("q", "track:\"\(title)\" artist:\"\(artist)\""), ("limit", "6")]),
            let json = LyricsHTTP.json(url) as? [String: Any], let list = json["data"] as? [[String: Any]] {
-            for item in list {
-                let d = LyricsHTTP.number(item["duration"])
-                if duration > 0 && d > 0 && abs(d - duration) > 6 { continue }
-                guard let name = item["title"] as? String, titleLike(name, title), let id = item["id"] as? Int,
-                      let u2 = URL(string: "https://api.deezer.com/track/\(id)"),
-                      let detail = LyricsHTTP.json(u2) as? [String: Any], let code = detail["isrc"] as? String, !code.isEmpty else { continue }
-                found = code
-                break
+            // Pass 1: khớp độ dài chặt (±6s). Pass 2 (khi pass 1 trượt): chỉ cần khớp
+            // tên + nghệ sĩ — video YouTube hay dài/ngắn hơn bản studio >6s nên lọc
+            // duration quá chặt sẽ làm mất ISRC → Music Haptics không match được.
+            for strict in [true, false] {
+                for item in list {
+                    if strict {
+                        let d = LyricsHTTP.number(item["duration"])
+                        if duration > 0 && d > 0 && abs(d - duration) > 6 { continue }
+                    }
+                    guard let name = item["title"] as? String, titleLike(name, title), let id = item["id"] as? Int else { continue }
+                    if let code = item["isrc"] as? String, !code.isEmpty {
+                        found = code
+                        break
+                    }
+                    guard let u2 = URL(string: "https://api.deezer.com/track/\(id)"),
+                          let detail = LyricsHTTP.json(u2) as? [String: Any],
+                          let code = detail["isrc"] as? String, !code.isEmpty else { continue }
+                    found = code
+                    break
+                }
+                if found != nil { break }
             }
         }
         isrcLock.lock(); isrcCache[song.videoId] = found ?? ""; isrcLock.unlock()
