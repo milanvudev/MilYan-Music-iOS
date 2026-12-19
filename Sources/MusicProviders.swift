@@ -70,10 +70,23 @@ enum StreamResolver {
             }
         case .youtube:
             InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate) { result in
-                if case .success(let info) = result, rotate == 0 {
-                    storeStream(info, for: song, quality: quality)
+                switch result {
+                case .success(let info):
+                    if rotate == 0 { storeStream(info, for: song, quality: quality) }
+                    completion(.success(info))
+                case .failure(let error):
+                    // InnerTube thất bại (bot-check/403…): thử Piped — instance
+                    // bên thứ ba gọi YouTube hộ nên IP user không bị check robot.
+                    Piped.shared.resolve(videoId: song.videoId) { piped in
+                        switch piped {
+                        case .success(let info):
+                            if rotate == 0 { storeStream(info, for: song, quality: quality) }
+                            completion(.success(info))
+                        case .failure:
+                            completion(.failure(error))
+                        }
+                    }
                 }
-                completion(result)
             }
         }
     }
@@ -148,7 +161,8 @@ enum StreamResolver {
                     completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
                     return
                 }
-                InnerTube.shared.resolveStream(videoId: best.videoId, completion: completion)
+                // Đi qua resolve() để được cả fallback Piped khi InnerTube thất bại.
+                resolve(best, completion: completion)
             }
         }
     }

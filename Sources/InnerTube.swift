@@ -527,7 +527,7 @@ final class InnerTube {
 
     /// Xin đúng byte cuối của tệp: link đầy đủ trả 206/200, link bị cắt trả 403. Không biết dung lượng thì coi như đạt.
     /// Async — trước đây block bằng semaphore, làm nghẽn hàng đợi URLSession của mọi request khác.
-    private func verifyFullLength(_ info: StreamInfo, completion: @escaping (Bool) -> Void) {
+    func verifyFullLength(_ info: StreamInfo, completion: @escaping (Bool) -> Void) {
         guard info.contentLength > 1 else { completion(true); return }
         var req = URLRequest(url: info.url)
         req.timeoutInterval = 8
