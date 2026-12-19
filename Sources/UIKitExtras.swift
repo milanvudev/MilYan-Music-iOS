@@ -22,31 +22,28 @@ final class GradientView: UIView {
 /// Rung xúc giác thống nhất. Generator được giữ lại và prepare() sẵn — tạo
 /// generator mới rồi impactOccurred ngay thường bị iOS bỏ qua (triệu chứng "chạm không rung").
 enum Haptics {
-    private static let light = UIImpactFeedbackGenerator(style: .light)
-    private static let medium = UIImpactFeedbackGenerator(style: .medium)
-    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
-    private static let soft = UIImpactFeedbackGenerator(style: .soft)
-    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
-    private static let notification = UINotificationFeedbackGenerator()
-    private static let selection = UISelectionFeedbackGenerator()
+    // Tên property phải khác tên method (light()…) và chỉ dùng style có từ iOS 10
+    // (soft/rigid cần iOS 13 — target app là 12.2 nên bỏ).
+    private static let genLight = UIImpactFeedbackGenerator(style: .light)
+    private static let genMedium = UIImpactFeedbackGenerator(style: .medium)
+    private static let genHeavy = UIImpactFeedbackGenerator(style: .heavy)
+    private static let genNotification = UINotificationFeedbackGenerator()
+    private static let genSelection = UISelectionFeedbackGenerator()
 
     /// Gọi khi app mở và khi quay lại foreground để máy rung sẵn sàng.
     static func prepare() {
-        light.prepare(); medium.prepare(); heavy.prepare()
-        soft.prepare(); rigid.prepare()
-        notification.prepare(); selection.prepare()
+        genLight.prepare(); genMedium.prepare(); genHeavy.prepare()
+        genNotification.prepare(); genSelection.prepare()
     }
 
-    static func tap() { light.impactOccurred() }
-    static func light() { light.impactOccurred() }
-    static func medium() { medium.impactOccurred() }
-    static func heavy() { heavy.impactOccurred() }
-    static func soft() { soft.impactOccurred() }
-    static func rigid() { rigid.impactOccurred() }
-    static func selectionChanged() { selection.selectionChanged() }
-    static func success() { notification.notificationOccurred(.success) }
-    static func warning() { notification.notificationOccurred(.warning) }
-    static func error() { notification.notificationOccurred(.error) }
+    static func tap() { genLight.impactOccurred() }
+    static func light() { genLight.impactOccurred() }
+    static func medium() { genMedium.impactOccurred() }
+    static func heavy() { genHeavy.impactOccurred() }
+    static func selectionChanged() { genSelection.selectionChanged() }
+    static func success() { genNotification.notificationOccurred(.success) }
+    static func warning() { genNotification.notificationOccurred(.warning) }
+    static func error() { genNotification.notificationOccurred(.error) }
 }
 
 extension UIImage {

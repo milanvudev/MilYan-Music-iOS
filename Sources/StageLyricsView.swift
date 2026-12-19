@@ -5,8 +5,8 @@ import UIKit
 /// mờ nhỏ hai phía, gạch accent mảnh chạy theo tiến trình dòng, cụm chữ phồng nhẹ
 /// theo beat. Không còn gợn sóng hai mép như bản cũ.
 final class StageLyricsView: UIView {
-    private let prev = MarqueeLabel()
-    private let next = MarqueeLabel()
+    private let prevLine = MarqueeLabel()
+    private let nextLine = MarqueeLabel()
     /// Lớp ngoài nhận pulse beat; lớp trong nhận animation đổi dòng — tách để không giẫm transform.
     private let pulseHost = UIView()
     private let stageHost = UIView()       // cụm lời đang hát (karaoke hoặc chữ thường)
@@ -31,7 +31,7 @@ final class StageLyricsView: UIView {
         isOpaque = false
         clipsToBounds = true
 
-        for m in [prev, next] {
+        for m in [prevLine, nextLine] {
             m.label.font = RoundedFont.font(16, index: 3)
             m.label.textColor = UIColor.white.withAlphaComponent(0.35)
             m.clipsToBounds = true
@@ -72,8 +72,8 @@ final class StageLyricsView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width, h = bounds.height
-        prev.frame = CGRect(x: w * 0.08, y: h * 0.17, width: w * 0.84, height: 24)
-        next.frame = CGRect(x: w * 0.08, y: h * 0.665, width: w * 0.84, height: 24)
+        prevLine.frame = CGRect(x: w * 0.08, y: h * 0.17, width: w * 0.84, height: 24)
+        nextLine.frame = CGRect(x: w * 0.08, y: h * 0.665, width: w * 0.84, height: 24)
         pulseHost.frame = CGRect(x: w * 0.07, y: h * 0.30, width: w * 0.86, height: h * 0.36)
         stageHost.frame = pulseHost.bounds
         wordsHost.frame = stageHost.bounds
@@ -91,8 +91,8 @@ final class StageLyricsView: UIView {
         wordViews = []
         builtKey = ""
         plainLabel.text = ""
-        prev.text = ""
-        next.text = ""
+        prevLine.text = ""
+        nextLine.text = ""
     }
 
     /// `time` đã quy về giờ lời (playback + offset tổng), giống update() của LyricsView.
@@ -155,8 +155,8 @@ final class StageLyricsView: UIView {
         wordViews.forEach { $0.removeFromSuperview() }
         wordViews = []
         plainLabel.text = ""
-        prev.text = ""
-        next.text = ""
+        prevLine.text = ""
+        nextLine.text = ""
         progressBar.transform = CGAffineTransform(scaleX: 0.001, y: 1)
     }
 
@@ -164,8 +164,8 @@ final class StageLyricsView: UIView {
         guard idx >= 0, idx < lines.count else { clearStage(); return }
         let line = lines[idx]
         let text = line.text.isEmpty ? "♪" : line.text
-        prev.text = idx > 0 ? lines[idx - 1].text : ""
-        next.text = idx + 1 < lines.count ? lines[idx + 1].text : ""
+        prevLine.text = idx > 0 ? lines[idx - 1].text : ""
+        nextLine.text = idx + 1 < lines.count ? lines[idx + 1].text : ""
 
         // Word-timing: dùng thật nếu hợp lý, không thì ước lượng theo mốc Whisper
         // (giống hệt LyricCell.configure).
@@ -257,7 +257,8 @@ final class StageLyricsView: UIView {
         manager.ensureLayout(for: container)
         let ns = text as NSString
         let textHeight = storage.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                                              options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                              context: nil).height
         let top = max(0, (stageHost.bounds.height - textHeight) / 2)
         for r in wordRanges {
             let glyphs = manager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
