@@ -43,15 +43,15 @@ enum PoToken {
         }
         lock.unlock()
 
-        post(base + "/generate", binding: binding) { [weak self] token in
+        post(base + "/generate", binding: binding) { token in
             if let token = token {
-                self?.store(token, binding: binding)
+                store(token, binding: binding)
                 completion(token)
                 return
             }
             // Thử API của bgutil-ytdlp-pot-provider.
-            self?.post(base + "/get_pot", binding: binding) { token2 in
-                if let token2 = token2 { self?.store(token2, binding: binding) }
+            post(base + "/get_pot", binding: binding) { token2 in
+                if let token2 = token2 { store(token2, binding: binding) }
                 completion(token2)
             }
         }
