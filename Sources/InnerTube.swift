@@ -18,13 +18,18 @@ struct PlayerClient {
     var platform: String? = nil
     var apiFormat: String = "1"
     var ownVisitor: Bool = false
+    var hl: String = "en"
+    var gl: String = "US"
+    /// true = xin visitor id MỚI mỗi request player, không cache — cách
+    /// PipePipe/BravePipe giữ client VISIONOS "sạch" trước bot-check.
+    var freshVisitor: Bool = false
 
     var contextClient: [String: Any] {
         var c: [String: Any] = [
             "clientName": name,
             "clientVersion": version,
-            "hl": "en",
-            "gl": "US"
+            "hl": hl,
+            "gl": gl
         ]
         if let v = osName { c["osName"] = v }
         if let v = osVersion { c["osVersion"] = v }
@@ -52,15 +57,29 @@ struct PlayerClient {
 
     /// Client "VISIONOS": từ giữa tháng 8/2026 YouTube chỉ còn cho ANDROID_VR tải khoảng 1 MB đầu (bắt buộc token),
     /// nên nhạc dừng ở khoảng 59 giây. VISIONOS vẫn trả link âm thanh AAC đầy đủ, không cần token.
-    /// Thông số lấy từ yt-dlp (INNERTUBE_CLIENTS["visionos"]).
+    /// Shape BravePipeExtractor (SimpMusic port): v1.04, RealityDevice17,1, visionOS 26.6, hl en-GB.
+    /// Link trả về trực tiếp, KHÔNG signatureCipher, KHÔNG tham số n — khỏi giải mã.
     static func visionOS(origin: String) -> PlayerClient {
-        // Thông số y hệt Mochy Music (YouTubeClient.VISIONOS): app YouTube trên Apple Vision Pro, có visitor id riêng.
-        return PlayerClient(
+        PlayerClient(
             name: "VISIONOS", clientId: "101", version: "1.04",
-            userAgent: "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)",
+            userAgent: "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; GB)",
             origin: origin,
             osName: "visionOS", osVersion: "26.6.0.23O770", deviceMake: "Apple", deviceModel: "RealityDevice17,1", androidSdkVersion: nil,
-            clientScreen: "WATCH", platform: "MOBILE", apiFormat: "2", ownVisitor: true)
+            clientScreen: "WATCH", platform: "MOBILE", apiFormat: "2", ownVisitor: true,
+            hl: "en-GB", gl: "GB", freshVisitor: true)
+    }
+
+    /// Shape VISIONOS thứ hai (PipePipeExtractor 78e6f0d162): v1.02,
+    /// RealityDevice14,1, visionOS 25.6 — đa dạng hoá request để né flag
+    /// theo từng cặp client+IP, giống tier dự phòng của SimpMusic.
+    static func visionOSPipePipe(origin: String) -> PlayerClient {
+        PlayerClient(
+            name: "VISIONOS", clientId: "101", version: "1.02",
+            userAgent: "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; )",
+            origin: origin,
+            osName: "visionOS", osVersion: "25.6.0.23O471", deviceMake: "Apple", deviceModel: "RealityDevice14,1", androidSdkVersion: nil,
+            clientScreen: "WATCH", platform: "MOBILE", apiFormat: "2", ownVisitor: true,
+            hl: "en", gl: "GB", freshVisitor: true)
     }
 
     static let ios = PlayerClient(
@@ -352,6 +371,7 @@ final class InnerTube {
         // Mỗi link được kiểm tra bằng cách xin byte cuối tệp (giống Mochy Music): link bị cắt sẽ bị từ chối ở đó,
         // khi đó chuyển sang client kế tiếp. Nếu không client nào qua kiểm tra, dùng link đầu tiên lấy được.
         var clients: [PlayerClient] = [PlayerClient.visionOS(origin: "https://www.youtube.com"),
+                                       PlayerClient.visionOSPipePipe(origin: "https://www.youtube.com"),
                                        PlayerClient.androidMusic, PlayerClient.androidVR161,
                                        PlayerClient.androidVR143, PlayerClient.ios, PlayerClient.android]
         // Xáo trộn thứ tự mỗi lần resolve — không luôn đập request vào cùng một client
@@ -435,9 +455,13 @@ final class InnerTube {
     private let visitorLock = NSLock()
 
     /// Xin visitor id riêng cho client (giống mintVisitorId của Mochy), lưu lại dùng tiếp.
+    /// Client freshVisitor (VISIONOS) luôn xin id mới mỗi request — giống extractor
+    /// PipePipe/BravePipe, tránh visitor id cũ bị YouTube flag theo IP.
     private func visitorId(for client: PlayerClient, completion: @escaping (String?) -> Void) {
-        visitorLock.lock(); let cached = visitorCache[client.name]; visitorLock.unlock()
-        if let cached = cached { completion(cached); return }
+        if !client.freshVisitor {
+            visitorLock.lock(); let cached = visitorCache[client.name]; visitorLock.unlock()
+            if let cached = cached { completion(cached); return }
+        }
         let body: [String: Any] = ["context": ["client": client.contextClient]]
         let headers: [String: String] = [
             "X-Goog-Api-Format-Version": client.apiFormat,
@@ -450,7 +474,7 @@ final class InnerTube {
             if case .success(let json) = result {
                 found = InnerTube.dig(json, ["responseContext", "visitorData"]) as? String
             }
-            if let v = found, let self = self {
+            if let v = found, !client.freshVisitor, let self = self {
                 self.visitorLock.lock(); self.visitorCache[client.name] = v; self.visitorLock.unlock()
             }
             completion(found)
@@ -464,9 +488,14 @@ final class InnerTube {
                       authed: Bool = true) {
         var ctx = client.contextClient
         if let v = visitor { ctx["visitorData"] = v }
+        // cpn (client playback nonce) — app YouTube thật luôn gửi kèm và gắn
+        // vào link googlevideo; PipePipe/SimpMusic cũng làm vậy.
+        let nonceAlphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        let cpn = String((0..<16).map { _ in nonceAlphabet[Int.random(in: 0..<nonceAlphabet.count)] })
         var body: [String: Any] = [
             "context": ["client": ctx],
             "videoId": videoId,
+            "cpn": cpn,
             "contentCheckOk": true,
             "racyCheckOk": true
         ]
@@ -491,7 +520,12 @@ final class InnerTube {
             if client.name != "WEB_REMIX" { headers.removeValue(forKey: "Origin") }
         }
         if let v = visitor { headers["X-Goog-Visitor-Id"] = v }
-        let url = client.origin + "/youtubei/v1/player?prettyPrint=false"
+        var url = client.origin + "/youtubei/v1/player?prettyPrint=false"
+        if client.name == "VISIONOS" {
+            // Shape y hệt extractor PipePipe/BravePipe: query t=<nonce>&id=<videoId>.
+            let t = String((0..<12).map { _ in nonceAlphabet[Int.random(in: 0..<nonceAlphabet.count)] })
+            url += "&t=\(t)&id=\(videoId)"
+        }
         postJSON(url, headers: headers, body: body) { result in
             var next = notes
             switch result {
@@ -505,11 +539,19 @@ final class InnerTube {
                 }
                 next.append("• \(client.name): \(error.localizedDescription)")
             case .success(let json):
-                if let info = InnerTube.pickStream(json, client: client) {
+                // Đường chung sau khi có StreamInfo: kiểm byte cuối → probe video → trả kết quả.
+                let proceed: (StreamInfo?) -> Void = { info in
+                    guard let info = info else {
+                        next.append("• \(client.name): \(InnerTube.describePlayability(json))")
+                        self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
+                                     fallback: fallback, poToken: poToken, completion: completion)
+                        return
+                    }
                     self.verifyFullLength(info) { ok in
                         guard ok else {
-                            next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
-                            self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
+                            var cut = next
+                            cut.append(Lf("• %@: link bị cắt giữa chừng", client.name))
+                            self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: cut,
                                          fallback: fallback ?? info, poToken: poToken, completion: completion)
                             return
                         }
@@ -517,9 +559,20 @@ final class InnerTube {
                             DispatchQueue.main.async { completion(.success(verified)) }
                         }
                     }
+                }
+                if var info = InnerTube.pickStream(json, client: client) {
+                    // Gắn cpn vào mọi link (audio + video) như request gốc.
+                    info.url = InnerTube.withQuery(info.url, [("cpn", cpn)])
+                    info.videoCandidates = info.videoCandidates?.map { InnerTube.withQuery($0, [("cpn", cpn)]) }
+                    info.videoURL = info.videoURL.map { InnerTube.withQuery($0, [("cpn", cpn)]) }
+                    proceed(info)
                     return
                 }
-                next.append("• \(client.name): \(InnerTube.describePlayability(json))")
+                // Player trả format mã hoá (signatureCipher): giải sig/n qua
+                // decoder công khai api.pipepipe.dev rồi thử lại — cứu được mọi
+                // client mà không cần chạy base.js hay poToken.
+                self.tryPipePipeDecode(json: json, client: client, cpn: cpn, completion: proceed)
+                return
             }
             self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next, fallback: fallback, poToken: poToken, completion: completion)
         }
@@ -583,6 +636,211 @@ final class InnerTube {
             failed.videoURL = nil
             failed.videoCandidates = nil
             completion(failed)
+        }
+    }
+
+    /// Thêm hoặc thay query param lên URL (URLComponents encode đúng chuẩn).
+    static func withQuery(_ url: URL, _ items: [(String, String)]) -> URL {
+        guard var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var query = comps.queryItems ?? []
+        for (name, value) in items {
+            if let i = query.firstIndex(where: { $0.name == name }) {
+                query[i].value = value
+            } else {
+                query.append(URLQueryItem(name: name, value: value))
+            }
+        }
+        comps.queryItems = query
+        return comps.url ?? url
+    }
+
+    // MARK: - Decoder pipepipe.dev (giải signatureCipher / tham số n)
+
+    /// Player id hiện tại do api.pipepipe.dev phục vụ (thay cho base.js local
+    /// mà SimpMusic chạy bằng QuickJS). Cache 1 giờ — player version đổi theo ngày.
+    private var pipePipePlayerId: String?
+    private var pipePipePlayerIdAt = Date.distantPast
+    private let pipePipeLock = NSLock()
+
+    private func pipePipePlayer(completion: @escaping (String?) -> Void) {
+        pipePipeLock.lock()
+        let cached = pipePipePlayerId
+        let fresh = Date().timeIntervalSince(pipePipePlayerIdAt) < 3600
+        pipePipeLock.unlock()
+        if let cached = cached, fresh { completion(cached); return }
+        guard let url = URL(string: "https://api.pipepipe.dev/decoder/latest-player") else {
+            completion(nil); return
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        request.setValue("PipePipe/4.9.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("en-GB, en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        session.dataTask(with: request) { [weak self] data, response, error in
+            var pid: String?
+            if error == nil, let data = data,
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+               let p = json["player"] as? String, !p.isEmpty {
+                pid = p
+            }
+            if let pid = pid, let self = self {
+                self.pipePipeLock.lock()
+                self.pipePipePlayerId = pid
+                self.pipePipePlayerIdAt = Date()
+                self.pipePipeLock.unlock()
+            }
+            completion(pid)
+        }.resume()
+    }
+
+    /// Giải chữ ký `s` (signatureCipher) và tham số `n` (chống throttle) qua
+    /// api.pipepipe.dev — decoder công khai do PipePipeExtractor host, không cần
+    /// server riêng. Trả (sigMap, nMap); phần nào API không trả thì nil.
+    private func pipePipeDecode(playerId: String, sigs: [String], ns: [String],
+                                completion: @escaping ([String: String]?, [String: String]?) -> Void) {
+        guard !sigs.isEmpty || !ns.isEmpty,
+              var comps = URLComponents(string: "https://api.pipepipe.dev/decoder/decode") else {
+            completion(nil, nil); return
+        }
+        var items = [URLQueryItem(name: "player", value: playerId)]
+        if !ns.isEmpty { items.append(URLQueryItem(name: "n", value: ns.joined(separator: ","))) }
+        if !sigs.isEmpty { items.append(URLQueryItem(name: "sig", value: sigs.joined(separator: ","))) }
+        comps.queryItems = items
+        guard let url = comps.url else { completion(nil, nil); return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("PipePipe/5.6.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("en-GB, en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        session.dataTask(with: request) { data, response, error in
+            guard error == nil, let data = data,
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                  json["type"] as? String == "result",
+                  let responses = json["responses"] as? [[String: Any]] else {
+                completion(nil, nil); return
+            }
+            // Response items theo đúng thứ tự request (n trước, sig sau); mỗi
+            // item.data map giá-trị-gốc → giá-trị-đã-giải.
+            var index = 0
+            func answers(_ wanted: [String]) -> [String: String]? {
+                guard !wanted.isEmpty else { return [:] }
+                guard index < responses.count,
+                      let item = responses[index] as? [String: Any],
+                      item["type"] as? String == "result",
+                      let data = item["data"] as? [String: Any] else { return nil }
+                index += 1
+                var out: [String: String] = [:]
+                for w in wanted {
+                    guard let v = data[w] as? String, !v.isEmpty else { return nil }
+                    out[w] = v
+                }
+                return out
+            }
+            // Phải consume đúng thứ tự request (n trước, sig sau) — thứ tự
+            // tham số quyết định thứ tự response items.
+            let nMap = answers(ns)
+            let sigMap = answers(sigs)
+            completion(sigMap, nMap)
+        }.resume()
+    }
+
+    /// Khi player trả format mã hoá (signatureCipher, không có url trực tiếp)
+    /// thay vì link sẵn — gom mọi challenge sig/n, giải một lần qua
+    /// api.pipepipe.dev, vá url vào JSON rồi chạy lại pickStream.
+    /// Cứu được mọi client (WEB_REMIX không poToken, ANDROID…) không cần base.js.
+    private func tryPipePipeDecode(json: [String: Any], client: PlayerClient, cpn: String,
+                                   completion: @escaping (StreamInfo?) -> Void) {
+        guard let streaming = json["streamingData"] as? [String: Any] else { completion(nil); return }
+        var all: [[String: Any]] = []
+        if let a = streaming["adaptiveFormats"] as? [[String: Any]] { all.append(contentsOf: a) }
+        if let f = streaming["formats"] as? [[String: Any]] { all.append(contentsOf: f) }
+        guard !all.isEmpty else { completion(nil); return }
+
+        struct Pending {
+            var format: [String: Any]
+            var base: String
+            var sigParam: String?
+            var sig: String?
+            var n: String?
+        }
+        var pendings: [Pending] = []
+        var sigs = Set<String>()
+        var ns = Set<String>()
+        for format in all {
+            var base: String?
+            var sigParam: String?, sig: String?, nValue: String?
+            if let cipher = format["signatureCipher"] as? String {
+                // Dạng "s=..&sp=..&url=..": url bên trong đã percent-encode.
+                var s: String?, sp = "signature", u: String?
+                for pair in cipher.components(separatedBy: "&") {
+                    let kv = pair.components(separatedBy: "=")
+                    guard kv.count >= 2 else { continue }
+                    let value = kv.dropFirst().joined(separator: "=")
+                    switch kv[0] {
+                    case "s": s = value
+                    case "sp": sp = value
+                    case "url": u = value
+                    default: break
+                    }
+                }
+                if let raw = u, let decoded = raw.removingPercentEncoding {
+                    base = decoded
+                    sigParam = sp
+                    sig = s
+                }
+            } else if let u = format["url"] as? String {
+                base = u
+            }
+            guard let b = base else { continue }
+            if let query = URLComponents(string: b)?.queryItems,
+               let n = query.first(where: { $0.name == "n" })?.value, !n.isEmpty {
+                nValue = n
+                ns.insert(n)
+            }
+            if let sg = sig, !sg.isEmpty { sigs.insert(sg) }
+            pendings.append(Pending(format: format, base: b, sigParam: sigParam, sig: sig, n: nValue))
+        }
+        guard !pendings.isEmpty, !sigs.isEmpty || !ns.isEmpty else { completion(nil); return }
+
+        pipePipePlayer { [weak self] playerId in
+            guard let self = self, let playerId = playerId else { completion(nil); return }
+            self.pipePipeDecode(playerId: playerId, sigs: Array(sigs), ns: Array(ns)) { sigMap, nMap in
+                var rebuilt: [[String: Any]] = []
+                for p in pendings {
+                    guard var comps = URLComponents(string: p.base) else { continue }
+                    var query = comps.queryItems ?? []
+                    func upsert(_ name: String, _ value: String) {
+                        if let i = query.firstIndex(where: { $0.name == name }) {
+                            query[i].value = value
+                        } else {
+                            query.append(URLQueryItem(name: name, value: value))
+                        }
+                    }
+                    // Thiếu chữ ký đã giải → format này không chơi được, bỏ qua.
+                    if let sp = p.sigParam, let sg = p.sig {
+                        guard let dec = sigMap?[sg], !dec.isEmpty else { continue }
+                        upsert(sp, dec)
+                    }
+                    // Thiếu n đã giải → giữ n gốc (vẫn phát, có thể bị throttle nhẹ).
+                    if let n = p.n, let dec = nMap?[n], !dec.isEmpty {
+                        upsert("n", dec)
+                    }
+                    upsert("cpn", cpn)
+                    comps.queryItems = query
+                    guard let final = comps.url?.absoluteString else { continue }
+                    var f = p.format
+                    f["url"] = final
+                    f.removeValue(forKey: "signatureCipher")
+                    rebuilt.append(f)
+                }
+                guard !rebuilt.isEmpty else { completion(nil); return }
+                var patched = json
+                var sd = streaming
+                sd["adaptiveFormats"] = rebuilt
+                sd.removeValue(forKey: "formats")
+                patched["streamingData"] = sd
+                completion(InnerTube.pickStream(patched, client: client))
+            }
         }
     }
 

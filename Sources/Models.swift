@@ -71,7 +71,7 @@ enum MochyError: Error, LocalizedError {
 
 /// Luồng âm thanh đã giải ra được từ YouTube Music.
 struct StreamInfo: Codable {
-    let url: URL
+    var url: URL
     let userAgent: String
     let mimeType: String
     let clientName: String
