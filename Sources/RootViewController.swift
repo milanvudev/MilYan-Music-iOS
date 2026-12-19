@@ -124,15 +124,11 @@ final class RootViewController: UIViewController {
         center.addObserver(self, selector: #selector(playerChanged), name: .playerStateChanged, object: nil)
         center.addObserver(self, selector: #selector(accentChanged), name: .accentChanged, object: nil)
         center.addObserver(self, selector: #selector(authGateChanged), name: .supabaseAuthChanged, object: nil)
-        center.addObserver(self, selector: #selector(deviceGuardLocked), name: DeviceGuard.lockedNotification, object: nil)
         center.addObserver(self, selector: #selector(playbackFailed(_:)), name: .playerFailed, object: nil)
         center.addObserver(self, selector: #selector(downloadFailed(_:)), name: .downloadFailed, object: nil)
         playerChanged()
         controllers.forEach { $0.delegate = self }
         attachScrollObserver()
-
-        // Kiểm tra toàn vẹn thiết bị — chạy ngầm, tự khoá nếu bị chặn.
-        DeviceGuard.start()
 
         // Đăng nhập Google là tuỳ chọn (Hồ sơ / Cài đặt) — không bắt lúc mở app nữa.
         // Đồng bộ thư viện với Supabase nếu đã đăng nhập (liked / playlist / lịch sử nghe).
@@ -153,7 +149,7 @@ final class RootViewController: UIViewController {
         setNeedsStatusBarAppearanceUpdate()
         super.viewDidAppear(animated)
         // Onboarding 3 trang hiện một lần đầu — xong (đã đăng nhập) mới vào cổng tài khoản.
-        if !UserDefaults.standard.bool(forKey: "onboarding.done"), !DeviceGuard.isLocked,
+        if !UserDefaults.standard.bool(forKey: "onboarding.done"),
            presentedViewController == nil {
             let ob = OnboardingViewController()
             ob.modalPresentationStyle = .fullScreen
@@ -247,23 +243,10 @@ final class RootViewController: UIViewController {
 
     @objc private func authGateChanged() { enforceGate() }
 
-    /// Máy bị chặn → phủ màn khoá lên trên mọi thứ, không nút thoát.
-    @objc private func deviceGuardLocked() { presentDeviceLock() }
-
-    private func presentDeviceLock() {
-        var top: UIViewController = self
-        while let p = top.presentedViewController { top = p }
-        guard !(top is DeviceLockViewController) else { return }
-        let vc = DeviceLockViewController()
-        vc.modalPresentationStyle = .fullScreen
-        top.present(vc, animated: false)
-    }
-
     /// Chưa đăng nhập → màn login bắt buộc (ẩn "Để sau"). Đã đăng nhập mà chưa
     /// được duyệt → màn chờ duyệt tự kiểm tra lại. Lỗi mạng → fail-open, không chặn.
     private func enforceGate() {
         guard view.window != nil else { return }
-        if DeviceGuard.isLocked { presentDeviceLock(); return }
         if !SupabaseAuth.shared.isSignedIn {
             // Đăng xuất từ màn chờ duyệt: gỡ màn đó rồi hiện login bắt buộc.
             if presentedViewController is ApprovalGateViewController {
