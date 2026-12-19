@@ -93,7 +93,7 @@ struct PlayerClient {
     /// user đã cấu hình PoToken server trong Cài đặt. ownVisitor để visitorData
     /// gắn đúng content binding của token.
     static let webMusic = PlayerClient(
-        name: "WEB_REMIX", clientId: "67", version: "1.20260707.12.00",
+        name: "WEB_REMIX", clientId: "67", version: "1.20261213.16.00",
         userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
         origin: "https://music.youtube.com",
         osName: nil, osVersion: nil, deviceMake: nil, deviceModel: nil, androidSdkVersion: nil,
@@ -106,7 +106,7 @@ final class InnerTube {
 
     private let apiBase = "https://music.youtube.com/youtubei/v1/"
     private let webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
-    private let webRemixVersion = "1.20260707.12.00"
+    private let webRemixVersion = "1.20261213.16.00"
     private let songFilter = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
     private let session: URLSession
 
