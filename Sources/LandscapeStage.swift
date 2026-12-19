@@ -88,7 +88,7 @@ final class LandscapeStage: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    /// Ẩn/hiện cụm bìa (kiểu lời "sóng biển" không dùng bìa — lời chạy giữa màn hình).
+    /// Ẩn/hiện cụm bìa (kiểu lời "Sân khấu" không dùng bìa — lời chạy giữa màn hình).
     /// Khi ẩn, chạm vào vùng bìa cũng phải xuyên qua để lời phía dưới nhận được.
     func setCoverVisible(_ on: Bool) {
         cover.isHidden = !on

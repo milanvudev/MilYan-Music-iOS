@@ -723,14 +723,14 @@ final class NowPlayingViewController: UIViewController {
 
     private var waveStyleApplied = -1
 
-    /// Kiểu lời ngang "sóng biển": nền sóng hai mép chạy theo beat, ẩn bìa,
-    /// lời chạy giữa màn hình và phóng nhẹ theo nhạc. Kiểu cổ điển giữ nguyên.
+    /// Kiểu lời ngang "Sân khấu": ẩn bìa, karaoke to giữa màn hình quét màu từng từ,
+    /// dòng trước/sau mờ hai phía. Kiểu cổ điển giữ nguyên.
     private func updateWaveStyle() {
         let style = AppSettings.landscapeLyricStyle
-        let wave = isLandscape && style == 1
-        stage.setCoverVisible(!wave)
-        lyricsView.qqMode = wave   // kiểu QQ: chữ khổng lồ + gợn sóng tự pulse theo beat
-        let anchor: CGFloat = wave ? 0.5 : 0.33
+        let stageStyle = isLandscape && style == 1
+        stage.setCoverVisible(!stageStyle)
+        lyricsView.stageMode = stageStyle
+        let anchor: CGFloat = stageStyle ? 0.5 : 0.33
         if lyricsView.anchorFraction != anchor {
             lyricsView.anchorFraction = anchor
             lyricsView.reloadStyle()

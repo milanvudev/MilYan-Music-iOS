@@ -1042,21 +1042,19 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     private var gateStart = Date()
     private var lastOnsetVersion = 0
     private let fadeMask = CAGradientLayer()
-    /// Chế độ "QQ" (sóng biển, chỉ dùng khi xoay ngang): thay bảng lời bằng
-    /// chữ khổng lồ giữa màn hình + gợn sóng hai mép.
-    private let qq = QQLyricsView()
-    var qqMode = false {
+    /// Chế độ "Sân khấu" (chỉ dùng khi xoay ngang): thay bảng lời bằng
+    /// karaoke to giữa màn hình + dòng trước/sau mờ hai phía.
+    private let stage = StageLyricsView()
+    var stageMode = false {
         didSet {
-            guard qqMode != oldValue else { return }
-            table.isHidden = qqMode
-            statusLabel.isHidden = qqMode || statusLabel.isHidden
+            guard stageMode != oldValue else { return }
+            table.isHidden = stageMode
+            statusLabel.isHidden = stageMode || statusLabel.isHidden
             dotsView.isHidden = true
-            qq.isHidden = !qqMode
-            if qqMode {
-                qq.set(lines: lines)
-                qq.start()
+            stage.isHidden = !stageMode
+            if stageMode {
+                stage.set(lines: lines)
             } else {
-                qq.stop()
                 statusLabel.isHidden = revealed   // trả lại trạng thái "đang tìm lời" nếu đang tải
                 table.reloadData()
             }
@@ -1108,15 +1106,15 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
         table.estimatedSectionFooterHeight = 0
         table.translatesAutoresizingMaskIntoConstraints = false
         addSubview(table)
-        qq.translatesAutoresizingMaskIntoConstraints = false
-        qq.isHidden = true
-        addSubview(qq)
-        qq.onSeek = { [weak self] t in self?.onSeek?(t) }
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        stage.isHidden = true
+        addSubview(stage)
+        stage.onSeek = { [weak self] t in self?.onSeek?(t) }
         NSLayoutConstraint.activate([
-            qq.topAnchor.constraint(equalTo: topAnchor),
-            qq.bottomAnchor.constraint(equalTo: bottomAnchor),
-            qq.leadingAnchor.constraint(equalTo: leadingAnchor),
-            qq.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stage.topAnchor.constraint(equalTo: topAnchor),
+            stage.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stage.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stage.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
         statusLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
         statusLabel.textColor = UIColor.white.withAlphaComponent(0.6)
@@ -1218,7 +1216,7 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             table.alpha = 1
         }
         dotsShown = false
-        qq.set(lines: lines)
+        stage.set(lines: lines)
         if let first = lines.first, first.time > 1.5 {
             dotsShown = true
             dotsView.alpha = 1
@@ -1264,8 +1262,8 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
             }
         }
         let adjustedTime = time + offset
-        if qqMode {
-            qq.update(time: adjustedTime)
+        if stageMode {
+            stage.update(time: adjustedTime)
             return
         }
         var lo = 0, hi = lines.count - 1, idx = -1

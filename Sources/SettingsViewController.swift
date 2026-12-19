@@ -251,7 +251,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
         case .landscapeStyle:
             cell.textLabel?.text = L("Kiểu lời khi xoay ngang")
-            cell.detailTextLabel?.text = AppSettings.landscapeLyricStyle == 1 ? L("Sóng biển") : L("Cổ điển")
+            cell.detailTextLabel?.text = AppSettings.landscapeLyricStyle == 1 ? L("Sân khấu") : L("Cổ điển")
             cell.accessoryType = .disclosureIndicator
 
         case .translateLang:
@@ -520,12 +520,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    /// Chọn kiểu giao diện lời khi xoay ngang: cổ điển hoặc sóng biển theo beat.
+    /// Chọn kiểu giao diện lời khi xoay ngang: cổ điển hoặc sân khấu karaoke.
     private func chooseLandscapeStyle() {
         let sheet = UIAlertController(title: L("Kiểu lời khi xoay ngang"),
-                                      message: L("Sóng biển: ẩn bìa, lời chạy giữa màn hình, hai mép có sóng uốn theo nhạc."),
+                                      message: L("Sân khấu: ẩn bìa, lời to ở giữa màn hình, từng từ sáng dần theo giọng hát."),
                                       preferredStyle: .actionSheet)
-        for (value, title) in [(0, L("Cổ điển")), (1, L("Sóng biển"))] {
+        for (value, title) in [(0, L("Cổ điển")), (1, L("Sân khấu"))] {
             let mark = AppSettings.landscapeLyricStyle == value ? "✓ " : ""
             sheet.addAction(UIAlertAction(title: mark + title, style: .default) { [weak self] _ in
                 AppSettings.landscapeLyricStyle = value
