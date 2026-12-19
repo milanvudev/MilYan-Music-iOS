@@ -188,10 +188,20 @@ final class InnerTube {
             let hash = InnerTube.sha1Hex("\(now) \(sapisid) \(origin)")
             return ["Cookie": cookie, "Authorization": "SAPISIDHASH \(now)_\(hash)", "X-Goog-AuthUser": "0", "Origin": origin]
         }
-        guard let cookie = Keychain.get("youtube.cookie"),
-              let sapisid = cookie.components(separatedBy: "; ").first(where: { $0.hasPrefix("SAPISID=") })?.dropFirst(8) else { return nil }
+        guard let cookie = Keychain.get("youtube.cookie") else { return nil }
+        // SAPISIDHASH ký bằng cookie SID bất kỳ trong họ (SAPISID, __Secure-1PAPISID,
+        // __Secure-3PAPISID) — trình duyệt hiện đại có thể chỉ trả biến thể __Secure-*.
+        var sapisid: Substring?
+        let parts = cookie.components(separatedBy: "; ")
+        for name in ["SAPISID=", "__Secure-1PAPISID=", "__Secure-3PAPISID="] {
+            if let part = parts.first(where: { $0.hasPrefix(name) }) {
+                sapisid = part.dropFirst(name.count)
+                break
+            }
+        }
+        guard let sid = sapisid else { return nil }
         let now = Int(Date().timeIntervalSince1970)
-        let hash = InnerTube.sha1Hex("\(now) \(sapisid) \(origin)")
+        let hash = InnerTube.sha1Hex("\(now) \(sid) \(origin)")
         return ["Cookie": cookie, "Authorization": "SAPISIDHASH \(now)_\(hash)", "X-Goog-AuthUser": "0", "Origin": origin]
     }
 
