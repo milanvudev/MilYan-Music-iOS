@@ -82,6 +82,17 @@ struct PlayerClient {
         userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
         origin: "https://music.youtube.com",
         osName: "Android", osVersion: "11", deviceMake: nil, deviceModel: nil, androidSdkVersion: "30")
+
+    /// Client web YouTube Music chính chủ (clientId 67) — giống nguồn YT Music của
+    /// Music Assistant: cần poToken (Proof-of-Origin) từ server riêng, chỉ thử khi
+    /// user đã cấu hình PoToken server trong Cài đặt. ownVisitor để visitorData
+    /// gắn đúng content binding của token.
+    static let webMusic = PlayerClient(
+        name: "WEB_REMIX", clientId: "67", version: "1.20260707.12.00",
+        userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+        origin: "https://music.youtube.com",
+        osName: nil, osVersion: nil, deviceMake: nil, deviceModel: nil, androidSdkVersion: nil,
+        ownVisitor: true)
 }
 
 /// Gọi API nội bộ của YouTube Music: tìm bài hát và lấy link âm thanh.
@@ -333,7 +344,7 @@ final class InnerTube {
         clients.shuffle()
         // Link bị 403 thì lần thử sau đổi sang client khác (đưa client đã bị chặn xuống cuối).
         if rotate > 0 { let r = rotate % clients.count; clients = Array(clients[r...] + clients[..<r]) }
-        attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil) { [weak self] result in
+        attempt(videoId: videoId, clients: clients, index: 0, notes: [], fallback: nil, poToken: nil) { [weak self] result in
             guard let self = self else { return }
             if case .failure(let error) = result, InnerTube.isBotCheck(error.localizedDescription) {
                 if !retried {
@@ -345,7 +356,30 @@ final class InnerTube {
                 completion(.failure(MochyError.noStream(L("YouTube đang yêu cầu xác minh \"không phải robot\" (thường do IP của VPN bị nghi ngờ). Hãy đổi máy chủ VPN khác hoặc tắt VPN rồi thử lại.") + "\n\n" + error.localizedDescription)))
                 return
             }
+            // Hết client mobile → thử client web YouTube Music với poToken
+            // (giống nguồn MA), nếu user đã cấu hình PoToken server.
+            if case .failure = result, PoToken.server != nil {
+                self.tryWebMusic(videoId: videoId, onFailure: result, completion: completion)
+                return
+            }
             completion(result)
+        }
+    }
+
+    /// Phương án cuối: client WEB_REMIX + visitorData + poToken từ server cấu hình.
+    /// Token bind theo visitorData nên phải xin visitor trước rồi mới xin token.
+    private func tryWebMusic(videoId: String,
+                             onFailure original: Result<StreamInfo, Error>,
+                             completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        visitorId(for: .webMusic) { [weak self] visitor in
+            guard let self = self else { return }
+            PoToken.fetch(binding: visitor ?? "") { pot in
+                guard let pot = pot else { completion(original); return }
+                self.attempt(videoId: videoId, clients: [.webMusic], index: 0,
+                             notes: [], fallback: nil, poToken: pot) { webResult in
+                    if case .success = webResult { completion(webResult) } else { completion(original) }
+                }
+            }
         }
     }
 
@@ -360,6 +394,7 @@ final class InnerTube {
                          index: Int,
                          notes: [String],
                          fallback: StreamInfo?,
+                         poToken: String?,
                          completion: @escaping (Result<StreamInfo, Error>) -> Void) {
         if index >= clients.count {
             if var fb = fallback {
@@ -374,10 +409,10 @@ final class InnerTube {
         let client = clients[index]
         if client.ownVisitor {
             visitorId(for: client) { [weak self] visitor in
-                self?.send(videoId: videoId, client: client, visitor: visitor, clients: clients, index: index, notes: notes, fallback: fallback, completion: completion)
+                self?.send(videoId: videoId, client: client, visitor: visitor, clients: clients, index: index, notes: notes, fallback: fallback, poToken: poToken, completion: completion)
             }
         } else {
-            send(videoId: videoId, client: client, visitor: nil, clients: clients, index: index, notes: notes, fallback: fallback, completion: completion)
+            send(videoId: videoId, client: client, visitor: nil, clients: clients, index: index, notes: notes, fallback: fallback, poToken: poToken, completion: completion)
         }
     }
 
@@ -409,16 +444,22 @@ final class InnerTube {
 
     private func send(videoId: String, client: PlayerClient, visitor: String?,
                       clients: [PlayerClient], index: Int, notes: [String], fallback: StreamInfo?,
+                      poToken: String?,
                       completion: @escaping (Result<StreamInfo, Error>) -> Void,
                       authed: Bool = true) {
         var ctx = client.contextClient
         if let v = visitor { ctx["visitorData"] = v }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": ["client": ctx],
             "videoId": videoId,
             "contentCheckOk": true,
             "racyCheckOk": true
         ]
+        // poToken (Proof-of-Origin) — YouTube đòi với client web; token phải
+        // bind đúng visitorData đang gửi (PoToken.fetch đã dùng chung visitor).
+        if let pot = poToken {
+            body["serviceIntegrityDimensions"] = ["poToken": pot]
+        }
         var headers: [String: String] = [
             "X-Goog-Api-Format-Version": client.apiFormat,
             "X-YouTube-Client-Name": client.clientId,
@@ -440,8 +481,8 @@ final class InnerTube {
                 if auth != nil {
                     // Phiên có thể hết hạn → thử lại ẩn danh một lần trước khi đổi client.
                     self.send(videoId: videoId, client: client, visitor: visitor, clients: clients,
-                              index: index, notes: notes, fallback: fallback, completion: completion,
-                              authed: false)
+                              index: index, notes: notes, fallback: fallback, poToken: poToken,
+                              completion: completion, authed: false)
                     return
                 }
                 next.append("• \(client.name): \(error.localizedDescription)")
@@ -451,7 +492,7 @@ final class InnerTube {
                         guard ok else {
                             next.append(Lf("• %@: link bị cắt giữa chừng", client.name))
                             self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
-                                         fallback: fallback ?? info, completion: completion)
+                                         fallback: fallback ?? info, poToken: poToken, completion: completion)
                             return
                         }
                         self.verifyVideo(info) { verified in
@@ -462,7 +503,7 @@ final class InnerTube {
                 }
                 next.append("• \(client.name): \(InnerTube.describePlayability(json))")
             }
-            self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next, fallback: fallback, completion: completion)
+            self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next, fallback: fallback, poToken: poToken, completion: completion)
         }
     }
 
