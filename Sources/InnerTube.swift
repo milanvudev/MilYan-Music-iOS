@@ -481,6 +481,9 @@ final class InnerTube {
         let auth = authed ? authHeaders(origin: client.origin) : nil
         if let auth = auth {
             for (k, v) in auth { headers[k] = v }
+            // Endpoint /player trả HTTP 400 nếu kèm Origin (đã verify bằng request
+            // thật) — chỉ client web (WEB_REMIX) mới cần Origin.
+            if client.name != "WEB_REMIX" { headers.removeValue(forKey: "Origin") }
         }
         if let v = visitor { headers["X-Goog-Visitor-Id"] = v }
         let url = client.origin + "/youtubei/v1/player?prettyPrint=false"
