@@ -32,7 +32,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 window.rootViewController = RootViewController()
                 window.rootViewController?.setNeedsStatusBarAppearanceUpdate()
                 SplashView.bringToFront(in: window)
-                AppNotice.shared.check()
                 _ = self
             }
         }

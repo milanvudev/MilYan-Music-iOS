@@ -69,12 +69,6 @@ jobs:
           chmod +x build.sh
           BUILD_CHANNEL="$CHANNEL" ./build.sh 2>&1 | tee build.log
 
-      - name: Build admin .ipa
-        run: |
-          set -o pipefail
-          chmod +x build-admin.sh
-          BUILD_CHANNEL="$CHANNEL" ./build-admin.sh 2>&1 | tee build-admin.log
-
       - name: Create update.json (and sign it when a key is configured)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -100,12 +94,12 @@ jobs:
           set -euo pipefail
           if [ "$CHANNEL" = "dev" ]; then
             gh release delete dev --cleanup-tag --yes 2>/dev/null || true
-            gh release create dev dist/MilYan_*.ipa dist/MilYanAdmin_*.ipa --prerelease --target "$GITHUB_SHA" \
+            gh release create dev dist/MilYan_*.ipa --prerelease --target "$GITHUB_SHA" \
               --title "Bản thử nghiệm (dev), build $BUILD_NUMBER" \
               --notes "Released $VERSION"
           else
             gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
-            gh release create "$TAG" dist/MilYan_*.ipa dist/MilYanAdmin_*.ipa --target "$GITHUB_SHA" --latest \
+            gh release create "$TAG" dist/MilYan_*.ipa --target "$GITHUB_SHA" --latest \
               --title "MilYan $VERSION" --notes "Released $VERSION"
           fi
 
@@ -117,16 +111,13 @@ jobs:
           path: |
             dist/*
             build.log
-            build-admin.log
           if-no-files-found: warn
 
       - name: Save build log to branch ci-logs
         if: always()
         run: |
           [ -f build.log ] || echo "no build.log (the build did not start)" > build.log
-          [ -f build-admin.log ] || echo "no build-admin.log (admin build did not start)" > build-admin.log
           cp build.log /tmp/mochyios-build.log
-          cp build-admin.log /tmp/mochyios-build-admin.log
           git config user.name "milanvudev"
           git config user.email "milanvudev@users.noreply.github.com"
           git fetch --depth=1 origin ci-logs || true
@@ -137,7 +128,6 @@ jobs:
             git rm -rf . >/dev/null 2>&1 || true
           fi
           cp /tmp/mochyios-build.log mochyios-build.log
-          cp /tmp/mochyios-build-admin.log mochyios-build-admin.log
-          git add mochyios-build.log mochyios-build-admin.log
+          git add mochyios-build.log
           git commit -m "Build log, run ${GITHUB_RUN_ID}, job ${{ job.status }}" || true
           git push origin ci-logs
