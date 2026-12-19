@@ -87,6 +87,7 @@ final class MusicHapticsBasic {
     func refresh() {
         if MusicHapticsSettings.activeForCurrentSong {
             if link == nil {
+                impact.prepare()   // rung đầu tiên không bị trễ/bỏ qua
                 let l = CADisplayLink(target: self, selector: #selector(tick))
                 l.add(to: .main, forMode: .common)
                 link = l
@@ -161,6 +162,7 @@ final class MusicHapticsEngine {
 
     private func start() {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        impact.prepare()   // rung "đập" theo nhịp không bị trễ ở nhịp đầu
         if link == nil {
             let l = CADisplayLink(target: self, selector: #selector(tick))
             l.add(to: .main, forMode: .common)

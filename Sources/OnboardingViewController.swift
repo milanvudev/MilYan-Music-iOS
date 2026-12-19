@@ -322,7 +322,7 @@ private final class LanguagePageVC: UIViewController {
     }
 
     @objc private func pick(_ sender: UIButton) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.light()
         Lang.setting = options[sender.tag].0
         refreshSelection()
     }

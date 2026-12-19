@@ -117,7 +117,7 @@ final class ApprovalGateViewController: UIViewController {
             guard let self = self else { return }
             switch status {
             case .approved:
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Haptics.medium()
                 self.dismiss(animated: true)
             case .pending:
                 self.statusLabel.text = L("Vẫn đang chờ — chủ app sẽ duyệt sớm.")

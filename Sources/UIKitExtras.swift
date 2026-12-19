@@ -19,12 +19,34 @@ final class GradientView: UIView {
     var gradientLayer: CAGradientLayer { return layer as! CAGradientLayer }
 }
 
+/// Rung xúc giác thống nhất. Generator được giữ lại và prepare() sẵn — tạo
+/// generator mới rồi impactOccurred ngay thường bị iOS bỏ qua (triệu chứng "chạm không rung").
 enum Haptics {
-    static func tap() {
-        if #available(iOS 10.0, *) {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let notification = UINotificationFeedbackGenerator()
+    private static let selection = UISelectionFeedbackGenerator()
+
+    /// Gọi khi app mở và khi quay lại foreground để máy rung sẵn sàng.
+    static func prepare() {
+        light.prepare(); medium.prepare(); heavy.prepare()
+        soft.prepare(); rigid.prepare()
+        notification.prepare(); selection.prepare()
     }
+
+    static func tap() { light.impactOccurred() }
+    static func light() { light.impactOccurred() }
+    static func medium() { medium.impactOccurred() }
+    static func heavy() { heavy.impactOccurred() }
+    static func soft() { soft.impactOccurred() }
+    static func rigid() { rigid.impactOccurred() }
+    static func selectionChanged() { selection.selectionChanged() }
+    static func success() { notification.notificationOccurred(.success) }
+    static func warning() { notification.notificationOccurred(.warning) }
+    static func error() { notification.notificationOccurred(.error) }
 }
 
 extension UIImage {

@@ -296,7 +296,7 @@ final class GoogleLoginViewController: UIViewController, WKNavigationDelegate {
         guard !finished else { return }
         finished = true
         statusLabel.text = L("Đăng nhập thành công!")
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptics.medium()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.dismiss(animated: true) }
     }
 

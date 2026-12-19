@@ -81,7 +81,7 @@ final class QueueViewController: UIViewController, UITableViewDataSource, UITabl
     @objc private func repeatTapped() {
         PlayerEngine.shared.cycleRepeat()
         refreshRepeat()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptics.light()
     }
 
     @objc private func close() {

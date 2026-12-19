@@ -16,6 +16,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         PressFX.install()
         AppleHaptics.start()
+        Haptics.prepare()
         if #unavailable(iOS 13.0) {
             // iOS 12 không có scene lifecycle: tự tạo window như cũ.
             let window = UIWindow(frame: UIScreen.main.bounds)
@@ -52,8 +53,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptics.medium()
+            Haptics.success()
         }
     }
 
@@ -123,6 +124,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        Haptics.prepare()
+        MusicHapticsSettings.refresh()   // engine rung có thể đã bị hệ thống dừng lúc xuống nền
         BackupManager.autoBackupIfNeeded()
         // Khôi phục một lần sau khi cài lại app từ bản sao lưu trong Tệp (nếu có).
         AutoBackup.restoreIfNeeded()

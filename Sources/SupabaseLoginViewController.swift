@@ -516,7 +516,7 @@ final class SupabaseLoginViewController: UIViewController {
     }
 
     private func finish() {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptics.medium()
         buildContent()
         statusLabel.text = L("Đăng nhập thành công!")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
