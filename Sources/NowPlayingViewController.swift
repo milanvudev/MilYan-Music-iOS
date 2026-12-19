@@ -605,7 +605,7 @@ final class NowPlayingViewController: UIViewController {
     private func updateLyricsFrame() {
         let safe = view.safeAreaInsets
         if isLandscape {
-            lyricsLeading?.constant = AppSettings.landscapeLyricStyle == 1 ? 0 : view.bounds.width * 0.44
+            lyricsLeading?.constant = AppSettings.landscapeLyricStyle >= 1 ? 0 : view.bounds.width * 0.44
             lyricsTop?.constant = 0
             lyricsBottom?.constant = 0
             return
@@ -723,14 +723,14 @@ final class NowPlayingViewController: UIViewController {
 
     private var waveStyleApplied = -1
 
-    /// Kiểu lời ngang "Sân khấu": ẩn bìa, karaoke to giữa màn hình quét màu từng từ,
-    /// dòng trước/sau mờ hai phía. Kiểu cổ điển giữ nguyên.
+    /// Kiểu lời ngang custom: 1 = "Sân khấu" (karaoke), 2 = "Wave" (gradient +
+    /// gợn sóng + chữ bóng). Cả hai đều ẩn bìa, lời full màn hình; 0 = cổ điển.
     private func updateWaveStyle() {
         let style = AppSettings.landscapeLyricStyle
-        let stageStyle = isLandscape && style == 1
-        stage.setCoverVisible(!stageStyle)
-        lyricsView.stageMode = stageStyle
-        let anchor: CGFloat = stageStyle ? 0.5 : 0.33
+        let custom = isLandscape && style >= 1
+        stage.setCoverVisible(!custom)
+        lyricsView.stageStyle = isLandscape ? style : 0
+        let anchor: CGFloat = custom ? 0.5 : 0.33
         if lyricsView.anchorFraction != anchor {
             lyricsView.anchorFraction = anchor
             lyricsView.reloadStyle()
@@ -832,7 +832,7 @@ final class NowPlayingViewController: UIViewController {
         fluidView.setReveal(.full, animated: false)
         fluidView.alpha = 1
         lyricsView.alpha = 1
-        lyricsView.anchorFraction = AppSettings.landscapeLyricStyle == 1 ? 0.5 : 0.33
+        lyricsView.anchorFraction = AppSettings.landscapeLyricStyle >= 1 ? 0.5 : 0.33
         lyricsView.immersive = false
     }
 
