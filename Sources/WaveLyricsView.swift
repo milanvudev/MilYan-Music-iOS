@@ -5,7 +5,7 @@ import CoreImage
 /// nền gradient hồng + các blob sáng "thở", gợn sóng tròn lan ra hai mép,
 /// vignette, chữ bóng serif khổng lồ mờ phía sau, và câu hát serif hồng
 /// hiện dần bằng blur + trượt từ hai phía (ghost echo). Tạm dừng thì mọi
-/// animation nền đứng yên.
+/// animation nền đứng yên. Chạm vào lời để tua tới câu đang hát.
 final class WaveLyricsView: UIView {
     // MARK: - Lớp nền (toàn bộ animate bằng CA để pause được bằng layer.speed)
 
