@@ -14,13 +14,11 @@ private final class SettingsCell: UITableViewCell {
 }
 
 /// Tab "Cài đặt": giao diện, âm thanh, dữ liệu, thông tin bản dựng, giới thiệu.
-final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
+final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private enum Row {
         case theme
-        case uiStyle
-        case quality
-        case musicSources
-        case musicAccount(MusicAccountService)
+        case googleAccount
+        case ytMusic
         case equalizer
         case musicHaptics
         case translateLang
@@ -31,27 +29,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case landscapeStyle
         case language
         case videoBackdrop
-        case glassFX
         case dynamicAccent
         case accentColor
-        case downloadsInfo
-        case clearDownloads
-        case clearHistory
-        case autoBackupFiles
-        case backup
-        case restore
-        case lastfm
-        case accounts
-        case googleAccount
-        case ytMusic
-        case verifyYouTube
-        case advanced
-        case importList
         case recap
         case credits
         case version
         case info(String, String)
-        case link(String, String, String)
     }
 
     private struct Section {
@@ -207,20 +190,13 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount, .ytMusic, .verifyYouTube])]
-        // Nhóm theo kiểu SimpMusic: tài khoản → phát lại → lời → giao diện → dữ liệu → tích hợp.
-        let musicRows: [Row] = MusicAccountService.allCases.map { .musicAccount($0) }
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount, .ytMusic])]
         sections = accountSections + [
-            Section(title: L("Phát lại"), footer: nil, rows:
-                    [.quality, .musicSources] + musicRows + [.crossfade, .equalizer, .musicHaptics]),
-            Section(title: L("Lời bài hát"), footer: nil, rows:
-                    [.translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle]),
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
-                    rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language, .videoBackdrop, .glassFX]),
-            Section(title: L("Dữ liệu"), footer: nil, rows:
-                    [.downloadsInfo, .clearDownloads, .clearHistory, .autoBackupFiles, .backup, .restore, .importList]),
-            Section(title: L("Liên kết & tích hợp"), footer: nil, rows:
-                    [.accounts, .lastfm, .advanced, .recap]),
+                    rows: [.theme, .dynamicAccent, .accentColor, .language]),
+            Section(title: L("Âm thanh"), footer: nil,
+                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
+            Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
                 .info(L("Kênh của bản dựng"), builtChannel),
@@ -291,30 +267,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = control
             cell.selectionStyle = .none
 
-        case .uiStyle:
-            cell.textLabel?.text = L("Kiểu giao diện")
-            // Thêm UISegmentedControl để chọn kiểu giao diện
-            let control = UISegmentedControl(items: [L("MilYan"), L("Apple Music")])
-            control.selectedSegmentIndex = UIStyle.appleMusic ? 1 : 0
-            control.addTarget(self, action: #selector(uiStyleChanged(_:)), for: .valueChanged)
-            cell.accessoryView = control
-            cell.selectionStyle = .none
-
-        case .quality:
-            cell.textLabel?.text = L("Chất lượng")
-            cell.detailTextLabel?.text = AppSettings.audioQuality.title
-            cell.accessoryType = .disclosureIndicator
-
-        case .musicSources:
-            cell.textLabel?.text = L("Nguồn nhạc")
-            cell.detailTextLabel?.text = musicSourcesSummary()
-            cell.accessoryType = .disclosureIndicator
-
-        case .musicAccount(let service):
-            cell.textLabel?.text = service.title
-            cell.detailTextLabel?.text = MusicAccountManager.shared.isLinked(service) ? L("Đã liên kết") : L("Chưa liên kết")
-            cell.accessoryType = .disclosureIndicator
-
         case .musicHaptics:
             cell.textLabel?.text = L("Cảm ứng nhạc")
             if !MusicHapticsSettings.supported {
@@ -365,43 +317,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = TranslateSettings.targetName
             cell.accessoryType = .disclosureIndicator
 
-        case .downloadsInfo:
-            cell.textLabel?.text = L("Bài đã tải xuống")
-            let size = ByteCountFormatter.string(fromByteCount: Library.shared.totalDownloadBytes(), countStyle: .file)
-            cell.detailTextLabel?.text = Lf("%@ bài · %@", Library.shared.downloads.count, size)
-            cell.selectionStyle = .none
-
-        case .clearDownloads:
-            cell.textLabel?.text = L("Xoá tất cả bài đã tải")
-            cell.textLabel?.textColor = .systemRed
-
-        case .clearHistory:
-            cell.textLabel?.text = L("Xoá lịch sử nghe")
-            cell.textLabel?.textColor = .systemRed
-
-        case .autoBackupFiles:
-            cell.textLabel?.text = L("Sao lưu tự động lên Tệp")
-            cell.detailTextLabel?.text = AutoBackup.isEnabled ? L("Đang bật — còn sau khi cài lại") : L("Giữ dữ liệu khi xoá app")
-            let toggle = UISwitch()
-            toggle.isOn = AutoBackup.isEnabled
-            toggle.addTarget(self, action: #selector(autoBackupChanged(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-
-        case .backup:
-            cell.textLabel?.text = L("Sao lưu dữ liệu ngay…")
-            cell.textLabel?.textColor = Theme.accent
-
-        case .restore:
-            cell.textLabel?.text = L("Khôi phục từ tệp sao lưu…")
-            cell.textLabel?.textColor = Theme.accent
-
-        case .accounts, .googleAccount, .ytMusic, .verifyYouTube, .recap, .importList, .lastfm, .advanced:
+        case .googleAccount, .ytMusic, .recap:
             switch row {
-            case .accounts:
-                cell.textLabel?.text = L("Tài khoản nhạc (đồng bộ playlist)")
-                let n = AccountSync.shared.linkedServices.count
-                cell.detailTextLabel?.text = n == 0 ? L("Chưa liên kết") : Lf("%@ tài khoản", n)
             case .googleAccount:
                 cell.textLabel?.text = L("Tài khoản MilYan")
                 if let email = SupabaseAuth.shared.currentEmail, !email.isEmpty {
@@ -412,15 +329,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             case .ytMusic:
                 cell.textLabel?.text = "YouTube Music"
                 cell.detailTextLabel?.text = AccountSync.shared.isLinked(.youtubeMusic) ? L("Đã liên kết") : L("Chưa liên kết")
-            case .verifyYouTube:
-                cell.textLabel?.text = L("Xác minh YouTube")
-                cell.detailTextLabel?.text = L("Mở YouTube để giải xác minh")
-            case .advanced: cell.textLabel?.text = L("Nguồn nâng cao (Canvas, Spicy Lyrics)")
-            case .recap: cell.textLabel?.text = "Recap"
-            case .importList: cell.textLabel?.text = L("Nhập playlist từ link")
             default:
-                cell.textLabel?.text = "Last.fm"
-                cell.detailTextLabel?.text = LastFM.shared.isLoggedIn ? LastFM.shared.username : L("Chưa đăng nhập")
+                cell.textLabel?.text = "Recap"
             }
             cell.accessoryType = .disclosureIndicator
 
@@ -455,21 +365,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
-        case .glassFX:
-            cell.textLabel?.text = L("Hiệu ứng kính")
-            cell.detailTextLabel?.text = GlassSettings.enabled
-                ? Lf("Bật · %@%%", Int(round(GlassSettings.intensity * 100))) : L("Tắt")
-            cell.accessoryType = .disclosureIndicator
-
         case .info(let title, let value):
             cell.textLabel?.text = title
             cell.detailTextLabel?.text = value
             cell.selectionStyle = .none
-
-        case .link(let title, let value, _):
-            cell.textLabel?.text = title
-            cell.detailTextLabel?.text = value
-            cell.accessoryType = .disclosureIndicator
         }
         cell.detailTextLabel?.font = Theme.regular(15)
         return cell
@@ -479,35 +378,19 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         tableView.deselectRow(at: indexPath, animated: true)
         let row = sections[indexPath.section].rows[indexPath.row]
         switch row {
-        case .quality:
-            chooseQuality()
-        case .musicSources:
-            navigationController?.pushViewController(MusicSourcesViewController(), animated: true)
-        case .musicAccount(let service):
-            linkMusicAccount(service)
-        case .accounts:
-            AccountsSheetViewController.present(from: self)
         case .googleAccount:
             let vc = SupabaseLoginViewController()
             vc.modalPresentationStyle = .fullScreen
             present(vc, animated: true)
         case .ytMusic:
             navigationController?.pushViewController(YouTubeMusicSettingsViewController(), animated: true)
-        case .verifyYouTube:
-            // Mở YouTube trên Safari — giải captcha/đăng nhập tại đó (gắn với IP),
-            // xong quay lại app là request hết bị nghi robot.
-            let videoId = PlayerEngine.shared.currentSong?.videoId ?? ""
-            let url = URL(string: videoId.isEmpty
-                ? "https://music.youtube.com"
-                : "https://music.youtube.com/watch?v=\(videoId)")!
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
         case .equalizer:
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
             chooseMusicHaptics()
         case .translateLang:
             chooseTranslateLanguage()
-        case .theme, .uiStyle, .dynamicAccent, .videoBackdrop:
+        case .theme, .dynamicAccent, .videoBackdrop:
             break   // hàng có control (switch/segmented), không mở gì khi chạm
         case .crossfade:
             chooseCrossfade()
@@ -521,30 +404,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseLandscapeStyle()
         case .accentColor:
             chooseAccent()
-        case .glassFX:
-            GlassSettingsViewController.present(from: self)
         case .language:
             chooseLanguage()
         case .recap:
             navigationController?.pushViewController(RecapViewController(), animated: true)
-        case .importList:
-            navigationController?.pushViewController(ImportViewController(), animated: true)
-        case .advanced:
-            navigationController?.pushViewController(SourcesViewController(), animated: true)
-        case .lastfm:
-            navigationController?.pushViewController(LastFMViewController(), animated: true)
         case .credits:
             navigationController?.pushViewController(CreditsViewController(), animated: true)
-        case .clearDownloads:
-            confirm(L("Xoá tất cả bài đã tải xuống?"), button: L("Xoá")) { Library.shared.removeAllDownloads() }
-        case .clearHistory:
-            confirm(L("Xoá toàn bộ lịch sử nghe?"), button: L("Xoá")) { Library.shared.clearHistory() }
-        case .backup:
-            backupNow()
-        case .restore:
-            pickBackup()
-        case .link(_, _, let urlString):
-            open(urlString)
         default:
             break
         }
@@ -556,13 +421,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     @objc private func themeChanged(_ sender: UISegmentedControl) {
         guard let mode = ThemeMode(rawValue: sender.selectedSegmentIndex) else { return }
         Theme.mode = mode
-        NotificationCenter.default.post(name: .themeChanged, object: nil)
-    }
-
-    @objc private func uiStyleChanged(_ sender: UISegmentedControl) {
-        // Chỉ còn 2 kiểu: Mochy (gốc) và Apple Music — Material 3 đã gỡ khỏi giao diện.
-        UIStyle.material = false
-        UIStyle.appleMusic = sender.selectedSegmentIndex == 1
         NotificationCenter.default.post(name: .themeChanged, object: nil)
     }
 
@@ -661,47 +519,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    /// Icon + màu cho từng hàng cài đặt (kiểu iOS Settings). Hàng thông tin trả nil.
-    private static func rowIcon(_ row: Row) -> (name: String, color: UIColor)? {
-        switch row {
-        case .theme: return ("circle.lefthalf.filled", .systemBlue)
-        case .uiStyle: return ("app", .systemTeal)
-        case .quality: return ("waveform", .systemBlue)
-        case .musicSources: return ("music.note.list", .systemRed)
-        case .musicAccount: return ("person.2", .systemGreen)
-        case .equalizer: return ("slider.horizontal.3", .systemBlue)
-        case .musicHaptics: return ("dot.radiowaves.left.and.right", .systemOrange)
-        case .translateLang: return ("text.bubble", .systemTeal)
-        case .crossfade: return ("arrow.left.arrow.right", .systemOrange)
-        case .hidePast: return ("eye.slash", .systemGray)
-        case .lyricGlow: return ("textformat", .systemPink)
-        case .lyricOffset: return ("timelapse", .systemPurple)
-        case .landscapeStyle: return ("water.waves", .systemBlue)
-        case .language: return ("globe", .systemBlue)
-        case .videoBackdrop: return ("film", .systemPurple)
-        case .glassFX: return ("drop", .systemTeal)
-        case .dynamicAccent: return ("circle.dotted", .systemPink)
-        case .accentColor: return ("circle.fill", .systemRed)
-        case .downloadsInfo: return ("square.and.arrow.down", .systemBlue)
-        case .clearDownloads: return ("trash", .systemRed)
-        case .clearHistory: return ("clock", .systemOrange)
-        case .backup: return ("square.and.arrow.up", .systemGreen)
-        case .autoBackupFiles: return ("externaldrive", .systemTeal)
-        case .restore: return ("tray.and.arrow.down", .systemGreen)
-        case .lastfm: return ("chart.bar", .systemRed)
-        case .accounts: return ("person.2", .systemTeal)
-        case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
-        case .ytMusic: return ("music.note", .systemRed)
-        case .verifyYouTube: return ("checkmark.shield", .systemGreen)
-        case .advanced: return ("hammer", .systemOrange)
-        case .importList: return ("link", .systemBlue)
-        case .recap: return ("calendar", .systemRed)
-        case .credits: return ("info.circle", .systemGray)
-        case .version: return ("tag", .systemGray)
-        case .info, .link: return nil
-        }
-    }
-
     private func currentAccentName() -> String {
         let hex = AppSettings.customAccentHex
         if let i = Theme.accentPalette.firstIndex(where: { $0.hex == hex }) {
@@ -775,42 +592,28 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    private func chooseQuality() {
-        let sheet = UIAlertController(title: L("Chất lượng"), message: L("Áp dụng cho nguồn phát trực tiếp; YouTube Music chỉ có âm thanh nén."), preferredStyle: .actionSheet)
-        for quality in [AudioQuality.best, .mp3, .lossless, .hiRes, .saver] {
-            let title = (quality == AppSettings.audioQuality ? "✓ " : "") + quality.title
-            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                AppSettings.audioQuality = quality
-                self?.tableView.reloadData()
-            })
-        }
-        sheet.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        if let pop = sheet.popoverPresentationController { pop.sourceView = view; pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1); pop.permittedArrowDirections = [] }
-        present(sheet, animated: true, completion: nil)
-    }
-
-    /// Liên kết tài khoản nghe nhạc (Spotify, Apple Music, Tidal, Deezer).
-    private func linkMusicAccount(_ service: MusicAccountService) {
-        if MusicAccountManager.shared.isLinked(service) {
-            // Đã liên kết: hỏi có muốn huỷ liên kết không
-            let alert = UIAlertController(title: service.title, message: L("Đã liên kết tài khoản. Bạn có muốn huỷ liên kết?"), preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: L("Huỷ liên kết"), style: .destructive) { [weak self] _ in
-                MusicAccountManager.shared.unlink(service)
-                self?.tableView.reloadData()
-            })
-            alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel))
-            present(alert, animated: true)
-        } else {
-            // Chưa liên kết: mở web player để đăng nhập
-            MusicAccountManager.shared.linkAccount(service, from: self) { [weak self] result in
-                switch result {
-                case .success(let user):
-                    Toast.show(Lf("Đã liên kết %@ thành công", service.title))
-                    self?.tableView.reloadData()
-                case .failure(let error):
-                    Toast.show(error.localizedDescription)
-                }
-            }
+    /// Icon + màu cho từng hàng cài đặt (kiểu iOS Settings). Hàng thông tin trả nil.
+    private static func rowIcon(_ row: Row) -> (name: String, color: UIColor)? {
+        switch row {
+        case .theme: return ("circle.lefthalf.filled", .systemBlue)
+        case .equalizer: return ("slider.horizontal.3", .systemBlue)
+        case .musicHaptics: return ("dot.radiowaves.left.and.right", .systemOrange)
+        case .translateLang: return ("text.bubble", .systemTeal)
+        case .crossfade: return ("arrow.left.arrow.right", .systemOrange)
+        case .hidePast: return ("eye.slash", .systemGray)
+        case .lyricGlow: return ("textformat", .systemPink)
+        case .lyricOffset: return ("timelapse", .systemPurple)
+        case .landscapeStyle: return ("water.waves", .systemBlue)
+        case .language: return ("globe", .systemBlue)
+        case .videoBackdrop: return ("film", .systemPurple)
+        case .dynamicAccent: return ("circle.dotted", .systemPink)
+        case .accentColor: return ("circle.fill", .systemRed)
+        case .recap: return ("calendar", .systemRed)
+        case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
+        case .ytMusic: return ("music.note", .systemRed)
+        case .credits: return ("info.circle", .systemGray)
+        case .version: return ("tag", .systemGray)
+        case .info: return nil
         }
     }
 
@@ -836,21 +639,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         present(sheet, animated: true, completion: nil)
     }
 
-    private func musicSourcesSummary() -> String {
-        var parts: [String] = []
-        parts.append(L(AppSettings.searchSource.title))
-        parts.append(DeezerProvider.shared.isLinked ? L("Deezer HiFi ✓") : "Deezer")
-        parts.append(TidalProvider.shared.isConfigured ? L("Tidal ✓") : L("Tidal chưa cấu hình"))
-        return parts.joined(separator: " · ")
-    }
-
-    private func confirm(_ message: String, button: String, _ action: @escaping () -> Void) {
-        let alert = UIAlertController(title: message, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Huỷ"), style: .cancel, handler: nil))
-        alert.addAction(UIAlertAction(title: button, style: .destructive) { _ in action() })
-        present(alert, animated: true, completion: nil)
-    }
-
     @objc private func dynamicAccentChanged(_ sender: UISwitch) {
         AppSettings.dynamicAccent = sender.isOn
         NotificationCenter.default.post(name: .accentChanged, object: nil)
@@ -860,59 +648,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         AppSettings.videoBackdrop = sender.isOn
     }
 
-    /// Bật/tắt sao lưu tự động lên Tệp. Bật lần đầu mở bộ chọn để user chọn chỗ lưu
-    /// (iCloud Drive / On My iPhone); tắt chỉ ngừng ghi, file trong Tệp vẫn còn.
-    @objc private func autoBackupChanged(_ sender: UISwitch) {
-        if sender.isOn {
-            AutoBackup.chooseLocation(from: self) { [weak self] ok in
-                if !ok { AutoBackup.disable() }
-                self?.tableView.reloadData()
-            }
-        } else {
-            AutoBackup.disable()
-        }
-    }
-
-    private func open(_ string: String) {
-        guard let url = URL(string: string), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "sileo" else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-    }
-
     private func showMessage(_ title: String, _ message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         present(alert, animated: true, completion: nil)
-    }
-
-    // MARK: - Sao lưu / khôi phục
-
-    private func backupNow() {
-        guard let url = BackupManager.backup(name: BackupManager.timestampName()) else {
-            showMessage(L("Không sao lưu được"), L("Không ghi được tệp sao lưu."))
-            return
-        }
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if let popover = controller.popoverPresentationController {
-            popover.sourceView = view
-            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-        }
-        present(controller, animated: true, completion: nil)
-    }
-
-    private func pickBackup() {
-        let picker = UIDocumentPickerViewController(documentTypes: ["public.json", "public.data", "public.text"], in: .import)
-        picker.delegate = self
-        present(picker, animated: true, completion: nil)
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        guard let url = urls.first else { return }
-        switch BackupManager.restore(from: url) {
-        case .success(let added):
-            showMessage(L("Đã khôi phục"), added == 0 ? L("Không có mục nào mới, dữ liệu hiện tại đã đủ.") : Lf("Đã gộp thêm %@ mục vào thư viện.", added))
-        case .failure(let error):
-            showMessage(L("Không khôi phục được"), error.message)
-        }
     }
 }
