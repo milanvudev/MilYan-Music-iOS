@@ -319,6 +319,8 @@ enum EnglishStrings {
 "Âm thanh": "Audio",
 "\"Cao nhất\" chọn luồng âm thanh bitrate cao nhất mà YouTube Music cung cấp (tối đa khoảng 256 kbps, định dạng nén). YouTube không có nhạc lossless thật nên MilYan không ghi nhãn Lossless. \"Tiết kiệm\" chọn bitrate thấp nhất. Áp dụng từ bài kế tiếp.": "\"Highest\" picks the highest-bitrate audio stream YouTube Music offers (up to about 256 kbps, compressed format). YouTube has no true lossless music, so MilYan doesn't label anything Lossless. \"Saver\" picks the lowest bitrate. Applies from the next song.",
 "Tính năng": "Features",
+"Phát lại": "Playback",
+"Liên kết & tích hợp": "Linked & integrations",
 "Bộ nhớ": "Storage",
 "Dữ liệu": "Data",
 "Sao lưu gồm yêu thích, playlist, lịch sử nghe và cài đặt (không gồm tệp nhạc đã tải). Tệp nằm trong Tệp ▸ MilYan ▸ MilYanBackup. Khôi phục luôn là gộp, không xoá dữ liệu đang có. App tự sao lưu mỗi khi mở app.": "Backups include favorites, playlists, listening history and settings (not downloaded music files). The file is in Files ▸ MilYan ▸ MilYanBackup. Restoring always merges and never deletes existing data. The app backs up automatically whenever it opens.",

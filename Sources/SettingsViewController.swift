@@ -207,13 +207,20 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount, .ytMusic])]
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount, .ytMusic, .verifyYouTube])]
+        // Nhóm theo kiểu SimpMusic: tài khoản → phát lại → lời → giao diện → dữ liệu → tích hợp.
+        let musicRows: [Row] = MusicAccountService.allCases.map { .musicAccount($0) }
         sections = accountSections + [
+            Section(title: L("Phát lại"), footer: nil, rows:
+                    [.quality, .musicSources] + musicRows + [.crossfade, .equalizer, .musicHaptics]),
+            Section(title: L("Lời bài hát"), footer: nil, rows:
+                    [.translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle]),
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
-                    rows: [.theme, .dynamicAccent, .accentColor, .language]),
-            Section(title: L("Âm thanh"), footer: nil,
-                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
-            Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
+                    rows: [.theme, .uiStyle, .dynamicAccent, .accentColor, .language, .videoBackdrop, .glassFX]),
+            Section(title: L("Dữ liệu"), footer: nil, rows:
+                    [.downloadsInfo, .clearDownloads, .clearHistory, .autoBackupFiles, .backup, .restore, .importList]),
+            Section(title: L("Liên kết & tích hợp"), footer: nil, rows:
+                    [.accounts, .lastfm, .advanced, .recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
                 .info(L("Kênh của bản dựng"), builtChannel),
