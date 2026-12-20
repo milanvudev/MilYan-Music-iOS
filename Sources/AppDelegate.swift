@@ -130,6 +130,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Haptics.prepare()
         MusicHapticsSettings.refresh()   // engine rung có thể đã bị hệ thống dừng lúc xuống nền
         BackupManager.autoBackupIfNeeded()
+        // App vừa cài lại: UserDefaults trống → lấy bookmark sao lưu từ Keychain về
+        // (và chép bookmark cũ sang Keychain một lần cho bản chưa từng lưu ở đó).
+        AutoBackup.recoverBookmarkIfNeeded()
         // Khôi phục một lần sau khi cài lại app từ bản sao lưu trong Tệp (nếu có).
         AutoBackup.restoreIfNeeded()
         // Đẩy bản sao lưu mới nhất ra file trong Tệp (tự throttle 60s).

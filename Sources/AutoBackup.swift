@@ -10,6 +10,7 @@ import UIKit
 enum AutoBackup {
     private static let bookmarkKey = "autobackup.bookmark.v1"
     private static let restoredKey = "autobackup.restored.v1"
+    private static let kcBookmarkKey = "autobackup.bookmark"
     private static let fileName = "MilYan-tu-dong.json"
     /// Chống ghi file quá dày — tối đa một lần mỗi 60 giây trong phiên chạy.
     private static var lastSync = Date.distantPast
@@ -82,13 +83,33 @@ enum AutoBackup {
                                                   includingResourceValuesForKeys: nil,
                                                   relativeTo: nil) else { return false }
         UserDefaults.standard.set(bookmark, forKey: bookmarkKey)
+        // Keychain sống sót qua việc xoá app — UserDefaults thì không. Không có bước này
+        // thì sau khi cài lại app mất bookmark → auto-restore không bao giờ chạy.
+        Keychain.set(bookmark.base64EncodedString(), for: kcBookmarkKey)
         lastSync = Date()
         return true
+    }
+
+    /// Gọi lúc khởi động, trước restoreIfNeeded: app vừa cài lại thì UserDefaults trống,
+    /// lấy bookmark từ Keychain về để auto-restore và auto-sync chạy tiếp.
+    static func recoverBookmarkIfNeeded() {
+        if let data = UserDefaults.standard.data(forKey: bookmarkKey) {
+            // Bản cũ chỉ lưu bookmark trong UserDefaults — chép sang Keychain một lần
+            // để lần cài lại app tới không mất chỗ lưu.
+            if Keychain.get(kcBookmarkKey) == nil {
+                Keychain.set(data.base64EncodedString(), for: kcBookmarkKey)
+            }
+            return
+        }
+        guard let encoded = Keychain.get(kcBookmarkKey),
+              let data = Data(base64Encoded: encoded) else { return }
+        UserDefaults.standard.set(data, forKey: bookmarkKey)
     }
 
     /// Tắt sao lưu tự động (giữ file trong Tệp, chỉ app ngừng ghi).
     static func disable() {
         UserDefaults.standard.removeObject(forKey: bookmarkKey)
+        Keychain.set(nil, for: kcBookmarkKey)
     }
 
     // MARK: - Khôi phục sau khi cài lại app
