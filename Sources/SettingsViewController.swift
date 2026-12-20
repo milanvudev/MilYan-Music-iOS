@@ -62,6 +62,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private var sections: [Section] = []
+    /// Thẻ hồ sơ đầu trang cài đặt: avatar + tên, chạm mở màn Hồ sơ.
+    private let profileHeader = UIView()
+    private let profileAvatar = UIImageView()
+    private let profileName = UILabel()
+    private let profileChevron = UIImageView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -91,13 +96,107 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                                                name: EQManager.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
                                                name: GlassSettings.changed, object: nil)
+        buildProfileHeader()
         rebuild()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        refreshProfileHeader()
         rebuild()
         tableView.reloadData()
+    }
+
+    /// Thẻ hồ sơ kiểu SimpMusic: avatar tròn + tên hiển thị + chevron, chạm vào Hồ sơ.
+    private func buildProfileHeader() {
+        profileHeader.backgroundColor = .clear
+        let card = UIView()
+        card.backgroundColor = Theme.card
+        card.layer.cornerRadius = 16
+        if #available(iOS 13.0, *) { card.layer.cornerCurve = .continuous }
+        card.translatesAutoresizingMaskIntoConstraints = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(profileTapped))
+        card.addGestureRecognizer(tap)
+        profileHeader.addSubview(card)
+
+        profileAvatar.contentMode = .scaleAspectFill
+        profileAvatar.clipsToBounds = true
+        profileAvatar.layer.cornerRadius = 24
+        profileAvatar.backgroundColor = Theme.chip
+        profileAvatar.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(profileAvatar)
+
+        profileName.font = Theme.bold(17)
+        profileName.textColor = Theme.primaryText
+        profileName.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(profileName)
+
+        let sub = UILabel()
+        sub.text = L("Hồ sơ của bạn")
+        sub.font = Theme.regular(13)
+        sub.textColor = Theme.secondaryText
+        sub.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(sub)
+
+        profileChevron.image = Icons.sfsymbol("chevron.right", size: 13)?.withRenderingMode(.alwaysTemplate)
+        profileChevron.tintColor = Theme.secondaryText
+        profileChevron.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(profileChevron)
+
+        NSLayoutConstraint.activate([
+            card.topAnchor.constraint(equalTo: profileHeader.topAnchor, constant: 4),
+            card.bottomAnchor.constraint(equalTo: profileHeader.bottomAnchor, constant: -10),
+            card.leadingAnchor.constraint(equalTo: profileHeader.leadingAnchor, constant: 16),
+            card.trailingAnchor.constraint(equalTo: profileHeader.trailingAnchor, constant: -16),
+            profileAvatar.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            profileAvatar.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            profileAvatar.widthAnchor.constraint(equalToConstant: 48),
+            profileAvatar.heightAnchor.constraint(equalToConstant: 48),
+            profileName.leadingAnchor.constraint(equalTo: profileAvatar.trailingAnchor, constant: 14),
+            profileName.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
+            profileName.trailingAnchor.constraint(lessThanOrEqualTo: profileChevron.leadingAnchor, constant: -8),
+            sub.leadingAnchor.constraint(equalTo: profileName.leadingAnchor),
+            sub.topAnchor.constraint(equalTo: profileName.bottomAnchor, constant: 2),
+            sub.trailingAnchor.constraint(lessThanOrEqualTo: profileChevron.leadingAnchor, constant: -8),
+            profileChevron.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            profileChevron.centerYAnchor.constraint(equalTo: card.centerYAnchor)
+        ])
+        profileHeader.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 92)
+        tableView.tableHeaderView = profileHeader
+        refreshProfileHeader()
+    }
+
+    private func refreshProfileHeader() {
+        profileName.text = UserProfile.resolvedName
+        if let img = UserProfile.avatarImage {
+            profileAvatar.image = img
+        } else {
+            // Chưa đặt ảnh: vẽ chữ cái đầu tên lên nền màu nhấn (kiểu App Store).
+            let s: CGFloat = 96
+            profileAvatar.image = UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { ctx in
+                Theme.accent.setFill()
+                ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: Theme.bold(44), .foregroundColor: UIColor.white]
+                let str = UserProfile.letter as NSString
+                let sz = str.size(withAttributes: attrs)
+                str.draw(at: CGPoint(x: (s - sz.width) / 2, y: (s - sz.height) / 2), withAttributes: attrs)
+            }
+        }
+    }
+
+    @objc private func profileTapped() {
+        Haptics.tap()
+        navigationController?.pushViewController(ProfileViewController(), animated: true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // Header hồ sơ dựng lúc viewDidLoad có thể rộng 0 — chỉnh lại theo bounds thật.
+        if profileHeader.frame.width != view.bounds.width {
+            profileHeader.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 92)
+            tableView.tableHeaderView = profileHeader
+        }
     }
 
     @objc private func settingsChanged() {

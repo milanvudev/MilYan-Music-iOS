@@ -54,6 +54,108 @@ final class MoodCardCell: UICollectionViewCell {
     }
 }
 
+/// Chip tâm trạng nhỏ (viên thuốc màu) — hàng "chọn tâm trạng nhanh" trên đầu trang chủ.
+final class MoodChipCell: UICollectionViewCell {
+    static let reuseId = "MoodChipCell"
+    static let height: CGFloat = 34
+
+    private let label = UILabel()
+    private var entry: MoodEntry?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        label.font = Theme.semibold(14)
+        label.textColor = .white
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(label)
+        contentView.layer.cornerRadius = 17
+        contentView.layer.masksToBounds = true
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            label.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+            label.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(entry: MoodEntry) {
+        self.entry = entry
+        label.text = entry.title
+        contentView.backgroundColor = entry.uiColor
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let w = label.intrinsicContentSize.width + 28
+        return CGSize(width: max(w, 60), height: MoodChipCell.height)
+    }
+}
+
+/// Kệ ngang các chip mood — gộp mọi nhóm mood thành 1 hàng chọn nhanh.
+final class MoodChipsCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout {
+    static let reuseId = "MoodChipsCell"
+
+    private let collectionView: UICollectionView
+    private var items: [MoodEntry] = []
+    var onSelect: ((MoodEntry) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 8
+        layout.sectionInset = UIEdgeInsets(top: 4, left: 20, bottom: 8, right: 20)
+        layout.estimatedItemSize = CGSize(width: 80, height: MoodChipCell.height)
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = Theme.background
+        selectionStyle = .none
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = Theme.background
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(MoodChipCell.self, forCellWithReuseIdentifier: MoodChipCell.reuseId)
+        contentView.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(items: [MoodEntry]) {
+        self.items = items
+        collectionView.reloadData()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        return items.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        sizeForItemAt indexPath: IndexPath) -> CGSize {
+        let title = items[indexPath.item].title
+        let w = ceil(title.size(withAttributes: [.font: Theme.semibold(14)]).width) + 30
+        return CGSize(width: min(max(w, 64), 220), height: MoodChipCell.height)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MoodChipCell.reuseId, for: indexPath) as! MoodChipCell
+        cell.configure(entry: items[indexPath.item])
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        Haptics.tap()
+        onSelect?(items[indexPath.item])
+    }
+}
+
 /// Kệ ngang các thẻ mood của một nhóm (vd "Tâm trạng", "Thể loại").
 final class MoodShelfCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
     static let reuseId = "MoodShelfCell"

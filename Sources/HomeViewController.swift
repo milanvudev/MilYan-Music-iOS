@@ -615,6 +615,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         case shelf(Shelf)
         /// Kệ lịch sử nghe: header có nút "Xoá", thẻ vuốt trái xoá được.
         case history(Shelf)
+        /// Hàng chip tâm trạng chọn nhanh — đứng đầu trang, gộp mọi nhóm mood.
+        case moodChips
         /// Kệ thẻ tâm trạng/thể loại (mood & genres của YouTube Music, kiểu SimpMusic).
         case moodGroup(MoodGroup)
         case artists
@@ -692,6 +694,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.register(ArtistShelfCell.self, forCellReuseIdentifier: ArtistShelfCell.reuseId)
         tableView.register(PlaylistShelfCell.self, forCellReuseIdentifier: PlaylistShelfCell.reuseId)
         tableView.register(MoodShelfCell.self, forCellReuseIdentifier: MoodShelfCell.reuseId)
+        tableView.register(MoodChipsCell.self, forCellReuseIdentifier: MoodChipsCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -785,6 +788,23 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         load(force: false)
     }
 
+    /// Gộp mọi nhóm mood thành danh sách chip phẳng (khử trùng browseId+params), tối đa 24.
+    private func moodChipItems() -> [MoodEntry] {
+        var seen = Set<String>()
+        var out: [MoodEntry] = []
+        for group in moodGroups {
+            for item in group.items {
+                let e = item.entry
+                let key = e.browseId + "|" + (e.params ?? "")
+                if seen.insert(key).inserted {
+                    out.append(e)
+                    if out.count >= 24 { return out }
+                }
+            }
+        }
+        return out
+    }
+
     /// Tâm trạng & thể loại — cùng endpoint SimpMusic dùng (FEmusic_moods_and_genres).
     /// Cache trong UserDefaults nên lần mở sau vẽ ngay, mạng chỉ để cập nhật.
     private func loadMoods() {
@@ -864,12 +884,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
         var list: [Section] = []
         if resumeSongs.count >= 3 { list.append(.history(Shelf(title: historyTitle, songs: resumeSongs))) }
-        // Kệ tâm trạng & thể loại — ngay sau lịch sử nghe (hoặc đầu trang nếu chưa có),
-        // đúng vị trí SimpMusic đặt mood grid trên trang chủ.
+        // Hàng chip tâm trạng nhanh — mục đầu tiên của trang, mọi mood gộp 1 hàng.
+        let chips = moodChipItems()
+        if !chips.isEmpty { list.insert(.moodChips, at: 0) }
+        // Kệ thẻ tâm trạng & thể loại — nội dung cá nhân xếp sau.
         if !moodGroups.isEmpty {
-            let afterHistory = list.count
             for (i, g) in moodGroups.prefix(4).enumerated() {
-                list.insert(.moodGroup(g), at: min(afterHistory + i, list.count))
+                list.insert(.moodGroup(g), at: min(1 + i, list.count))
             }
         }
         // "Bài hát yêu thích": bài bạn đã thả tim.
@@ -1044,6 +1065,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         if case .artists = sections[indexPath.section] { return ArtistCardCell.size.height + 12 }
+        if case .moodChips = sections[indexPath.section] { return MoodChipCell.height + 14 }
         if case .moodGroup = sections[indexPath.section] { return MoodCardCell.size.height + 14 }
         return SongCardCell.size.height + 8
     }
@@ -1062,6 +1084,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         switch sections[section] {
         case .shelf(let shelf): title = shelf.title
         case .history(let shelf): title = shelf.title; isHistory = true
+        case .moodChips: title = L("Tâm trạng & thể loại")
         case .moodGroup(let group): title = group.title.isEmpty ? L("Tâm trạng & thể loại") : group.title
         case .artists: title = L("Nghệ sĩ gần đây")
         case .playlists: title = L("Playlist")
@@ -1123,6 +1146,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch sections[indexPath.section] {
+        case .moodChips:
+            let cell = tableView.dequeueReusableCell(withIdentifier: MoodChipsCell.reuseId, for: indexPath) as! MoodChipsCell
+            cell.configure(items: moodChipItems())
+            cell.onSelect = { [weak self] entry in
+                guard let self = self else { return }
+                self.navigationController?.pushViewController(
+                    MoodViewController(title: entry.title, browseId: entry.browseId, params: entry.params),
+                    animated: true)
+            }
+            return cell
         case .artists:
             let cell = tableView.dequeueReusableCell(withIdentifier: ArtistShelfCell.reuseId, for: indexPath) as! ArtistShelfCell
             cell.configure(artists: recentArtists)

@@ -46,16 +46,13 @@ extension InnerTube {
             case .failure(let error):
                 completion(.failure(error))
             case .success(let json):
+                // Client/version khác nhau có thể xếp sectionListRenderer ở path khác nhau —
+                // duyệt cả cây, gom mọi node có gridRenderer (mỗi node = 1 nhóm thẻ mood).
+                var grids: [[String: Any]] = []
+                InnerTube.collectGrids(json, into: &grids)
                 var groups: [MoodGroup] = []
-                // sectionListRenderer.contents[] → mỗi phần tử có gridRenderer
-                // (header.gridHeaderRenderer.title + items[].musicNavigationButtonRenderer).
-                let contents = InnerTube.dig(json, [
-                    "contents", "singleColumnBrowseResultsRenderer", "tabs", 0,
-                    "tabRenderer", "content", "sectionListRenderer", "contents"
-                ]) as? [[String: Any]] ?? []
-                for section in contents {
-                    guard let grid = section["gridRenderer"] as? [String: Any],
-                          let itemsNode = grid["items"] as? [[String: Any]] else { continue }
+                for grid in grids {
+                    guard let itemsNode = grid["items"] as? [[String: Any]] else { continue }
                     let title = InnerTube.runsText(InnerTube.dig(grid, ["header", "gridHeaderRenderer", "title"]))
                     var items: [MoodEntryCodable] = []
                     for node in itemsNode {

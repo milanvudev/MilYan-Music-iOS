@@ -863,6 +863,23 @@ final class InnerTube {
         return current
     }
 
+    /// Gom mọi node dict có chứa khoá "gridRenderer" (trang mood & genres — path
+    /// sectionListRenderer đổi theo client/version nên duyệt cả cây).
+    static func collectGrids(_ node: Any, into out: inout [[String: Any]]) {
+        if let dict = node as? [String: Any] {
+            if let grid = dict["gridRenderer"] as? [String: Any] {
+                out.append(grid)
+            }
+            for (_, value) in dict {
+                collectGrids(value, into: &out)
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                collectGrids(value, into: &out)
+            }
+        }
+    }
+
     private static func collectItems(_ node: Any, into out: inout [[String: Any]]) {
         if let dict = node as? [String: Any] {
             if let item = dict["musicResponsiveListItemRenderer"] as? [String: Any] {

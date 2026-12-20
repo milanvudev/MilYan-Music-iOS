@@ -616,6 +616,7 @@ enum EnglishStrings {
 "Tùy chỉnh": "Custom",
 "Chọn mẫu tai nghe": "Choose headphone model",
 "Tâm trạng & thể loại": "Moods & genres",
+"Hồ sơ của bạn": "Your profile",
 "Không đọc được mục tâm trạng": "Couldn't load moods",
 "Không có bài nào trong mục này": "No songs in this section",
 "Không có bài nào.": "No songs."
