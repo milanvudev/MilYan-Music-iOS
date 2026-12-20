@@ -1064,6 +1064,9 @@ final class LyricsView: UIView, UITableViewDataSource, UITableViewDelegate {
     var onSeek: ((Double) -> Void)?
     var onInteraction: (() -> Void)?
 
+    /// Đổi bảng màu nền kiểu "Wave" theo bìa bài đang phát.
+    func setWaveArtwork(_ image: UIImage?) { wave.setArtwork(image) }
+
     /// Vị trí dòng đang hát tính theo tỉ lệ chiều cao (0.2 khi có đầu trang, 0.36 khi toàn màn hình).
     var anchorFraction: CGFloat = 0.2 {
         didSet {

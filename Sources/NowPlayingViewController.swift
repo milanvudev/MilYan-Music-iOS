@@ -1003,6 +1003,7 @@ final class NowPlayingViewController: UIViewController {
                 }
             }
             fluidView.setImage(image)
+            lyricsView.setWaveArtwork(image)
             applyTone(from: image)
         }
 

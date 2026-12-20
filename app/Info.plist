@@ -68,6 +68,8 @@
 		<string>Fonts/SF-Pro-Rounded-Bold.otf</string>
 		<string>Fonts/SF-Pro-Rounded-Heavy.otf</string>
 		<string>Fonts/SF-Pro-Rounded-Black.otf</string>
+		<string>Fonts/NotoSerifDisplay-Bold.ttf</string>
+		<string>Fonts/NotoSerif-SemiBold.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

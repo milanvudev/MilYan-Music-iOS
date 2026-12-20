@@ -1,55 +1,67 @@
 import UIKit
 import CoreImage
 
-/// Kiểu lời "Wave" khi xoay ngang (port từ mockup lyriclandscape.html):
-/// nền gradient hồng + các blob sáng "thở", gợn sóng tròn lan ra hai mép,
-/// vignette, chữ bóng serif khổng lồ mờ phía sau, và câu hát serif hồng
-/// hiện dần bằng blur + trượt từ hai phía (ghost echo). Tạm dừng thì mọi
-/// animation nền đứng yên. Chạm vào lời để tua tới câu đang hát.
+/// Kiểu lời "Wave" khi xoay ngang (khớp bản preview lyrics-preview):
+/// - nền gradient 5 màu + 3 vầng sáng "thở" + 12 vòng sóng mờ lan ra hai mép, nhòe thật bằng bitmap;
+/// - chữ bóng serif khổng lồ nằm sát phải: hiện dần (nhòe → nét) rồi mờ dần đi, không trượt;
+/// - câu hát vào cả khối: phóng 1.4x + nghiêng 2.5° + nhòe, thu nhỏ về thẳng; dòng 2 mờ 60% và vào trễ hơn;
+/// - màu nền, chữ bóng, sóng tự đổi theo bìa bài hát (`setArtwork(_:)`).
+/// Tạm dừng thì nền đứng yên đúng chỗ. Chạm vào lời để tua tới câu đang hát.
+/// Tương thích iOS 12.2: chỉ dùng UIKit + Core Animation + Core Image.
 final class WaveLyricsView: UIView {
-    // MARK: - Lớp nền (toàn bộ animate bằng CA để pause được bằng layer.speed)
+    // MARK: - Nền (toàn bộ animate bằng CA để pause được bằng layer.speed)
 
     private let bgLayer = CAGradientLayer()
-    private let fxHost = UIView()          // chứa mọi animation nền — speed=0 khi pause
-    private var blobs: [UIView] = []
-    private var ripples: [(view: UIView, layer: CAShapeLayer)] = []
+    private let fxHost = UIView()                 // chứa mọi animation nền, speed = 0 khi pause
+    private var blobs: [WaveBlobView] = []
+    private var ringHolders: [UIView] = []        // holder: scale + opacity lan ra
+    private var ringInners: [CALayer] = []        // inner: bitmap vòng sóng + gợn méo nhẹ
+    private var ringSides: [Int] = []
+    private var ringIndexes: [Int] = []
     private let vignette = CAGradientLayer()
+
+    private let ringsPerSide = 6
+    private let ringCycle: Double = 9              // giây mỗi vòng lan hết một lượt
+
+    /// Vị trí/kích thước vầng sáng theo canvas thiết kế 896x414 (tâm x, tâm y, rộng, cao, lệch pha).
+    private let blobSpecs: [(cx: CGFloat, cy: CGFloat, w: CGFloat, h: CGFloat, shift: Double)] = [
+        (-30, 212, 396, 586, 3.5),    // vùng sẫm bên trái
+        (828, 170, 308, 548, 0),      // vầng sáng phải trên
+        (742, 308, 368, 236, 2)       // vầng sáng phải dưới
+    ]
 
     // MARK: - Chữ
 
-    private let shadowIV = UIImageView()   // chữ bóng khổng lồ blur (ảnh render sẵn)
-    private let lyricLabel = UILabel()
-    private let blurIV = UIImageView()     // bản blur của câu hát — crossfade sang label nét
-    private let ghostL = UILabel()
-    private let ghostR = UILabel()
+    private let shadowHost = UIView()             // cắt theo khung stage, chữ bóng tràn sang trái bị cắt
+    private let rowHost = UIView()
+    private var shadowWord: WaveShadowWord?
+    private var rows: [WaveLyricRow] = []
+
+    // MARK: - Tiến trình
 
     private let progressTrack = UIView()
     private let progressFill = UIView()
     private let progressKnob = UIView()
 
+    // MARK: - Trạng thái
+
     private var lines: [LyricLine] = []
     private var current = -1
-    private var shadowCache: [Int: UIImage] = [:]
-    private var blurCache: [Int: UIImage] = [:]
+    private var palette = WavePalette.plum
+    private var artworkToken = 0
+    private var designScale: CGFloat = 1
+    private var ringBitmapKey = ""
+    private var laidOutSize = CGSize.zero
     var onSeek: ((Double) -> Void)?
 
-    // Màu theo mockup.
-    private static let lyricColor = UIColor(red: 0.98, green: 0.82, blue: 0.91, alpha: 1)   // #fbd0e8
-    private static let bgColors = [
-        UIColor(red: 0.14, green: 0.04, blue: 0.11, alpha: 1),   // #230a1c
-        UIColor(red: 0.29, green: 0.09, blue: 0.22, alpha: 1),   // #4a1739
-        UIColor(red: 0.49, green: 0.17, blue: 0.40, alpha: 1),   // #7c2b65
-        UIColor(red: 0.77, green: 0.26, blue: 0.56, alpha: 1),   // #c5428f
-        UIColor(red: 0.88, green: 0.38, blue: 0.67, alpha: 1)    // #e060ab
-    ]
+    // MARK: - Khởi tạo
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
         isOpaque = false
 
-        // Nền gradient ngang mận → hồng.
-        bgLayer.colors = WaveLyricsView.bgColors.map { $0.cgColor }
+        bgLayer.colors = palette.base.map { $0.cgColor }
         bgLayer.startPoint = CGPoint(x: 0, y: 0.5)
         bgLayer.endPoint = CGPoint(x: 1, y: 0.5)
         layer.insertSublayer(bgLayer, at: 0)
@@ -57,44 +69,29 @@ final class WaveLyricsView: UIView {
         fxHost.isUserInteractionEnabled = false
         addSubview(fxHost)
 
-        // Ba blob sáng "thở" — vị trí/tỉ lệ theo mockup (.g1/.g2/.g3).
-        let blobSpecs: [(CGPoint, CGFloat, UIColor, TimeInterval)] = [
-            (CGPoint(x: 0.78, y: -0.15), 0.42, UIColor(red: 1, green: 0.59, blue: 0.82, alpha: 0.55), 0),
-            (CGPoint(x: 0.66, y: 0.62), 0.48, UIColor(red: 1, green: 0.47, blue: 0.78, alpha: 0.40), -2),
-            (CGPoint(x: -0.18, y: -0.10), 0.50, UIColor(red: 0.07, green: 0.02, blue: 0.05, alpha: 0.9), -3.5)
-        ]
-        for (pos, scale, color, delay) in blobSpecs {
-            let b = WaveBlobView(color: color)
-            b.blobDelay = delay
+        for i in 0..<blobSpecs.count {
+            let b = WaveBlobView(color: blobColor(i), phase: blobSpecs[i].shift)
             fxHost.addSubview(b)
             blobs.append(b)
-            blobScales.append(scale)
-            blobPositions.append(pos)
         }
 
-        // Gợn sóng hai mép: 5 vòng mỗi bên, lệch pha.
         for side in 0..<2 {
-            for i in 0..<5 {
-                let ring = CAShapeLayer()
-                ring.fillColor = UIColor.clear.cgColor
-                ring.strokeColor = (side == 0
-                    ? UIColor(red: 1, green: 0.80, blue: 0.91, alpha: 0.28)
-                    : UIColor(red: 1, green: 0.96, blue: 0.99, alpha: 0.5)).cgColor
-                ring.lineWidth = 30
-                ring.shadowColor = UIColor(red: 1, green: 0.62, blue: 0.85, alpha: 0.55).cgColor
-                ring.shadowRadius = 18
-                ring.shadowOpacity = 0.9
+            for i in 0..<ringsPerSide {
                 let holder = UIView()
-                holder.layer.addSublayer(ring)
+                holder.isUserInteractionEnabled = false
+                holder.layer.opacity = 0
+                holder.layer.transform = CATransform3DMakeScale(0.3, 0.3, 1)
+                let inner = CALayer()
+                holder.layer.addSublayer(inner)
                 fxHost.addSubview(holder)
-                ripples.append((holder, ring))
-                rippleSides.append(side)
-                rippleIndex.append(i)
+                ringHolders.append(holder)
+                ringInners.append(inner)
+                ringSides.append(side)
+                ringIndexes.append(i)
             }
         }
 
-        // Vignette: tối nhẹ trên/dưới cho chữ nổi — đặt TRONG fxHost để nằm
-        // trên blob/gợn nhưng dưới chữ (fxHost đứng dưới các label đã add sau).
+        // Vignette: tối nhẹ trên/dưới cho chữ nổi. Đặt cuối cùng trong fxHost để nằm trên blob và sóng.
         vignette.colors = [
             UIColor.black.withAlphaComponent(0.18).cgColor,
             UIColor.clear.cgColor,
@@ -106,63 +103,77 @@ final class WaveLyricsView: UIView {
         vignette.endPoint = CGPoint(x: 0.5, y: 1)
         fxHost.layer.addSublayer(vignette)
 
-        // Chữ bóng: serif đậm cỡ lớn, màu mận sẫm, nằm lệch phải.
-        shadowIV.isUserInteractionEnabled = false
-        addSubview(shadowIV)
+        shadowHost.clipsToBounds = true
+        shadowHost.isUserInteractionEnabled = false
+        addSubview(shadowHost)
+        rowHost.isUserInteractionEnabled = false
+        addSubview(rowHost)
 
-        // Hai "ghost" echo trượt vào từ hai phía rồi tan.
-        for g in [ghostL, ghostR] {
-            g.font = WaveLyricsView.lyricFont(34)
-            g.textColor = WaveLyricsView.lyricColor.withAlphaComponent(0.5)
-            g.textAlignment = .center
-            g.numberOfLines = 2
-            g.alpha = 0
-            g.isUserInteractionEnabled = false
-            addSubview(g)
-        }
-
-        lyricLabel.font = WaveLyricsView.lyricFont(34)
-        lyricLabel.textColor = WaveLyricsView.lyricColor
-        lyricLabel.textAlignment = .center
-        lyricLabel.numberOfLines = 2
-        lyricLabel.isUserInteractionEnabled = false
-        addSubview(lyricLabel)
-        blurIV.contentMode = .scaleToFill
-        blurIV.isUserInteractionEnabled = false
-        addSubview(blurIV)
-
-        // Thanh tiến trình mảnh kiểu mockup (track trắng mờ + fill hồng + knob).
+        // Thanh tiến trình mảnh: track trắng mờ + fill hồng + knob. Fill và knob là con của track.
         progressTrack.backgroundColor = UIColor.white.withAlphaComponent(0.28)
         progressTrack.layer.cornerRadius = 1
-        progressFill.backgroundColor = UIColor(red: 1, green: 0.85, blue: 0.93, alpha: 1)  // #ffd9ec
+        progressFill.backgroundColor = UIColor(red: 1, green: 0.85, blue: 0.93, alpha: 1)   // #ffd9ec
         progressFill.layer.cornerRadius = 1
         progressKnob.backgroundColor = .white
         progressKnob.layer.cornerRadius = 3.5
-        for v in [progressTrack, progressFill, progressKnob] {
-            v.isUserInteractionEnabled = false
-            addSubview(v)
-        }
+        progressTrack.isUserInteractionEnabled = false
+        progressFill.isUserInteractionEnabled = false
+        progressKnob.isUserInteractionEnabled = false
+        addSubview(progressTrack)
+        progressTrack.addSubview(progressFill)
+        progressTrack.addSubview(progressKnob)
 
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-        addGestureRecognizer(tap)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
     }
-
-    private var blobScales: [CGFloat] = []
-    private var blobPositions: [CGPoint] = []
-    private var rippleSides: [Int] = []
-    private var rippleIndex: [Int] = []
 
     required init?(coder: NSCoder) { fatalError("init(coder:) chưa được hỗ trợ") }
 
-    /// Serif đậm — "New York" trên iOS 13+, Georgia cho iOS 12 (target app là 12.2).
-    static func lyricFont(_ size: CGFloat) -> UIFont {
-        if #available(iOS 13.0, *) {
-            let base = UIFont.systemFont(ofSize: size, weight: .bold)
-            if let d = base.fontDescriptor.withDesign(.serif) {
-                return UIFont(descriptor: d, size: size)
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func appWillEnterForeground() { ensureAnimations() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        ensureAnimations()
+    }
+
+    // MARK: - Màu
+
+    private func blobColor(_ i: Int) -> UIColor {
+        switch i {
+        case 0: return UIColor.black.withAlphaComponent(0.65)
+        case 1: return palette.glow.withAlphaComponent(0.9)
+        default: return palette.glow.withAlphaComponent(0.6)
+        }
+    }
+
+    /// Đổi bảng màu theo bìa bài đang phát. Tính màu ở luồng nền, rồi chuyển màu mượt ~1.2 giây.
+    func setArtwork(_ image: UIImage?) {
+        artworkToken += 1
+        let mine = artworkToken
+        guard let image = image else { apply(palette: .plum); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let seed = image.waveSeedColor()
+            let p = seed.map { WavePalette(seed: $0) } ?? WavePalette.plum
+            DispatchQueue.main.async {
+                guard let self = self, mine == self.artworkToken else { return }
+                self.apply(palette: p)
             }
         }
-        return UIFont(name: "Georgia-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
+    }
+
+    private func apply(palette p: WavePalette) {
+        guard p.key != palette.key else { return }
+        palette = p
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(1.2)
+        bgLayer.colors = p.base.map { $0.cgColor }
+        for (i, b) in blobs.enumerated() { b.setColor(blobColor(i)) }
+        rebuildRingBitmaps()
+        CATransaction.commit()
+        if current >= 0 { showLine(at: current, animated: false) }   // vẽ lại chữ bóng + màu chữ theo màu mới
     }
 
     // MARK: - Layout
@@ -170,73 +181,150 @@ final class WaveLyricsView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width, h = bounds.height
+        guard w > 1, h > 1 else { return }
+
+        // Canvas thiết kế 896x414, co theo cạnh nhỏ hơn và căn giữa.
+        let k = min(w / 896, h / 414)
+        designScale = k
+        let ox = (w - 896 * k) / 2, oy = (h - 414 * k) / 2
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         bgLayer.frame = bounds
-        vignette.frame = fxHost.bounds
         fxHost.frame = bounds
+        vignette.frame = fxHost.bounds
 
-        // Blob: hình tròn đường kính ~ scale*w đặt tại vị trí tương đối.
         for (i, b) in blobs.enumerated() {
-            let d = w * blobScales[i]
-            b.bounds = CGRect(x: 0, y: 0, width: d, height: d)
-            b.center = CGPoint(x: blobPositions[i].x * w, y: blobPositions[i].y * h + h / 2)
-            b.layer.cornerRadius = d / 2
+            let s = blobSpecs[i]
+            b.bounds = CGRect(x: 0, y: 0, width: s.w * k, height: s.h * k)
+            b.center = CGPoint(x: ox + s.cx * k, y: oy + s.cy * k)
         }
-
-        // Vòng gợn: tâm tại mép giữa màn hình, đường kính ~0.62w.
-        let d = min(w, h) * 0.9
-        for i in 0..<ripples.count {
-            let (holder, ring) = ripples[i]
-            let left = rippleSides[i] == 0
-            holder.bounds = CGRect(x: 0, y: 0, width: d, height: d)
-            holder.center = CGPoint(x: left ? 0 : w, y: h * 0.52)
-            ring.frame = holder.bounds.insetBy(dx: 15, dy: 15)
-            ring.path = UIBezierPath(ovalIn: ring.bounds).cgPath
-            if (holder.layer.animationKeys()?.isEmpty ?? true) && (ring.animationKeys()?.isEmpty ?? true) {
-                addRippleAnimation(to: holder, ring: ring, side: rippleSides[i], seq: rippleIndex[i])
-            }
+        for n in 0..<ringHolders.count {
+            let holder = ringHolders[n]
+            holder.bounds = CGRect(x: 0, y: 0, width: 560 * k, height: 600 * k)
+            holder.center = CGPoint(x: ringSides[n] == 0 ? 0 : w, y: h / 2)
+            ringInners[n].frame = holder.bounds
         }
+        CATransaction.commit()
+        rebuildRingBitmaps()
 
-        // Stage chữ: giữa màn, chiếm ~62% chiều cao.
-        let stageH = h * 0.62
-        let stageY = h * 0.19
-        let stageRect = CGRect(x: w * 0.05, y: stageY, width: w * 0.90, height: stageH)
-        lyricLabel.frame = stageRect
-        ghostL.frame = stageRect
-        ghostR.frame = stageRect
-        blurIV.frame = stageRect
+        // Khung stage: x 45, y 65, rộng 806, cao 254 trên canvas thiết kế.
+        let stage = CGRect(x: ox + 45 * k, y: oy + 65 * k, width: 806 * k, height: 254 * k)
+        shadowHost.frame = stage
+        rowHost.frame = stage
 
-        // Chữ bóng: đẩy sát mép phải, baseline quanh 60% chiều cao.
-        shadowIV.frame = CGRect(x: w * 0.30, y: stageY, width: w * 0.68, height: stageH)
-
-        // Progress: sát đáy, chừa safe area.
+        // Tiến trình: sát đáy, chừa safe area.
         let safeB = safeAreaInsets.bottom
         let py = h - safeB - 46
         progressTrack.frame = CGRect(x: w * 0.05, y: py, width: w * 0.90, height: 2)
-        progressFill.frame = CGRect(x: 0, y: 0, width: progressTrack.bounds.width, height: 2)
-        progressFill.layer.anchorPoint = CGPoint(x: 0, y: 0.5)
-        progressKnob.frame = CGRect(x: 0, y: -2.5, width: 7, height: 7)
+        updateProgress(fraction: lastFraction)
 
-        rebuildBitmapsIfNeeded()
+        ensureAnimations()
+
+        if laidOutSize != bounds.size {
+            laidOutSize = bounds.size
+            if current >= 0 { showLine(at: current, animated: false) }
+        }
     }
 
-    // MARK: - Data
+    // MARK: - Bitmap vòng sóng (nhòe thật, vẽ một lần cho mỗi cỡ + bảng màu)
+
+    private func rebuildRingBitmaps() {
+        let k = designScale
+        let key = "\(Int(k * 100))-\(palette.key)"
+        guard key != ringBitmapKey, ringInners.count == ringHolders.count else { return }
+        ringBitmapKey = key
+        let left = WaveRender.ring(size: CGSize(width: 560 * k, height: 600 * k), color: palette.ringLeft, blur: 14 * k)
+        let right = WaveRender.ring(size: CGSize(width: 560 * k, height: 600 * k), color: palette.ringRight, blur: 14 * k)
+        for n in 0..<ringInners.count {
+            ringInners[n].contents = ringSides[n] == 0 ? left : right
+        }
+    }
+
+    // MARK: - Animation nền
+
+    private func ensureAnimations() {
+        guard window != nil else { return }
+        for n in 0..<ringHolders.count {
+            let holder = ringHolders[n], inner = ringInners[n]
+            guard holder.layer.animation(forKey: "rippleS") == nil else { continue }
+            // Mỗi vòng lệch pha: 6 vòng chia đều chu kỳ, bên phải lệch thêm nửa nhịp.
+            let offset = (Double(ringIndexes[n]) + Double(ringSides[n]) * 0.5) * ringCycle / Double(ringsPerSide)
+
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.fromValue = 0.3
+            scale.toValue = 1.65
+            scale.duration = ringCycle
+            scale.repeatCount = .infinity
+            scale.timeOffset = offset
+            scale.timingFunction = CAMediaTimingFunction(name: .linear)
+            holder.layer.add(scale, forKey: "rippleS")
+
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [0, 0.85, 0]
+            fade.keyTimes = [0, 0.18, 1]
+            fade.duration = ringCycle
+            fade.repeatCount = .infinity
+            fade.timeOffset = offset
+            holder.layer.add(fade, forKey: "rippleO")
+
+            // Gợn méo nhẹ: co giãn ngang/dọc lệch nhịp ±3%, thay cho lớp méo nhiễu của bản web.
+            let wx = CABasicAnimation(keyPath: "transform.scale.x")
+            wx.fromValue = 0.97
+            wx.toValue = 1.03
+            wx.duration = 3.5
+            wx.autoreverses = true
+            wx.repeatCount = .infinity
+            wx.timeOffset = offset
+            wx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            inner.add(wx, forKey: "wobbleX")
+            let wy = CABasicAnimation(keyPath: "transform.scale.y")
+            wy.fromValue = 1.03
+            wy.toValue = 0.97
+            wy.duration = 4.5
+            wy.autoreverses = true
+            wy.repeatCount = .infinity
+            wy.timeOffset = offset
+            wy.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            inner.add(wy, forKey: "wobbleY")
+        }
+        blobs.forEach { $0.ensureAnimation() }
+    }
+
+    /// Pause/resume đúng chỗ (QA1673): đứng yên nguyên vị trí, chạy tiếp không bị nhảy.
+    private func setFxRunning(_ run: Bool) {
+        let l = fxHost.layer
+        if run, l.speed == 0 {
+            let pausedTime = l.timeOffset
+            l.speed = 1
+            l.timeOffset = 0
+            l.beginTime = 0
+            l.beginTime = l.convertTime(CACurrentMediaTime(), from: nil) - pausedTime
+        } else if !run, l.speed != 0 {
+            let t = l.convertTime(CACurrentMediaTime(), from: nil)
+            l.speed = 0
+            l.timeOffset = t
+        }
+    }
+
+    // MARK: - Dữ liệu
 
     func set(lines: [LyricLine]) {
         self.lines = lines
         current = -1
-        shadowCache.removeAll()
-        blurCache.removeAll()
-        lyricLabel.text = ""
-        shadowIV.image = nil
-        ghostL.text = ""
-        ghostR.text = ""
-        blurIV.image = nil
-        progressFill.transform = CGAffineTransform(scaleX: 0.001, y: 1)
-        progressKnob.center.x = progressTrack.frame.minX
+        clearStage()
+        updateProgress(fraction: 0)
     }
+
+    private var lastFraction: CGFloat = 0
 
     /// `time` đã quy về giờ lời (điều chỉnh offset như update() của bảng lời).
     func update(time: Double) {
+        let eng = PlayerEngine.shared
+        let p = eng.duration > 0 ? CGFloat(min(1, max(0, eng.currentTime / eng.duration))) : 0
+        updateProgress(fraction: p)
+        setFxRunning(eng.isPlaying)
+
         guard !lines.isEmpty else {
             if current != -1 { current = -1; clearStage() }
             return
@@ -248,162 +336,143 @@ final class WaveLyricsView: UIView {
         }
         if idx != current {
             current = idx
-            showLine(at: idx)
+            showLine(at: idx, animated: true)
         }
+    }
 
-        // Tiến trình bài (không phải tiến trình dòng).
-        let eng = PlayerEngine.shared
-        let p = eng.duration > 0 ? CGFloat(min(1, max(0, eng.currentTime / eng.duration))) : 0
-        progressFill.transform = CGAffineTransform(scaleX: max(0.001, p), y: 1)
-        progressKnob.center.x = progressTrack.frame.minX + progressTrack.bounds.width * p
-
-        // Pause → đứng yên toàn bộ animation nền.
-        let playing = eng.isPlaying
-        fxHost.layer.speed = playing ? 1 : 0
+    private func updateProgress(fraction p: CGFloat) {
+        lastFraction = p
+        let tw = progressTrack.bounds.width
+        progressFill.frame = CGRect(x: 0, y: 0, width: tw * p, height: 2)
+        progressKnob.frame = CGRect(x: tw * p - 3.5, y: -2.5, width: 7, height: 7)
     }
 
     // MARK: - Dựng dòng
 
     private func clearStage() {
-        lyricLabel.text = ""
-        shadowIV.image = nil
-        ghostL.text = ""
-        ghostR.text = ""
-        blurIV.image = nil
+        rows.forEach { $0.removeFromSuperview() }
+        rows.removeAll()
+        shadowWord?.removeFromSuperview()
+        shadowWord = nil
     }
 
-    private func showLine(at idx: Int) {
-        guard idx >= 0, idx < lines.count else { clearStage(); return }
-        let text = lines[idx].text.isEmpty ? "♪" : lines[idx].text
-
-        // Cỡ chữ co theo độ dài: 34pt tối đa, co tới 20pt cho câu dài.
-        let maxW = lyricLabel.bounds.width
-        var size: CGFloat = 34
-        if maxW > 1 {
-            let f = WaveLyricsView.lyricFont(34)
-            let r = (text as NSString).boundingRect(with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 200),
-                                                    options: .usesLineFragmentOrigin, attributes: [.font: f], context: nil)
-            if r.width > maxW { size = max(20, 34 * maxW / r.width) }
-        }
-        lyricLabel.font = WaveLyricsView.lyricFont(size)
-        ghostL.font = lyricLabel.font
-        ghostR.font = lyricLabel.font
-        lyricLabel.text = text
-
-        rebuildBitmapsIfNeeded()
-
-        // Ghost echo: hai bản chữ trượt vào từ hai phía rồi tan (mờ dần).
-        ghostL.text = text
-        ghostR.text = text
-        ghostL.alpha = 0.5
-        ghostR.alpha = 0.5
-        ghostL.transform = CGAffineTransform(translationX: -160, y: 0)
-        ghostR.transform = CGAffineTransform(translationX: 160, y: 0)
-        UIView.animate(withDuration: 1.2, delay: 0.05, options: [.curveEaseOut, .beginFromCurrentState], animations: {
-            self.ghostL.transform = .identity
-            self.ghostR.transform = .identity
-            self.ghostL.alpha = 0
-            self.ghostR.alpha = 0
-        }, completion: nil)
-
-        // Blur-in: ảnh blur của câu hát phủ lên rồi tan, label nét hiện dần.
-        if let bi = blurCache[idx] {
-            blurIV.image = bi
-            blurIV.alpha = 1
-            blurIV.transform = CGAffineTransform(scaleX: 1.06, y: 1.06)
-            lyricLabel.alpha = 0
-            lyricLabel.transform = CGAffineTransform(scaleX: 1.15, y: 1.15).rotated(by: -0.035)
-            UIView.animate(withDuration: 0.9, delay: 0, options: [.curveEaseOut, .beginFromCurrentState], animations: {
-                self.lyricLabel.alpha = 1
-                self.lyricLabel.transform = .identity
-                self.blurIV.alpha = 0
-                self.blurIV.transform = .identity
-            }, completion: nil)
+    private func showLine(at idx: Int, animated: Bool) {
+        // Dòng cũ thoát: mờ + nhòe + thu nhỏ nhẹ; chữ bóng cũ mờ dần.
+        let oldRows = rows
+        rows.removeAll()
+        let oldShadow = shadowWord
+        shadowWord = nil
+        if animated {
+            oldRows.forEach { $0.playExit() }
+            oldShadow?.playOut()
         } else {
-            lyricLabel.alpha = 1
-            lyricLabel.transform = .identity
-            blurIV.alpha = 0
+            oldRows.forEach { $0.removeFromSuperview() }
+            oldShadow?.removeFromSuperview()
         }
-    }
 
-    /// Gợn nở: scale .3 → 1.65 trong ~4.5s, opacity 0 → .85 → 0; 10 vòng lệch pha.
-    private func addRippleAnimation(to holder: UIView, ring: CAShapeLayer, side: Int, seq: Int) {
-        guard ring.animationKeys()?.isEmpty ?? true else { return }
-        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-        scale.values = [0.3, 1.65]
-        scale.keyTimes = [0, 1]
-        scale.duration = 4.5
-        scale.repeatCount = .infinity
-        scale.timingFunction = CAMediaTimingFunction(name: .linear)
-        let op = CAKeyframeAnimation(keyPath: "opacity")
-        op.values = [0, 0.85, 0]
-        op.keyTimes = [0, 0.18, 1]
-        op.duration = 4.5
-        op.repeatCount = .infinity
-        op.timingFunction = CAMediaTimingFunction(name: .linear)
-        let begin = CACurrentMediaTime() - Double(seq) * 0.9 - Double(side) * 0.45
-        scale.beginTime = begin
-        op.beginTime = begin
-        holder.layer.add(scale, forKey: "rippleS")
-        ring.add(op, forKey: "rippleO")
-    }
-
-    /// Render shadow + blur bitmap cho dòng hiện tại (cache theo index).
-    private func rebuildBitmapsIfNeeded() {
-        guard current >= 0, current < lines.count, lyricLabel.bounds.width > 1 else { return }
-        let idx = current
-        if shadowCache[idx] != nil, blurCache[idx] != nil { return }
+        guard idx >= 0, idx < lines.count, rowHost.bounds.width > 1 else { return }
         let text = lines[idx].text.isEmpty ? "♪" : lines[idx].text
-        let size = lyricLabel.font.pointSize
-        let stageRect = lyricLabel.bounds
+        let k = designScale
 
-        // Chỉ giữ bitmap của vài dòng gần nhất — mỗi ảnh ~1MB, cache cả bài sẽ phình RAM.
-        shadowCache = shadowCache.filter { abs($0.key - idx) <= 2 }
-        blurCache = blurCache.filter { abs($0.key - idx) <= 2 }
-        // Chữ bóng: serif đậm ~3.4x cỡ lyric, màu mận sẫm — render thẳng vào ảnh.
-        if shadowCache[idx] == nil {
-            shadowCache[idx] = Self.renderText(text, fontSize: size * 3.4, color: UIColor(red: 0.15, green: 0.03, blue: 0.12, alpha: 0.5),
-                                               in: shadowIV.bounds, alignRight: true, blur: 6)
+        // Chữ bóng phía sau.
+        if let word = makeShadowWord(text: text) {
+            shadowHost.addSubview(word)
+            shadowWord = word
+            if animated { word.playIn() } else { word.showImmediately() }
         }
-        // Ảnh blur của câu hát cho hiệu ứng hiện dần.
-        if blurCache[idx] == nil {
-            blurCache[idx] = Self.renderText(text, fontSize: size, color: WaveLyricsView.lyricColor,
-                                             in: stageRect, alignRight: false, blur: 10)
+
+        // Câu hát: một dòng nếu vừa khung, quá dài thì tách hai dòng cân bằng (dòng 2 mờ hơn, vào trễ hơn).
+        let maxW = rowHost.bounds.width - 24 * k
+        var size = 34 * k
+        var font = WaveFonts.lyric(size)
+        var parts = [text]
+        if WaveLyricsView.width(text, font) > maxW {
+            parts = WaveLyricsView.splitInTwo(text, font: font)
+            let widest = parts.map { WaveLyricsView.width($0, font) }.max() ?? 0
+            if widest > maxW {
+                size = max(20 * k, size * maxW / widest)
+                font = WaveFonts.lyric(size)
+            }
         }
-        shadowIV.image = shadowCache[idx]
-        if blurIV.alpha > 0 { blurIV.image = blurCache[idx] }
+        let lineH = size * 1.5
+        let total = lineH * CGFloat(parts.count)
+        var y = (rowHost.bounds.height - total) / 2
+        let scale = min(UIScreen.main.scale, 2)
+        for (n, part) in parts.enumerated() {
+            let frame = CGRect(x: 0, y: y, width: rowHost.bounds.width, height: lineH)
+            let blurImage = WaveRender.lyric(part, font: font, color: palette.text, size: frame.size,
+                                             blur: 12 * k, scale: scale)
+            let row = WaveLyricRow(frame: frame, text: part, font: font, color: palette.text,
+                                   target: n == 1 ? 0.6 : 1, blurImage: blurImage)
+            rowHost.addSubview(row)
+            rows.append(row)
+            if animated { row.playEnter(delay: n == 1 ? 0.4 : 0.25) }
+            y += lineH
+        }
     }
 
-    /// Vẽ text vào ảnh theo rect cho trước; `blur` = bán kính Gaussian (0 = nét).
-    private static func renderText(_ text: String, fontSize: CGFloat, color: UIColor,
-                                   in rect: CGRect, alignRight: Bool, blur: CGFloat) -> UIImage? {
-        guard rect.width > 1, rect.height > 1 else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: rect.size, format: format)
-        let img = renderer.image { ctx in
-            let f = lyricFont(fontSize)
-            let attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: color]
-            let ns = text as NSString
-            let r = ns.boundingRect(with: CGSize(width: rect.width, height: .greatestFiniteMagnitude),
-                                    options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                    attributes: attrs, context: nil)
-            let y = max(0, (rect.height - r.height) / 2)
-            let x = alignRight ? rect.width - min(r.width, rect.width) - 8 : (rect.width - min(r.width, rect.width)) / 2
-            ns.draw(at: CGPoint(x: x, y: y), withAttributes: attrs)
+    private func makeShadowWord(text: String) -> WaveShadowWord? {
+        let size = shadowHost.bounds.size
+        guard size.width > 1, size.height > 1 else { return nil }
+        let k = designScale
+        let font = WaveFonts.display(133 * k)
+        let snippet = WaveLyricsView.shadowSnippet(text, font: font, kern: -5 * k, maxWidth: size.width * 1.25)
+        let sharpScale = min(UIScreen.main.scale, 2)
+        guard let sharp = WaveRender.shadow(snippet, font: font, k: k, color: palette.shadowText, size: size,
+                                            blur: 4 * k, scale: sharpScale),
+              let soft = WaveRender.shadow(snippet, font: font, k: k, color: palette.shadowText, size: size,
+                                           blur: 12 * k, scale: 1) else { return nil }
+        return WaveShadowWord(frame: shadowHost.bounds, sharp: sharp, soft: soft)
+    }
+
+    // MARK: - Tiện ích chữ
+
+    private static func width(_ s: String, _ font: UIFont) -> CGFloat {
+        return (s as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// Tách câu dài thành hai dòng cân bằng theo từ; không có khoảng trắng (tiếng Trung/Nhật) thì cắt đôi theo ký tự.
+    private static func splitInTwo(_ text: String, font: UIFont) -> [String] {
+        let words = text.components(separatedBy: " ").filter { !$0.isEmpty }
+        if words.count >= 2 {
+            var best = 1
+            var bestW = CGFloat.greatestFiniteMagnitude
+            for i in 1..<words.count {
+                let l = words[0..<i].joined(separator: " ")
+                let r = words[i...].joined(separator: " ")
+                let m = max(width(l, font), width(r, font))
+                if m < bestW { bestW = m; best = i }
+            }
+            return [words[0..<best].joined(separator: " "), words[best...].joined(separator: " ")]
         }
-        guard blur > 0, let ci = CIImage(image: img),
-              let f = CIFilter(name: "CIGaussianBlur") else { return img }
-        f.setValue(ci, forKey: kCIInputImageKey)
-        f.setValue(blur, forKey: kCIInputRadiusKey)
-        guard let out = f.outputImage?.cropped(to: ci.extent),
-              let cg = CIContext().createCGImage(out, from: out.extent) else { return img }
-        return UIImage(cgImage: cg)
+        let chars = Array(text)
+        guard chars.count >= 2 else { return [text] }
+        let mid = chars.count / 2
+        return [String(chars[0..<mid]), String(chars[mid...])]
+    }
+
+    /// Chữ bóng chỉ lấy phần đuôi câu (như video: "three strikes"), tránh vẽ cả câu dài vài nghìn điểm ảnh.
+    private static func shadowSnippet(_ text: String, font: UIFont, kern: CGFloat, maxWidth: CGFloat) -> String {
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .kern: kern]
+        func w(_ s: String) -> CGFloat { return (s as NSString).size(withAttributes: attrs).width }
+        if w(text) <= maxWidth { return text }
+        let words = text.components(separatedBy: " ").filter { !$0.isEmpty }
+        if words.count >= 2 {
+            var out: [String] = []
+            for word in words.reversed() {
+                let candidate = ([word] + out).joined(separator: " ")
+                if w(candidate) > maxWidth && !out.isEmpty { break }
+                out.insert(word, at: 0)
+            }
+            return out.joined(separator: " ")
+        }
+        var tail = text
+        while tail.count > 1 && w(tail) > maxWidth { tail.removeFirst() }
+        return tail
     }
 
     @objc private func tapped() {
-        // Đoạn intro/nghỉ nhạc (current = -1) vẫn tua được — về dòng đầu.
+        // Đoạn intro/nghỉ nhạc (current = -1) vẫn tua được: về dòng đầu.
         guard !lines.isEmpty else { return }
         let idx = max(current, 0)
         let t = lines[idx].time - LyricsAlign.totalOffset(for: PlayerEngine.shared.currentSong?.videoId)
@@ -411,52 +480,260 @@ final class WaveLyricsView: UIView {
     }
 }
 
-/// Blob sáng: đốm radial-gradient (sáng giữa → trong suốt), đổ "thở" bằng CA.
+// MARK: - Font
+
+enum WaveFonts {
+    /// Chữ bóng: Noto Serif Display Bold. Chưa nạp được font thì dùng serif hệ thống.
+    static func display(_ size: CGFloat) -> UIFont { return load("NotoSerifDisplay-Bold", size) }
+    /// Câu hát: Noto Serif SemiBold.
+    static func lyric(_ size: CGFloat) -> UIFont { return load("NotoSerif-SemiBold", size) }
+
+    private static func load(_ name: String, _ size: CGFloat) -> UIFont {
+        if let f = UIFont(name: name, size: size) { return f }
+        if #available(iOS 13.0, *) {
+            let base = UIFont.systemFont(ofSize: size, weight: .bold)
+            if let d = base.fontDescriptor.withDesign(.serif) { return UIFont(descriptor: d, size: size) }
+        }
+        return UIFont(name: "Georgia-Bold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .bold)
+    }
+}
+
+// MARK: - Vẽ bitmap
+
+enum WaveRender {
+    private static let ciContext = CIContext()
+
+    /// Làm nhòe Gaussian (bán kính tính theo điểm).
+    static func blurred(_ img: UIImage, radius: CGFloat) -> UIImage {
+        guard radius > 0, let cgIn = img.cgImage, let f = CIFilter(name: "CIGaussianBlur") else { return img }
+        let input = CIImage(cgImage: cgIn)
+        f.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+        f.setValue(radius * img.scale, forKey: kCIInputRadiusKey)
+        guard let out = f.outputImage?.cropped(to: input.extent),
+              let cg = ciContext.createCGImage(out, from: out.extent) else { return img }
+        return UIImage(cgImage: cg, scale: img.scale, orientation: .up)
+    }
+
+    private static func renderer(_ size: CGSize, scale: CGFloat) -> UIGraphicsImageRenderer {
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = scale
+        fmt.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: fmt)
+    }
+
+    /// Một vòng sóng mềm: dải sáng hình elip (trong suốt 55% → đậm 78% → trong suốt 100%), rồi nhòe.
+    static func ring(size: CGSize, color: UIColor, blur: CGFloat) -> CGImage? {
+        guard size.width > 1, size.height > 1 else { return nil }
+        let img = renderer(size, scale: 1).image { r in
+            let ctx = r.cgContext
+            ctx.translateBy(x: size.width / 2, y: size.height / 2)
+            ctx.scaleBy(x: 1, y: size.height / size.width)
+            let clear = color.withAlphaComponent(0).cgColor
+            let colors = [clear, clear, color.cgColor, clear] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                     locations: [0, 0.55, 0.78, 1]) else { return }
+            ctx.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero,
+                                   endRadius: size.width / 2, options: [])
+        }
+        return blurred(img, radius: blur).cgImage
+    }
+
+    /// Ảnh nhòe của một dòng hát, canh giữa, dùng để chuyển nhòe → nét.
+    static func lyric(_ text: String, font: UIFont, color: UIColor, size: CGSize, blur: CGFloat, scale: CGFloat) -> UIImage? {
+        guard size.width > 1, size.height > 1 else { return nil }
+        let img = renderer(size, scale: scale).image { _ in
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            let ns = text as NSString
+            let sz = ns.size(withAttributes: attrs)
+            ns.draw(at: CGPoint(x: (size.width - sz.width) / 2, y: (size.height - sz.height) / 2), withAttributes: attrs)
+        }
+        return blurred(img, radius: blur)
+    }
+
+    /// Chữ bóng: nằm sát phải (cách mép 16), lệch trên 15, hộp dòng cao 150 trên canvas thiết kế; tràn trái thì bị cắt.
+    static func shadow(_ text: String, font: UIFont, k: CGFloat, color: UIColor, size: CGSize,
+                       blur: CGFloat, scale: CGFloat) -> UIImage? {
+        guard size.width > 1, size.height > 1 else { return nil }
+        let img = renderer(size, scale: scale).image { _ in
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: -5 * k]
+            let ns = text as NSString
+            let sz = ns.size(withAttributes: attrs)
+            let x = size.width - 16 * k - sz.width
+            let y = 15 * k + (150 * k - sz.height) / 2
+            ns.draw(at: CGPoint(x: x, y: y), withAttributes: attrs)
+        }
+        return blurred(img, radius: blur)
+    }
+}
+
+// MARK: - Vầng sáng "thở"
+
 private final class WaveBlobView: UIView {
     private let glow = CAGradientLayer()
+    private let phase: Double
 
-    init(color: UIColor) {
+    init(color: UIColor, phase: Double) {
+        self.phase = phase
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         glow.type = .radial
-        glow.colors = [color.cgColor, color.withAlphaComponent(0).cgColor]
-        glow.locations = [0, 1]
         glow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glow.endPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)      // bán kính chạm mép hộp, hộp không vuông thì thành elip
+        glow.locations = [0, 1]
+        setColor(color)
         layer.addSublayer(glow)
     }
+
     required init?(coder: NSCoder) { fatalError() }
+
+    func setColor(_ color: UIColor) {
+        glow.colors = [color.cgColor, color.withAlphaComponent(0).cgColor]
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         glow.frame = bounds
+        CATransaction.commit()
     }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard window != nil, layer.animationKeys()?.isEmpty ?? true else { return }
-        // "Thở": phóng 1 → 1.14, opacity .85 → 1, 6s ease-in-out lặp.
+    /// "Thở": phóng 1 → 1.14, độ sáng .85 → 1, nửa chu kỳ 3s (cả chu kỳ 6s), lệch pha theo `phase`.
+    func ensureAnimation() {
+        guard layer.animation(forKey: "breatheS") == nil else { return }
         let scale = CABasicAnimation(keyPath: "transform.scale")
         scale.fromValue = 1
         scale.toValue = 1.14
-        scale.duration = 6
-        scale.autoreverses = true
-        scale.repeatCount = .infinity
-        scale.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         let op = CABasicAnimation(keyPath: "opacity")
         op.fromValue = 0.85
         op.toValue = 1
-        op.duration = 6
-        op.autoreverses = true
-        op.repeatCount = .infinity
-        op.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        // beginTime âm để các blob lệch pha, không dồn cùng lúc.
-        let delay = blobDelay
-        scale.beginTime = CACurrentMediaTime() + delay - 6
-        op.beginTime = CACurrentMediaTime() + delay - 6
+        for a in [scale, op] {
+            a.duration = 3
+            a.autoreverses = true
+            a.repeatCount = .infinity
+            a.timeOffset = phase
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        }
         layer.add(scale, forKey: "breatheS")
         layer.add(op, forKey: "breatheO")
     }
+}
 
-    var blobDelay: TimeInterval = 0
+// MARK: - Chữ bóng: hiện dần / mờ dần
+
+private final class WaveShadowWord: UIView {
+    private let soft = UIImageView()    // bản nhòe nhiều (12)
+    private let sharp = UIImageView()   // bản nhòe nhẹ (4), trạng thái cuối
+    private static let level: CGFloat = 0.5
+
+    init(frame: CGRect, sharp sharpImage: UIImage, soft softImage: UIImage) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        for iv in [soft, sharp] {
+            iv.frame = bounds
+            iv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(iv)
+        }
+        sharp.image = sharpImage
+        soft.image = softImage
+        showImmediately()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func showImmediately() {
+        alpha = WaveShadowWord.level
+        sharp.alpha = 1
+        soft.alpha = 0
+    }
+
+    /// Chờ 0.45s rồi hiện dần trong 1.5s, nhòe nhiều → nhòe nhẹ, không trượt.
+    func playIn() {
+        alpha = WaveShadowWord.level
+        sharp.alpha = 0
+        soft.alpha = 0
+        UIView.animateKeyframes(withDuration: 1.5, delay: 0.45, options: [.calculationModeLinear], animations: {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.4) { self.soft.alpha = 1 }
+            UIView.addKeyframe(withRelativeStartTime: 0.4, relativeDuration: 0.6) { self.soft.alpha = 0 }
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 1) { self.sharp.alpha = 1 }
+        }, completion: nil)
+    }
+
+    /// Mờ dần trong 1.5s, nhòe thêm lúc tan.
+    func playOut() {
+        UIView.animateKeyframes(withDuration: 1.5, delay: 0, options: [.calculationModeLinear, .beginFromCurrentState], animations: {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.4) { self.soft.alpha = 1 }
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.6) { self.sharp.alpha = 0 }
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 1) { self.alpha = 0 }
+        }, completion: { _ in self.removeFromSuperview() })
+    }
+}
+
+// MARK: - Một dòng câu hát
+
+private final class WaveLyricRow: UIView {
+    private let label = UILabel()
+    private let blurIV = UIImageView()    // bản nhòe của dòng, chuyển sang label nét khi vào
+    private let target: CGFloat           // độ đậm cuối: 1 (dòng 1) hoặc 0.6 (dòng 2)
+    private var enter: UIViewPropertyAnimator?
+
+    init(frame: CGRect, text: String, font: UIFont, color: UIColor, target: CGFloat, blurImage: UIImage?) {
+        self.target = target
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        alpha = target
+        label.frame = bounds
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        label.text = text
+        label.font = font
+        label.textColor = color
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.5
+        blurIV.frame = bounds
+        blurIV.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        blurIV.image = blurImage
+        blurIV.alpha = 0
+        addSubview(label)
+        addSubview(blurIV)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Vào cả khối (không tách chữ): phóng 1.4x, nghiêng -2.5°, nhòe → thu về thẳng, nét trong 1.3s.
+    func playEnter(delay: TimeInterval) {
+        alpha = 0
+        transform = CGAffineTransform(scaleX: 1.4, y: 1.4).rotated(by: -2.5 * .pi / 180)
+        label.alpha = 0
+        blurIV.alpha = 1
+        let a = UIViewPropertyAnimator(duration: 1.3, controlPoint1: CGPoint(x: 0.22, y: 1),
+                                       controlPoint2: CGPoint(x: 0.36, y: 1)) { [weak self] in
+            guard let self = self else { return }
+            self.alpha = self.target
+            self.transform = .identity
+            self.label.alpha = 1
+            self.blurIV.alpha = 0
+        }
+        enter = a
+        a.startAnimation(afterDelay: delay)
+    }
+
+    /// Thoát: mờ + nhòe + thu nhỏ nhẹ 0.94 trong 0.5s rồi gỡ khỏi màn hình.
+    func playExit() {
+        if let e = enter, e.state == .active {
+            e.stopAnimation(false)
+            e.finishAnimation(at: .current)
+        }
+        enter = nil
+        let a = UIViewPropertyAnimator(duration: 0.5, curve: .easeInOut) { [weak self] in
+            guard let self = self else { return }
+            self.alpha = 0
+            self.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+            self.label.alpha = 0
+            self.blurIV.alpha = 1
+        }
+        a.addCompletion { [weak self] _ in self?.removeFromSuperview() }
+        a.startAnimation()
+    }
 }
