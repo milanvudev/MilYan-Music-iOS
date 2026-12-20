@@ -1,11 +1,11 @@
-Version 1.72 (base 1.0), package version 1.72, build 241, channel dev, commit 0518d5d
+Version 1.73 (base 1.0), package version 1.73, build 242, channel dev, commit 0696985
 SDK: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
 swift-driver version: 1.148.6 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)
 Target: arm64-apple-macosx26.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.58s
+    Finished `release` profile [optimized] target(s) in 3.98s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it [#no-usage]
 232 | 
@@ -79,14 +79,6 @@ Sources/SearchViewController.swift:319:53: warning: variable 'self' was written 
 320 |             InnerTube.shared.search(query) { ytResult in
 321 |                 switch (dzResult, ytResult) {
 
-Sources/SettingsViewController.swift:807:35: warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
-805 |             MusicAccountManager.shared.linkAccount(service, from: self) { [weak self] result in
-806 |                 switch result {
-807 |                 case .success(let user):
-    |                                   `- warning: immutable value 'user' was never used; consider replacing with '_' or removing it [#no-usage]
-808 |                     Toast.show(Lf("Đã liên kết %@ thành công", service.title))
-809 |                     self?.tableView.reloadData()
-
 Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'constraint(equalTo:constant:)' is unused [#no-usage]
  60 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  61 |         titleLabel.centerXAnchor.constraint(equalTo: bar.centerXAnchor).isActive = true
@@ -152,20 +144,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.72_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.73_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 151816
--rw-r--r--  1 runner  staff  37774846 Dec 20 04:46 com.milyan.music_1.72_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  37959126 Dec 20 04:46 MilYan_1.72.ipa
+total 150104
+-rw-r--r--  1 runner  staff  37763532 Dec 20 04:56 com.milyan.music_1.73_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  37942405 Dec 20 04:56 MilYan_1.73.ipa
  new Debian package, version 2.0.
- size 37774846 bytes: control archive=615 bytes.
+ size 37763532 bytes: control archive=615 bytes.
      465 bytes,    10 lines      control
      179 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.milyan.music
  Name: MilYan
- Version: 1.72
+ Version: 1.73
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
