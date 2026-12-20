@@ -893,16 +893,19 @@ final class InnerTube {
         return nil
     }
 
-    /// Gom mọi giá trị của `key` trong cây JSON (thứ tự tuỳ ý — chỉ dùng để chọn ứng viên).
-    private static func findStrings(_ node: Any, key: String, into out: inout [String]) {
+    /// Gom mọi videoId nằm trong watchEndpoint của cây JSON (fallback cuối).
+    private static func findWatchIds(_ node: Any, into out: inout [String]) {
         if let dict = node as? [String: Any] {
-            if let s = dict[key] as? String { out.append(s) }
+            for key in ["watchEndpoint", "watchPlaylistEndpoint"] {
+                if let watch = dict[key] as? [String: Any],
+                   let vid = watch["videoId"] as? String { out.append(vid) }
+            }
             for (_, value) in dict {
-                findStrings(value, key: key, into: &out)
+                findWatchIds(value, into: &out)
             }
         } else if let array = node as? [Any] {
             for value in array {
-                findStrings(value, key: key, into: &out)
+                findWatchIds(value, into: &out)
             }
         }
     }
@@ -943,13 +946,40 @@ final class InnerTube {
         return nil
     }
 
+    /// videoId nằm trong endpoint của một run chữ (watchEndpoint / watchPlaylistEndpoint).
+    private static func runVideoId(_ runs: [[String: Any]]) -> String? {
+        for run in runs {
+            guard let nav = dig(run, ["navigationEndpoint"]) as? [String: Any] else { continue }
+            for key in ["watchEndpoint", "watchPlaylistEndpoint"] {
+                if let vid = (nav[key] as? [String: Any])?["videoId"] as? String,
+                   isPlayableVideoId(vid) { return vid }
+            }
+        }
+        return nil
+    }
+
     fileprivate static func makeSong(fromListItem item: [String: Any]) -> Song? {
-        // Item có thể chứa nhiều "videoId" lồng nhau (bài hát + mix/playlist quảng cáo bên trong);
-        // findString chỉ lấy cái đầu tiên theo thứ tự dict bất định → có thể phát nhầm bài.
-        // Gom hết rồi chọn id đúng chuẩn video YouTube.
-        var ids: [String] = []
-        findStrings(item, key: "videoId", into: &ids)
-        guard let videoId = ids.first(where: isPlayableVideoId) else { return nil }
+        // videoId đúng là link watchEndpoint của chính item (run tiêu đề → phụ đề).
+        // Item còn chứa videoId của bài/playlist khác lồng bên trong (mix, mục liên quan);
+        // gom "bất kỳ videoId nào" rồi chọn bừa → thẻ hiện bài A nhưng phát bài B.
+        let colRuns0 = (dig(item, ["flexColumns", 0, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"]) as? [[String: Any]]) ?? []
+        let colRuns1 = (dig(item, ["flexColumns", 1, "musicResponsiveListItemFlexColumnRenderer", "text", "runs"]) as? [[String: Any]]) ?? []
+        var videoId = runVideoId(colRuns0) ?? runVideoId(colRuns1)
+        if videoId == nil, let nav = dig(item, ["navigationEndpoint"]) as? [String: Any] {
+            for key in ["watchEndpoint", "watchPlaylistEndpoint"] {
+                if let vid = (nav[key] as? [String: Any])?["videoId"] as? String, isPlayableVideoId(vid) {
+                    videoId = vid
+                    break
+                }
+            }
+        }
+        if videoId == nil {
+            // Fallback cho layout lạ: vẫn phải là watchEndpoint chứ không phải videoId trần.
+            var ids: [String] = []
+            findWatchIds(item, into: &ids)
+            videoId = ids.first(where: isPlayableVideoId)
+        }
+        guard let videoId = videoId else { return nil }
         let title = runs(item, column: 0).joined()
         if title.isEmpty { return nil }
         var parts = runs(item, column: 1).filter { $0.trimmingCharacters(in: .whitespaces) != "•" }
@@ -969,8 +999,15 @@ final class InnerTube {
     }
 
     private static func makeSong(fromTwoRow item: [String: Any]) -> Song? {
-        guard let videoId = dig(item, ["navigationEndpoint", "watchEndpoint", "videoId"]) as? String,
-              isPlayableVideoId(videoId) else { return nil }
+        guard let nav = dig(item, ["navigationEndpoint"]) as? [String: Any] else { return nil }
+        var videoId: String?
+        for key in ["watchEndpoint", "watchPlaylistEndpoint"] {
+            if let vid = (nav[key] as? [String: Any])?["videoId"] as? String, isPlayableVideoId(vid) {
+                videoId = vid
+                break
+            }
+        }
+        guard let videoId = videoId else { return nil }
         let titleRuns = (dig(item, ["title", "runs"]) as? [[String: Any]]) ?? []
         let title = titleRuns.compactMap { $0["text"] as? String }.joined()
         if title.isEmpty { return nil }
