@@ -167,23 +167,30 @@ enum StreamResolver {
         }
     }
 
-    /// Chọn kết quả YouTube khớp nhất với bài gốc. Lấy `found.first` có thể phát nhầm
-    /// bản cover/live/nhạc nền trùng tên — chấm điểm theo tên bài + nghệ sĩ.
+    /// Chọn kết quả YouTube khớp nhất với bài gốc. Lấy `found.first` / điểm tên
+    /// trùng đơn thuần có thể phát nhầm bản cover/live cùng tên (vd "We Don't
+    /// Talk Anymore" có hàng chục bản) — chấm điểm bằng SongMatcher (tên + nghệ
+    /// sĩ + duration) và bắt buộc trùng ít nhất 1 từ khoá nghệ sĩ.
     private static func bestMatch(_ song: Song, in found: [Song]) -> Song? {
         guard !found.isEmpty else { return nil }
-        let wantTitle = SongMatcher.normalize(SongMatcher.cleanTitle(song.title))
+        let secs = LyricsService.seconds(song.duration)
+        let track = ImportedTrack(title: song.title, artist: song.artist,
+                                  duration: secs > 0 ? secs : nil)
         let wantArtist = Set(SongMatcher.normalize(song.artist).split(separator: " ").map(String.init))
-        func score(_ s: Song) -> Int {
-            var v = 0
-            let t = SongMatcher.normalize(SongMatcher.cleanTitle(s.title))
-            if t == wantTitle { v += 4 }
-            else if !wantTitle.isEmpty && (t.contains(wantTitle) || wantTitle.contains(t)) { v += 2 }
-            let have = Set((SongMatcher.normalize(s.artist) + " " + SongMatcher.normalize(s.subtitle))
-                .split(separator: " ").map(String.init))
-            v += wantArtist.intersection(have).count
-            return v
+        var best: Song?
+        var bestScore = 0.0
+        for s in found {
+            if !wantArtist.isEmpty {
+                let have = Set((SongMatcher.normalize(s.artist) + " " + SongMatcher.normalize(s.subtitle))
+                    .split(separator: " ").map(String.init))
+                if wantArtist.isDisjoint(with: have) { continue }
+            }
+            let sc = SongMatcher.score(track: track, candidate: s)
+            if sc > bestScore { bestScore = sc; best = s }
         }
-        return found.max { score($0) < score($1) }
+        // Điểm quá thấp = không có bản nào thật sự khớp — báo lỗi còn hơn phát nhầm bài.
+        guard let best = best, bestScore >= 0.5 else { return nil }
+        return best
     }
 }
 
