@@ -60,9 +60,10 @@ extension InnerTube {
                     var items: [MoodEntryCodable] = []
                     for node in itemsNode {
                         guard let r = node["musicNavigationButtonRenderer"] as? [String: Any],
-                              let title = InnerTube.runsText(r["buttonText"]), !title.isEmpty,
                               let endpoint = InnerTube.dig(r, ["clickCommand", "browseEndpoint"]) as? [String: Any],
                               let browseId = endpoint["browseId"] as? String, !browseId.isEmpty else { continue }
+                        let title = InnerTube.runsText(r["buttonText"])
+                        guard !title.isEmpty else { continue }
                         let color = (InnerTube.dig(r, ["solid", "leftStripeColor"]) as? NSNumber)?.uint32Value ?? 0
                         items.append(MoodEntryCodable(title: title, browseId: browseId,
                                                       params: endpoint["params"] as? String,
