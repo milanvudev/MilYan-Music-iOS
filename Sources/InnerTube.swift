@@ -1267,7 +1267,7 @@ extension InnerTube {
     }
 
     /// Tìm phần đầu trang ở mọi dạng YouTube Music đang dùng (cũ: "header"; mới: nằm trong nội dung trang).
-    fileprivate static func findHeader(_ json: [String: Any]) -> [String: Any]? {
+    static func findHeader(_ json: [String: Any]) -> [String: Any]? {
         if let h = headerDict(json) { return h }
         let keys = ["musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer", "musicImmersiveHeaderRenderer", "musicVisualHeaderRenderer"]
         func walk(_ node: Any) -> [String: Any]? {
@@ -1304,7 +1304,7 @@ extension InnerTube {
         return nil
     }
 
-    private static func runsText(_ node: Any?) -> String {
+    static func runsText(_ node: Any?) -> String {
         let runs = (dig(node, ["runs"]) as? [[String: Any]]) ?? []
         return runs.compactMap { $0["text"] as? String }.joined()
     }

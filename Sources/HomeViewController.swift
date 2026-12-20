@@ -615,6 +615,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         case shelf(Shelf)
         /// Kệ lịch sử nghe: header có nút "Xoá", thẻ vuốt trái xoá được.
         case history(Shelf)
+        /// Kệ thẻ tâm trạng/thể loại (mood & genres của YouTube Music, kiểu SimpMusic).
+        case moodGroup(MoodGroup)
         case artists
         /// Kệ playlist đã lưu + thẻ tạo playlist.
         case playlists
@@ -638,6 +640,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private var heroPool: [(song: Song, kicker: String)] = []
     private var heroIndex = 0
     private var didAnimate = false
+    /// Các nhóm thẻ tâm trạng/thể loại (cache trước, mạng sau — kiểu SimpMusic).
+    private var moodGroups: [MoodGroup] = []
+    private var moodsRequested = false
 
     @objc private func openAccount() {
         // Icon avatar nhỏ → mở màn Hồ sơ (chỉnh tên/ảnh/tài khoản Google trong đó).
@@ -686,6 +691,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
         tableView.register(ArtistShelfCell.self, forCellReuseIdentifier: ArtistShelfCell.reuseId)
         tableView.register(PlaylistShelfCell.self, forCellReuseIdentifier: PlaylistShelfCell.reuseId)
+        tableView.register(MoodShelfCell.self, forCellReuseIdentifier: MoodShelfCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -771,8 +777,27 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
+        // Mood & thể loại: hiện cache ngay, gọi mạng refresh một lần mỗi phiên.
+        moodGroups = MoodCache.load()
+        reload(animated: false)
+        loadMoods()
         reload(animated: false)
         load(force: false)
+    }
+
+    /// Tâm trạng & thể loại — cùng endpoint SimpMusic dùng (FEmusic_moods_and_genres).
+    /// Cache trong UserDefaults nên lần mở sau vẽ ngay, mạng chỉ để cập nhật.
+    private func loadMoods() {
+        guard !moodsRequested else { return }
+        moodsRequested = true
+        InnerTube.shared.moodsAndGenres { [weak self] result in
+            guard let self = self, case .success(let groups) = result else { return }
+            MoodCache.save(groups)
+            self.moodGroups = groups
+            if !self.tableView.isDragging && !self.tableView.isDecelerating {
+                self.reload(animated: false)
+            }
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -839,6 +864,14 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
         var list: [Section] = []
         if resumeSongs.count >= 3 { list.append(.history(Shelf(title: historyTitle, songs: resumeSongs))) }
+        // Kệ tâm trạng & thể loại — ngay sau lịch sử nghe (hoặc đầu trang nếu chưa có),
+        // đúng vị trí SimpMusic đặt mood grid trên trang chủ.
+        if !moodGroups.isEmpty {
+            let afterHistory = list.count
+            for (i, g) in moodGroups.prefix(4).enumerated() {
+                list.insert(.moodGroup(g), at: min(afterHistory + i, list.count))
+            }
+        }
         // "Bài hát yêu thích": bài bạn đã thả tim.
         let likedSongs = Array(Library.shared.liked.prefix(20))
         if likedSongs.count >= 3 { list.append(.shelf(Shelf(title: L("Bài hát yêu thích"), songs: likedSongs))) }
@@ -1011,6 +1044,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         if case .artists = sections[indexPath.section] { return ArtistCardCell.size.height + 12 }
+        if case .moodGroup = sections[indexPath.section] { return MoodCardCell.size.height + 14 }
         return SongCardCell.size.height + 8
     }
 
@@ -1028,6 +1062,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         switch sections[section] {
         case .shelf(let shelf): title = shelf.title
         case .history(let shelf): title = shelf.title; isHistory = true
+        case .moodGroup(let group): title = group.title.isEmpty ? L("Tâm trạng & thể loại") : group.title
         case .artists: title = L("Nghệ sĩ gần đây")
         case .playlists: title = L("Playlist")
         }
@@ -1096,6 +1131,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 let artist = self.recentArtists[index]
                 self.navigationController?.pushViewController(
                     ArtistViewController(id: artist.artistId, name: artist.name), animated: true)
+            }
+            return cell
+        case .moodGroup(let group):
+            let cell = tableView.dequeueReusableCell(withIdentifier: MoodShelfCell.reuseId, for: indexPath) as! MoodShelfCell
+            cell.configure(items: group.items.map { $0.entry })
+            cell.onSelect = { [weak self] entry in
+                guard let self = self else { return }
+                self.navigationController?.pushViewController(
+                    MoodViewController(title: entry.title, browseId: entry.browseId, params: entry.params),
+                    animated: true)
             }
             return cell
         case .shelf(let shelf):

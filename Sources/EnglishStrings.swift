@@ -614,7 +614,11 @@ enum EnglishStrings {
 "Đặt tên cho curve hiện tại (trùng tên sẽ ghi đè).": "Name the current curve (same name overwrites).",
 "Tên preset": "Preset name",
 "Tùy chỉnh": "Custom",
-"Chọn mẫu tai nghe": "Choose headphone model"
+"Chọn mẫu tai nghe": "Choose headphone model",
+"Tâm trạng & thể loại": "Moods & genres",
+"Không đọc được mục tâm trạng": "Couldn't load moods",
+"Không có bài nào trong mục này": "No songs in this section",
+"Không có bài nào.": "No songs."
 }
 """#
 }
