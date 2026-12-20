@@ -37,12 +37,6 @@ final class WaveLyricsView: UIView {
     private var shadowWord: WaveShadowWord?
     private var rows: [WaveLyricRow] = []
 
-    // MARK: - Tiến trình
-
-    private let progressTrack = UIView()
-    private let progressFill = UIView()
-    private let progressKnob = UIView()
-
     // MARK: - Trạng thái
 
     private var lines: [LyricLine] = []
@@ -108,20 +102,6 @@ final class WaveLyricsView: UIView {
         addSubview(shadowHost)
         rowHost.isUserInteractionEnabled = false
         addSubview(rowHost)
-
-        // Thanh tiến trình mảnh: track trắng mờ + fill hồng + knob. Fill và knob là con của track.
-        progressTrack.backgroundColor = UIColor.white.withAlphaComponent(0.28)
-        progressTrack.layer.cornerRadius = 1
-        progressFill.backgroundColor = UIColor(red: 1, green: 0.85, blue: 0.93, alpha: 1)   // #ffd9ec
-        progressFill.layer.cornerRadius = 1
-        progressKnob.backgroundColor = .white
-        progressKnob.layer.cornerRadius = 3.5
-        progressTrack.isUserInteractionEnabled = false
-        progressFill.isUserInteractionEnabled = false
-        progressKnob.isUserInteractionEnabled = false
-        addSubview(progressTrack)
-        progressTrack.addSubview(progressFill)
-        progressTrack.addSubview(progressKnob)
 
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
@@ -212,12 +192,6 @@ final class WaveLyricsView: UIView {
         let stage = CGRect(x: ox + 45 * k, y: oy + 65 * k, width: 806 * k, height: 254 * k)
         shadowHost.frame = stage
         rowHost.frame = stage
-
-        // Tiến trình: sát đáy, chừa safe area.
-        let safeB = safeAreaInsets.bottom
-        let py = h - safeB - 46
-        progressTrack.frame = CGRect(x: w * 0.05, y: py, width: w * 0.90, height: 2)
-        updateProgress(fraction: lastFraction)
 
         ensureAnimations()
 
@@ -313,17 +287,11 @@ final class WaveLyricsView: UIView {
         self.lines = lines
         current = -1
         clearStage()
-        updateProgress(fraction: 0)
     }
-
-    private var lastFraction: CGFloat = 0
 
     /// `time` đã quy về giờ lời (điều chỉnh offset như update() của bảng lời).
     func update(time: Double) {
-        let eng = PlayerEngine.shared
-        let p = eng.duration > 0 ? CGFloat(min(1, max(0, eng.currentTime / eng.duration))) : 0
-        updateProgress(fraction: p)
-        setFxRunning(eng.isPlaying)
+        setFxRunning(PlayerEngine.shared.isPlaying)
 
         guard !lines.isEmpty else {
             if current != -1 { current = -1; clearStage() }
@@ -338,13 +306,6 @@ final class WaveLyricsView: UIView {
             current = idx
             showLine(at: idx, animated: true)
         }
-    }
-
-    private func updateProgress(fraction p: CGFloat) {
-        lastFraction = p
-        let tw = progressTrack.bounds.width
-        progressFill.frame = CGRect(x: 0, y: 0, width: tw * p, height: 2)
-        progressKnob.frame = CGRect(x: tw * p - 3.5, y: -2.5, width: 7, height: 7)
     }
 
     // MARK: - Dựng dòng
