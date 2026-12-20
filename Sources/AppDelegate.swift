@@ -17,6 +17,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         PressFX.install()
         AppleHaptics.start()
         Haptics.prepare()
+        // Dọn Live Activity cũ sót trên Dynamic Island — app giờ chỉ dùng
+        // Now Playing của hệ thống, không còn Live Activity riêng.
+        LiveActivity.sync(song: nil, isPlaying: false, elapsed: 0, duration: 0)
         if #unavailable(iOS 13.0) {
             // iOS 12 không có scene lifecycle: tự tạo window như cũ.
             let window = UIWindow(frame: UIScreen.main.bounds)
