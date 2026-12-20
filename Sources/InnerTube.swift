@@ -539,6 +539,13 @@ final class InnerTube {
                 }
                 next.append("• \(client.name): \(error.localizedDescription)")
             case .success(let json):
+                // Phản hồi phải đúng video đã xin: client nào trả video khác thì bỏ, thử client kế tiếp.
+                if let got = InnerTube.dig(json, ["videoDetails", "videoId"]) as? String, got != videoId {
+                    next.append("• \(client.name): trả về video khác (\(got))")
+                    self.attempt(videoId: videoId, clients: clients, index: index + 1, notes: next,
+                                 fallback: fallback, poToken: poToken, completion: completion)
+                    return
+                }
                 // Đường chung sau khi có StreamInfo: kiểm byte cuối → probe video → trả kết quả.
                 let proceed: (StreamInfo?) -> Void = { info in
                     guard let info = info else {

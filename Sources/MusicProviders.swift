@@ -171,7 +171,7 @@ enum StreamResolver {
     /// trùng đơn thuần có thể phát nhầm bản cover/live cùng tên (vd "We Don't
     /// Talk Anymore" có hàng chục bản) — chấm điểm bằng SongMatcher (tên + nghệ
     /// sĩ + duration) và bắt buộc trùng ít nhất 1 từ khoá nghệ sĩ.
-    private static func bestMatch(_ song: Song, in found: [Song]) -> Song? {
+    static func bestMatch(_ song: Song, in found: [Song]) -> Song? {
         guard !found.isEmpty else { return nil }
         let secs = LyricsService.seconds(song.duration)
         let track = ImportedTrack(title: song.title, artist: song.artist,
@@ -926,53 +926,27 @@ final class SpotifyProvider {
 
     // MARK: Giải luồng phát — ghép sang nguồn audio khác
 
-    /// Spotify không có link audio: ưu tiên bản Deezer khớp nhất (có thể FLAC lossless),
-    /// không khớp thì tìm bài tương ứng trên YouTube Music.
+    /// Spotify không có link audio: ưu tiên bản Deezer ĐÚNG là bài này (có thể FLAC lossless).
+    /// Không có bản khớp thì báo thất bại để `StreamResolver` tìm bản YouTube Music có chấm điểm —
+    /// không tự chọn bừa một bài khác dưới bìa và tên của bài đã bấm.
     func resolve(_ song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
-        deezerMatch(song: song, quality: quality) { [weak self] result in
-            switch result {
-            case .success(let info):
-                completion(.success(info))
-            case .failure:
-                self?.youtubeMatch(song: song, completion: completion)
-            }
-        }
+        deezerMatch(song: song, quality: quality, completion: completion)
     }
 
-    /// Tìm bài Deezer cùng tên/nghệ sĩ, độ dài lệch ≤ 12 giây.
+    /// Tìm bài Deezer khớp tên + nghệ sĩ + độ dài (cùng bộ chấm điểm với YouTube).
+    /// Trước đây chỉ chọn bài có độ dài gần nhất trong kết quả, không so tên → phát hẳn một bài khác.
     private func deezerMatch(song: Song, quality: AudioQuality,
                              completion: @escaping (Result<StreamInfo, Error>) -> Void) {
-        let want = LyricsService.seconds(song.duration)
         DeezerProvider.shared.search("\(song.artist) \(song.title)") { result in
             switch result {
             case .failure(let error):
                 completion(.failure(error))
             case .success(let candidates):
-                let best = candidates
-                    .filter { LyricsService.seconds($0.duration) > 0 }
-                    .min { abs(LyricsService.seconds($0.duration) - want) < abs(LyricsService.seconds($1.duration) - want) }
-                guard let match = best,
-                      want <= 0 || abs(LyricsService.seconds(match.duration) - want) <= 12 else {
+                guard let match = StreamResolver.bestMatch(song, in: candidates) else {
                     completion(.failure(UpdateError(L("Không tìm thấy bản Deezer khớp."))))
                     return
                 }
                 DeezerProvider.shared.resolve(match, quality: quality, completion: completion)
-            }
-        }
-    }
-
-    /// Tìm bài YouTube Music tương ứng rồi giải luồng như bài YouTube thường.
-    private func youtubeMatch(song: Song, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
-        InnerTube.shared.search("\(song.title) \(song.artist)") { result in
-            switch result {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let found):
-                guard let first = found.first else {
-                    completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
-                    return
-                }
-                InnerTube.shared.resolveStream(videoId: first.videoId, completion: completion)
             }
         }
     }
