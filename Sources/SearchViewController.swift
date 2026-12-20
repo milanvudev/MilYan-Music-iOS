@@ -300,7 +300,48 @@ final class SearchViewController: UIViewController, UITableViewDataSource, UITab
         let rawCompletion: (Result<[Song], Error>) -> Void = { result in
             DispatchQueue.main.async { completion(result) }
         }
-        InnerTube.shared.search(query, completion: rawCompletion)
+        switch AppSettings.searchSource {
+        case .youtube:
+            InnerTube.shared.search(query, completion: rawCompletion)
+        case .spotify:
+            SpotifyProvider.shared.search(query, completion: rawCompletion)
+        case .deezer:
+            searchDeezerWithYouTube(query, completion: rawCompletion)
+        case .tidal:
+            TidalProvider.shared.search(query, completion: rawCompletion)
+        }
+    }
+
+    /// Deezer làm nguồn chính nhưng catalog thiếu nhạc Việt/remix → gộp thêm kết quả
+    /// YouTube Music (chạy song song), khử trùng theo tên bài + nghệ sĩ.
+    private func searchDeezerWithYouTube(_ query: String,
+                                         completion: @escaping (Result<[Song], Error>) -> Void) {
+        DeezerProvider.shared.search(query) { [weak self] dzResult in
+            InnerTube.shared.search(query) { ytResult in
+                switch (dzResult, ytResult) {
+                case (.failure(let e), .failure):
+                    completion(.failure(e))
+                case (.success(let dz), .failure):
+                    completion(.success(dz))
+                case (.failure, .success(let yt)):
+                    completion(.success(yt))
+                case (.success(let dz), .success(let yt)):
+                    // Truy vấn tiếng Việt: YouTube có nhiều nhạc Việt/remix hơn Deezer → đứng trước.
+                    // Truy vấn khác: Deezer (metadata/ảnh đẹp, có lossless) đứng trước.
+                    let vietnamese = Self.looksVietnamese(query)
+                    let primary = vietnamese ? yt : dz
+                    let secondary = vietnamese ? dz : yt
+                    var seen = Set(primary.map { Self.dedupKey($0) })
+                    var all = primary
+                    for s in secondary where seen.insert(Self.dedupKey(s)).inserted { all.append(s) }
+                    completion(.success(all))
+                }
+            }
+        }
+    }
+
+    private static func dedupKey(_ s: Song) -> String {
+        (s.title + "|" + s.artist).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
     }
 
     /// Gõ tên bài tiếng Việt → dịch sang tiếng Trung rồi tìm bản gốc (vd "biển hoa" → 《》 của Jay Chou).

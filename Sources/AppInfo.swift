@@ -64,6 +64,20 @@ enum AppSettings {
         set { defaults.set(newValue.rawValue, forKey: "audio.quality") }
     }
 
+    /// Nguồn tìm kiếm/phát đang chọn trong tab Tìm kiếm.
+    /// Mặc định Deezer (api.deezer.com công khai, không cần đăng nhập).
+    /// Spotify Web API hiện bị chặn với tài khoản developer không Premium nên tự chuyển sang Deezer.
+    static var searchSource: MusicSourceKind {
+        get {
+            guard let raw = defaults.string(forKey: "search.source") else { return .deezer }
+            if raw == MusicSourceKind.spotify.rawValue {
+                defaults.set(MusicSourceKind.deezer.rawValue, forKey: "search.source")
+                return .deezer
+            }
+            return MusicSourceKind(rawValue: raw) ?? .deezer
+        }
+        set { defaults.set(newValue.rawValue, forKey: "search.source") }
+    }
 
     /// Dùng video MV làm nền màn hình đang phát (nếu bài có).
     /// Màu nhấn của app đổi theo ảnh bìa bài đang phát.
