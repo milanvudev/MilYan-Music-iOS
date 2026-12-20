@@ -220,7 +220,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
         case .equalizer:
             cell.textLabel?.text = L("Bộ chỉnh âm (EQ)")
-            cell.detailTextLabel?.text = EQManager.enabled ? EQManager.preset.name : L("Tắt")
+            cell.detailTextLabel?.text = EQManager.enabled ? EQManager.activePresetName : L("Tắt")
             cell.accessoryType = .disclosureIndicator
 
         case .language:

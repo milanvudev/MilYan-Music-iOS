@@ -602,7 +602,19 @@ enum EnglishStrings {
 "Tài khoản MilYan đăng nhập qua Supabase. 'Mở YouTube' giúp xác minh khi YouTube nghi bot.": "Your MilYan account signs in via Supabase. 'Open YouTube' helps verify when YouTube suspects a bot.",
 "Nhập lời TTML…": "Import TTML lyrics…",
 "Đã nạp lời TTML": "TTML lyrics loaded",
-"File không hợp lệ hoặc không có lời": "Invalid file or no lyrics found"
+"File không hợp lệ hoặc không có lời": "Invalid file or no lyrics found",
+"Bật bộ chỉnh âm": "Enable equalizer",
+"Preset": "Preset",
+"Lưu preset hiện tại": "Save current preset",
+"Preamp": "Preamp",
+"Đặt lại": "Reset",
+"Lưu preset": "Save preset",
+"Xóa preset": "Delete preset",
+"Xóa preset đã lưu…": "Delete saved preset…",
+"Đặt tên cho curve hiện tại (trùng tên sẽ ghi đè).": "Name the current curve (same name overwrites).",
+"Tên preset": "Preset name",
+"Tùy chỉnh": "Custom",
+"Chọn mẫu tai nghe": "Choose headphone model"
 }
 """#
 }
