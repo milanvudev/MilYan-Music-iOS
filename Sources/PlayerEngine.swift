@@ -54,6 +54,9 @@ final class PlayerEngine: NSObject {
     private var lastWatchTime: Double = -1
     private var recoveries = 0
     private var pendingSeek: Double = 0
+    /// true = app đang mở → không publish Now Playing (Dynamic Island trống);
+    /// chỉ khi ra nền mới set nowPlayingInfo để island tự bay lên.
+    private var inForeground = true
 
     private override init() {
         super.init()
@@ -64,6 +67,15 @@ final class PlayerEngine: NSObject {
                            name: AVAudioSession.interruptionNotification, object: nil)
         center.addObserver(self, selector: #selector(handleRouteChange(_:)),
                            name: AVAudioSession.routeChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(appDidEnterBackground),
+                           name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(appWillEnterForeground),
+                           name: UIApplication.willEnterForegroundNotification, object: nil)
+        // App có thể được hệ thống mở thẳng ở background (audio continuation)
+        // → đọc state thật 1 lần trên main thay vì mặc định foreground.
+        DispatchQueue.main.async { [weak self] in
+            self?.inForeground = UIApplication.shared.applicationState != .background
+        }
         restoreQueueIfNeeded()
     }
 
@@ -1039,7 +1051,9 @@ final class PlayerEngine: NSObject {
         if #available(iOS 18.0, *), let isrc = currentISRC {
             info[MPNowPlayingInfoPropertyInternationalStandardRecordingCode] = isrc
         }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        // Đang mở app → giấu Now Playing khỏi Dynamic Island; ra nền mới
+        // publish để island tự bay lên. Remote command vẫn hoạt động.
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = inForeground ? nil : info
         refreshISRC()
         AppleHaptics.checkAvailability(isrc: currentISRC)
         NotificationCenter.default.post(name: .appleHapticsStatusChanged, object: nil)
@@ -1059,6 +1073,18 @@ final class PlayerEngine: NSObject {
                 self.updateNowPlayingInfo()
             }
         }
+    }
+
+    @objc private func appDidEnterBackground() {
+        inForeground = false
+        // Publish lại Now Playing ngay khi ra nền → island hiện luôn,
+        // không cần chờ bài hát/tiến trình thay đổi.
+        updateNowPlayingInfo()
+    }
+
+    @objc private func appWillEnterForeground() {
+        inForeground = true
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
     @objc private func handleInterruption(_ notification: Notification) {
