@@ -38,6 +38,20 @@ private final class Impl {
             elapsed: elapsed,
             duration: duration,
             anchor: Date())
+        // Activity cũ còn sống (app bị kill lúc đang phát thì Live Activity
+        // vẫn tồn tại trên island) → nhận lại thay vì tạo cái thứ hai chồng
+        // lên; phần dư end ngay để island chỉ còn 1 layer.
+        if activity == nil {
+            let existing = Activity<MilYanActivityAttributes>.activities
+            activity = existing.first
+            for extra in existing.dropFirst() {
+                Task { await extra.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        // Activity tham chiếu đã bị hệ thống kết thúc → tạo mới.
+        if let act = activity, act.activityState == .ended || act.activityState == .dismissed {
+            activity = nil
+        }
         if activity == nil {
             activity = try? Activity.request(
                 attributes: MilYanActivityAttributes(),
