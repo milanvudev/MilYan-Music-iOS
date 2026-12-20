@@ -406,7 +406,7 @@ final class WaveLyricsView: UIView {
                                    target: n == 1 ? 0.6 : 1, blurImage: blurImage)
             rowHost.addSubview(row)
             rows.append(row)
-            if animated { row.playEnter(delay: n == 1 ? 0.4 : 0.25) }
+            if animated { row.playEnter(delay: n == 1 ? 0.15 : 0.05) }
             y += lineH
         }
     }
@@ -647,12 +647,12 @@ private final class WaveShadowWord: UIView {
         soft.alpha = 0
     }
 
-    /// Chờ 0.45s rồi hiện dần trong 1.5s, nhòe nhiều → nhòe nhẹ, không trượt.
+    /// Chờ 0.1s rồi hiện dần trong 1s, nhòe nhiều → nhòe nhẹ, không trượt.
     func playIn() {
         alpha = WaveShadowWord.level
         sharp.alpha = 0
         soft.alpha = 0
-        UIView.animateKeyframes(withDuration: 1.5, delay: 0.45, options: [.calculationModeLinear], animations: {
+        UIView.animateKeyframes(withDuration: 1.0, delay: 0.1, options: [.calculationModeLinear], animations: {
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.4) { self.soft.alpha = 1 }
             UIView.addKeyframe(withRelativeStartTime: 0.4, relativeDuration: 0.6) { self.soft.alpha = 0 }
             UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 1) { self.sharp.alpha = 1 }
@@ -701,13 +701,13 @@ private final class WaveLyricRow: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Vào cả khối (không tách chữ): phóng 1.4x, nghiêng -2.5°, nhòe → thu về thẳng, nét trong 1.3s.
+    /// Vào cả khối (không tách chữ): phóng 1.4x, nghiêng -2.5°, nhòe → thu về thẳng, nét trong 0.8s.
     func playEnter(delay: TimeInterval) {
         alpha = 0
         transform = CGAffineTransform(scaleX: 1.4, y: 1.4).rotated(by: -2.5 * .pi / 180)
         label.alpha = 0
         blurIV.alpha = 1
-        let a = UIViewPropertyAnimator(duration: 1.3, controlPoint1: CGPoint(x: 0.22, y: 1),
+        let a = UIViewPropertyAnimator(duration: 0.8, controlPoint1: CGPoint(x: 0.22, y: 1),
                                        controlPoint2: CGPoint(x: 0.36, y: 1)) { [weak self] in
             guard let self = self else { return }
             self.alpha = self.target
