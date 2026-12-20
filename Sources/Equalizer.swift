@@ -82,9 +82,9 @@ enum EQManager {
 
     /// Preset tự lưu khớp cả curve lẫn preamp.
     static func savedPreset(for bands: [Float], preamp: Float) -> (name: String, bands: [Float], preamp: Float)? {
-        return savedPresets.first {
-            abs($0.preamp - preamp) < 0.01 && $0.bands.indices.all { i in
-                abs($0.bands[i] - (i < bands.count ? bands[i] : 0)) < 0.01
+        return savedPresets.first { p in
+            abs(p.preamp - preamp) < 0.01 && p.bands.indices.allSatisfy { i in
+                abs(p.bands[i] - (i < bands.count ? bands[i] : 0)) < 0.01
             }
         }
     }
@@ -166,7 +166,7 @@ struct EQPreset {
     let preamp: Float
 
     func hasCurve(_ other: [Float]) -> Bool {
-        return bands.indices.all { i in abs(bands[i] - (i < other.count ? other[i] : 0)) < 0.01 }
+        return bands.indices.allSatisfy { i in abs(bands[i] - (i < other.count ? other[i] : 0)) < 0.01 }
     }
 }
 

@@ -33,7 +33,7 @@ final class EqualizerViewController: UIViewController {
         let v = UIView()
         v.backgroundColor = Theme.card
         v.layer.cornerRadius = 12
-        v.layer.cornerCurve = .continuous
+        if #available(iOS 13.0, *) { v.layer.cornerCurve = .continuous }
         return v
     }
 

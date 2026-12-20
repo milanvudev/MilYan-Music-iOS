@@ -55,7 +55,8 @@ final class EQCurveView: UIView {
     private func gainAt(y: CGFloat) -> Float {
         let r = plotRect
         let t = (r.midY - y) / (r.height / 2) * EQCurveView.rangeDb
-        return Float(t.rounded()).clamped(to: -EQCurveView.rangeDb...EQCurveView.rangeDb)
+        let clamped = max(-EQCurveView.rangeDb, min(EQCurveView.rangeDb, t))
+        return Float(clamped.rounded())
     }
 
     /// Curve với band gần vị trí chạm nhất (theo trục x) đặt về gain tại y đó.
@@ -144,7 +145,7 @@ final class EQCurveView: UIView {
         ctx.setLineWidth(3)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        ctx.addPath(curve)
+        ctx.addPath(curve.cgPath)
         ctx.strokePath()
 
         // Chấm tròn tại mỗi handle.
