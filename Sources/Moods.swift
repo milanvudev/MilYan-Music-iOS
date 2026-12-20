@@ -108,6 +108,25 @@ extension InnerTube {
     }
 }
 
+/// Gộp mọi nhóm mood thành danh sách phẳng (khử trùng browseId+params) — hàng chip chọn nhanh.
+extension Array where Element == MoodGroup {
+    func flattenedMoodEntries(limit: Int = 24) -> [MoodEntry] {
+        var seen = Set<String>()
+        var out: [MoodEntry] = []
+        for group in self {
+            for item in group.items {
+                let e = item.entry
+                let key = e.browseId + "|" + (e.params ?? "")
+                if seen.insert(key).inserted {
+                    out.append(e)
+                    if out.count >= limit { return out }
+                }
+            }
+        }
+        return out
+    }
+}
+
 /// Cache nhóm mood trong UserDefaults — vẽ ngay lần mở sau, refresh nền sau.
 enum MoodCache {
     private static let key = "moods.genres.v1"

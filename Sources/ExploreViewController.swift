@@ -150,11 +150,22 @@ final class ExploreFeed {
 /// Tab "Khám phá": toàn bộ nhạc khám phá — kệ gợi ý của HomeFeed (Vì bạn nghe, Hot TikTok,
 /// charts, thể loại) + kệ riêng của ExploreFeed (BXH VN/toàn cầu + 19 thể loại), gộp khử trùng.
 final class ExploreViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private enum Section {
+        /// Hàng chip tâm trạng chọn nhanh — đầu trang Khám phá.
+        case moodChips
+        /// Kệ thẻ mood/thể loại (dùng chung cache với trang chủ).
+        case moodGroup(MoodGroup)
+        case shelf(Shelf)
+    }
+
     private let tableView = UITableView(frame: .zero, style: .grouped)
     private let statusLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: Theme.spinnerStyle())
+    private var moodGroups: [MoodGroup] = []
+    private var moodsRequested = false
+    private var sections: [Section] = []
 
-    /// Gộp kệ từ cả hai feed, bỏ trùng tiêu đề (feed cá nhân lên trước).
+    /// Gộp kệ từ cả hai feed, bỏ trùng tiêu đề (feed cá nhân lên trước), mood lên đầu.
     private var allShelves: [Shelf] {
         var seen = Set<String>()
         var out: [Shelf] = []
@@ -163,6 +174,14 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
             out.append(shelf)
         }
         return out
+    }
+
+    private func rebuildSections() {
+        var list: [Section] = []
+        if !moodGroups.flattenedMoodEntries().isEmpty { list.append(.moodChips) }
+        for g in moodGroups.prefix(3) { list.append(.moodGroup(g)) }
+        for shelf in allShelves { list.append(.shelf(shelf)) }
+        sections = list
     }
 
     override func viewDidLoad() {
@@ -175,6 +194,8 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ShelfCell.self, forCellReuseIdentifier: ShelfCell.reuseId)
+        tableView.register(MoodChipsCell.self, forCellReuseIdentifier: MoodChipsCell.reuseId)
+        tableView.register(MoodShelfCell.self, forCellReuseIdentifier: MoodShelfCell.reuseId)
         tableView.separatorStyle = .none
         tableView.allowsSelection = false
         tableView.tableFooterView = UIView()
@@ -206,11 +227,31 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
             spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             spinner.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -12)
         ])
+        // Mood & thể loại: cache chung với trang chủ; trống thì tải một lần.
+        moodGroups = MoodCache.load()
+        rebuildSections()
+        loadMoods()
         load(force: false)
         // HomeFeed cũng nạp ở đây (cache chung theo ngày) để tab Khám phá đủ nội dung
         // kể cả khi người dùng chưa từng mở tab Trang chủ.
         HomeFeed.shared.load(force: false) { [weak self] in
+            self?.rebuildSections()
             self?.tableView.reloadData()
+        }
+    }
+
+    /// Mood dùng chung cache UserDefaults với trang chủ — chỉ gọi mạng khi cache trống.
+    private func loadMoods() {
+        guard !moodsRequested, moodGroups.isEmpty else { return }
+        moodsRequested = true
+        InnerTube.shared.moodsAndGenres { [weak self] result in
+            guard let self = self, case .success(let groups) = result else { return }
+            MoodCache.save(groups)
+            self.moodGroups = groups
+            self.rebuildSections()
+            if !self.tableView.isDragging && !self.tableView.isDecelerating {
+                self.tableView.reloadData()
+            }
         }
     }
 
@@ -229,6 +270,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
             guard let self = self else { return }
             self.tableView.refreshControl?.endRefreshing()
             self.spinner.stopAnimating()
+            self.rebuildSections()
             self.tableView.reloadData()
             if self.allShelves.isEmpty {
                 let feed = ExploreFeed.shared
@@ -246,7 +288,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     // MARK: - Bảng
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return allShelves.count
+        return sections.count
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
@@ -254,11 +296,21 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return SongCardCell.size.height + 8
+        switch sections[indexPath.section] {
+        case .moodChips:
+            return MoodChipCell.height + 14
+        case .moodGroup:
+            return MoodCardCell.size.height + 14
+        case .shelf:
+            return SongCardCell.size.height + 8
+        }
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return 48
+        switch sections[section] {
+        case .moodChips: return 0.01
+        case .moodGroup, .shelf: return 48
+        }
     }
 
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
@@ -266,12 +318,18 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let title: String
+        switch sections[section] {
+        case .moodChips: return UIView()
+        case .moodGroup(let g): title = g.title.isEmpty ? L("Tâm trạng & thể loại") : g.title
+        case .shelf(let s): title = s.title
+        }
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
         label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
-        label.text = allShelves[section].title
+        label.text = title
         label.frame = CGRect(x: 16, y: 12, width: tableView.bounds.width - 32, height: 28)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
@@ -279,12 +337,34 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
-        let shelf = allShelves[indexPath.section]
-        cell.configure(songs: shelf.songs)
-        cell.onSelect = { index in
-            PlayerEngine.shared.play(queue: shelf.songs, index: index)
+        switch sections[indexPath.section] {
+        case .moodChips:
+            let cell = tableView.dequeueReusableCell(withIdentifier: MoodChipsCell.reuseId, for: indexPath) as! MoodChipsCell
+            cell.configure(items: moodGroups.flattenedMoodEntries())
+            cell.onSelect = { [weak self] entry in
+                guard let self = self else { return }
+                self.navigationController?.pushViewController(
+                    MoodViewController(title: entry.title, browseId: entry.browseId, params: entry.params),
+                    animated: true)
+            }
+            return cell
+        case .moodGroup(let group):
+            let cell = tableView.dequeueReusableCell(withIdentifier: MoodShelfCell.reuseId, for: indexPath) as! MoodShelfCell
+            cell.configure(items: group.items.map { $0.entry })
+            cell.onSelect = { [weak self] entry in
+                guard let self = self else { return }
+                self.navigationController?.pushViewController(
+                    MoodViewController(title: entry.title, browseId: entry.browseId, params: entry.params),
+                    animated: true)
+            }
+            return cell
+        case .shelf(let shelf):
+            let cell = tableView.dequeueReusableCell(withIdentifier: ShelfCell.reuseId, for: indexPath) as! ShelfCell
+            cell.configure(songs: shelf.songs)
+            cell.onSelect = { index in
+                PlayerEngine.shared.play(queue: shelf.songs, index: index)
+            }
+            return cell
         }
-        return cell
     }
 }

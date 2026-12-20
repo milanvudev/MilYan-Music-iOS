@@ -790,19 +790,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     /// Gộp mọi nhóm mood thành danh sách chip phẳng (khử trùng browseId+params), tối đa 24.
     private func moodChipItems() -> [MoodEntry] {
-        var seen = Set<String>()
-        var out: [MoodEntry] = []
-        for group in moodGroups {
-            for item in group.items {
-                let e = item.entry
-                let key = e.browseId + "|" + (e.params ?? "")
-                if seen.insert(key).inserted {
-                    out.append(e)
-                    if out.count >= 24 { return out }
-                }
-            }
-        }
-        return out
+        return moodGroups.flattenedMoodEntries()
     }
 
     /// Tâm trạng & thể loại — cùng endpoint SimpMusic dùng (FEmusic_moods_and_genres).
