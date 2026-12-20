@@ -19,6 +19,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case theme
         case googleAccount
         case ytMusic
+        case musicSources
         case equalizer
         case musicHaptics
         case translateLang
@@ -195,7 +196,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: nil,
-                    rows: [.crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
+                    rows: [.musicSources, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
@@ -266,6 +267,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             control.addTarget(self, action: #selector(themeChanged(_:)), for: .valueChanged)
             cell.accessoryView = control
             cell.selectionStyle = .none
+
+        case .musicSources:
+            cell.textLabel?.text = L("Nguồn nhạc")
+            cell.detailTextLabel?.text = musicSourcesSummary()
+            cell.accessoryType = .disclosureIndicator
 
         case .musicHaptics:
             cell.textLabel?.text = L("Cảm ứng nhạc")
@@ -384,6 +390,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             present(vc, animated: true)
         case .ytMusic:
             navigationController?.pushViewController(YouTubeMusicSettingsViewController(), animated: true)
+        case .musicSources:
+            navigationController?.pushViewController(MusicSourcesViewController(), animated: true)
         case .equalizer:
             navigationController?.pushViewController(EqualizerViewController(), animated: true)
         case .musicHaptics:
@@ -611,10 +619,19 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .recap: return ("calendar", .systemRed)
         case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
         case .ytMusic: return ("music.note", .systemRed)
+        case .musicSources: return ("music.note.list", .systemRed)
         case .credits: return ("info.circle", .systemGray)
         case .version: return ("tag", .systemGray)
         case .info: return nil
         }
+    }
+
+    private func musicSourcesSummary() -> String {
+        var parts: [String] = []
+        parts.append(L(AppSettings.searchSource.title))
+        parts.append(DeezerProvider.shared.isLinked ? L("Deezer HiFi ✓") : "Deezer")
+        parts.append(TidalProvider.shared.isConfigured ? L("Tidal ✓") : L("Tidal chưa cấu hình"))
+        return parts.joined(separator: " · ")
     }
 
     /// Công tắc chung của cảm ứng nhạc (rung theo nhịp bài hát).
