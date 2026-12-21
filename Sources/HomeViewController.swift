@@ -494,26 +494,26 @@ final class HeroView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = 26
+        layer.cornerRadius = 16
         clipsToBounds = true
         backgroundColor = Theme.card
-        // Viền mảnh 0.5pt + bóng mềm của mockup — nổi nhẹ trên nền #F1F2F6.
+        // Viền hairline mảnh — editorial: tách bằng đường kẻ, không bằng bóng đổ.
         layer.borderWidth = 0.5
         layer.borderColor = (Theme.isDark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.05)).cgColor
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = Theme.isDark ? 0.28 : 0.06
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 6)
+        layer.shadowOpacity = Theme.isDark ? 0.22 : 0.04
+        layer.shadowRadius = 12
+        layer.shadowOffset = CGSize(width: 0, height: 4)
 
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = 16
+        art.layer.cornerRadius = 10
         art.backgroundColor = Theme.placeholder
         addSubview(art)
 
         kickerLabel.font = Theme.semibold(12)
         kickerLabel.textColor = Theme.accent
-        titleLabel.font = Theme.semibold(17)
+        titleLabel.font = Theme.bold(18)
         titleLabel.textColor = Theme.primaryText
         titleLabel.numberOfLines = 2
         artistLabel.font = Theme.regular(15)
@@ -528,7 +528,7 @@ final class HeroView: UIView {
         playButton.setTitleColor(UIColor.white, for: .normal)
         playButton.titleLabel?.font = Theme.semibold(15)
         playButton.backgroundColor = Theme.accent
-        playButton.layer.cornerRadius = 18
+        playButton.layer.cornerRadius = 10
         playButton.addTarget(self, action: #selector(playTapped), for: .touchUpInside)
         addSubview(playButton)
 
@@ -579,11 +579,11 @@ final class HeroView: UIView {
         artistLabel.frame = CGRect(x: tx, y: 86, width: tw, height: 20)
         let playW: CGFloat = 96
         playButton.frame = CGRect(x: tx, y: bounds.height - 16 - 36, width: playW, height: 36)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 26).cgPath
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 16).cgPath
     }
 
     func configure(song: Song, kicker: String) {
-        kickerLabel.text = kicker.uppercased()
+        kickerLabel.text = kicker
         titleLabel.text = song.title
         artistLabel.text = song.artist
         setNeedsLayout()
@@ -707,7 +707,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 56))
         let card = UIView()
         card.backgroundColor = Theme.chip
-        card.layer.cornerRadius = 22
+        card.layer.cornerRadius = 12
         card.frame = CGRect(x: 24, y: 6, width: 272, height: 44)
         card.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin]
         footer.addSubview(card)
