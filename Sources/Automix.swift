@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import AVFAudio
 
 // MARK: - TrackStructure (port từ SimpMusic TrackStructure.kt)
 
@@ -585,7 +586,7 @@ final class AutoMixEngine {
         pcm.reserveCapacity(TrackStructureAnalyzer.sampleRate * 60 * 4)
         let limit = TrackStructureAnalyzer.sampleRate * 60 * 15
         while pcm.count < limit, file.framePosition < file.length {
-            guard (try? file.read(into: buffer)) == true, buffer.frameLength > 0,
+            guard (try? file.read(into: buffer)) != nil, buffer.frameLength > 0,
                   let channelData = buffer.floatChannelData else { break }
             let n = Int(buffer.frameLength)
             var mono = [Float](repeating: 0, count: n)
