@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import AVFAudio
 
 // MARK: - TrackStructure (port từ SimpMusic TrackStructure.kt)
 
@@ -577,8 +576,9 @@ final class AutoMixEngine {
             tempFile = dest
             fileURL = dest
         }
-        guard let file = try? AVAudioFile(forReading: fileURL),
-              let format = file.processingFormat as? AVAudioPCMFormat else { return nil }
+        guard let file = try? AVAudioFile(forReading: fileURL) else { return nil }
+        let format = file.processingFormat
+        guard format.commonFormat == .pcmFormatFloat32 else { return nil }
         let channels = max(1, Int(format.channelCount))
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { return nil }
         var resampler: MonoResampler?
