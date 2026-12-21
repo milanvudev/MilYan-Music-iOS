@@ -479,6 +479,13 @@ final class AutoMixEngine {
         return structures[videoId]
     }
 
+    /// Số bài đã đo được structure — panel cài đặt hiển thị để biết AutoMix có chạy không.
+    var measuredCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        loadStoreIfNeeded()
+        return structures.count
+    }
+
     /// Plan cho cặp (bài đang phát → bài kế), nil khi chưa đo đủ 2 bên hoặc cặp không có plan.
     func transitionPlan(current: String, next: String) -> TransitionPlan? {
         lock.lock(); defer { lock.unlock() }
@@ -500,7 +507,9 @@ final class AutoMixEngine {
     /// expectedSeconds: độ dài bài theo metadata — decode thiếu hơn ~10% nghĩa là stream bị cắt,
     /// structure đo được sẽ sai musicEnd nên bị loại.
     func measure(videoId: String, url: URL?, headers: [String: String]?, stream: StreamInfo?, loader: ChunkedLoader? = nil, expectedSeconds: Double = 0) {
-        guard !videoId.isEmpty, AutomixSettings.enabled, CrossfadeSettings.enabled else { return }
+        // Automix độc lập với cài đặt crossfade thường (giống SimpMusic):
+        // bài nào cũng cần structure để plan chuyển bài, kể cả khi crossfade đang Tắt.
+        guard !videoId.isEmpty, AutomixSettings.enabled else { return }
         lock.lock()
         loadStoreIfNeeded()
         if structures[videoId] != nil || inflight.contains(videoId) || pending.contains(where: { $0.videoId == videoId }) { lock.unlock(); return }
@@ -567,6 +576,8 @@ final class AutoMixEngine {
                     remote = stream.url
                 }
                 reqHeaders["User-Agent"] = stream.userAgent
+                reqHeaders["Accept"] = "*/*"
+                reqHeaders["Accept-Language"] = "en-US,en;q=0.9"
                 reqHeaders["Referer"] = "https://www.youtube.com/"
                 reqHeaders["Origin"] = "https://www.youtube.com"
                 ext = Self.extForMime(stream.mimeType)

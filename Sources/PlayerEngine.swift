@@ -675,7 +675,9 @@ final class PlayerEngine: NSObject {
         }
         if isPlaying, !isLoading, duration > 0, seconds.isFinite, CrossfadeSettings.effectiveSeconds >= 0 {
             let remaining = duration - seconds
-            if remaining <= 45 { prepareNextIfNeeded() }
+            // Automix fade dài tới 45s + structure bài kế cần thời gian đo:
+            // prepare sớm 75s để plan kịp sẵn đúng điểm bắt đầu.
+            if remaining <= 75 { prepareNextIfNeeded() }
             automixWaiting = false
             if tryAutoMixTransition(seconds: seconds) { return }
             let fade = Double(CrossfadeSettings.effectiveSeconds)
@@ -796,7 +798,8 @@ final class PlayerEngine: NSObject {
     /// Trả true khi đã chuyển bài; bật `automixWaiting` để chặn trigger cũ kích hoạt sớm.
     @discardableResult
     private func tryAutoMixTransition(seconds: Double) -> Bool {
-        guard AutomixSettings.enabled, CrossfadeSettings.enabled,
+        // Automix độc lập với crossfade thường: chỉ cần toggle Automix bật.
+        guard AutomixSettings.enabled,
               repeatMode != .one, outgoing == nil, duration >= 20,
               let ni = nextIndexForAdvance(), ni != index,
               let pr = prepared, pr.ready, queue[ni].videoId == pr.song.videoId,
