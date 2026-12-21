@@ -82,10 +82,10 @@ final class CrossfadePanel: UIView {
         autoTitle.text = L("Automix")
         autoTitle.font = RoundedFont.font(15, index: 5)
         autoTitle.textColor = Theme.primaryText
-        autoDetail.text = L("Tự chọn điểm chuyển theo nhịp và cấu trúc bài hát")
+        autoDetail.text = L("Tự hoà theo nhịp & cấu trúc bài hát")
         autoDetail.font = RoundedFont.font(12, index: 2)
         autoDetail.textColor = Theme.secondaryText
-        autoDetail.numberOfLines = 0
+        autoDetail.numberOfLines = 1
         autoText.axis = .vertical
         autoText.spacing = 2
         autoText.alignment = .leading

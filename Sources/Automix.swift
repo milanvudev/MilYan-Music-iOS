@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import AudioToolbox
 
 // MARK: - TrackStructure (port từ SimpMusic TrackStructure.kt)
 
@@ -531,7 +530,7 @@ final class AutoMixEngine {
         attempts[job.videoId] = (attempts[job.videoId] ?? 0) + 1
         retryAt[job.videoId] = Date().addingTimeInterval(Self.retryInterval)
         lock.unlock()
-        let pcm = decodePCM(url: job.url, headers: job.headers, stream: job.stream, loader: job.loader, expectedSeconds: job.expected)
+        let pcm = decodePCM(url: job.url, headers: job.headers, stream: job.stream, expectedSeconds: job.expected)
         guard let pcm = pcm, let structure = TrackStructureAnalyzer.analyze(pcm: pcm) else {
             lock.lock(); inflight.remove(job.videoId); lock.unlock()
             return
@@ -546,56 +545,70 @@ final class AutoMixEngine {
     // MARK: - Decode → PCM 8 kHz mono Int16
 
     /// Giải toàn bộ audio của asset về PCM mono 8 kHz. Tối đa ~15 phút.
-    private func decodePCM(url: URL?, headers: [String: String]?, stream: StreamInfo?, loader: ChunkedLoader?, expectedSeconds: Double) -> [Int16]? {
-        let asset: AVAsset?
-        var keepAlive: AnyObject?
-        if let loader = loader {
-            let a = AVURLAsset(url: loader.assetURL)
-            a.resourceLoader.setDelegate(loader, queue: loader.delegateQueue)
-            asset = a
-            keepAlive = loader
-        } else if let stream = stream, let l = ChunkedLoader(stream: stream) {
-            let a = AVURLAsset(url: l.assetURL)
-            a.resourceLoader.setDelegate(l, queue: l.delegateQueue)
-            asset = a
-            keepAlive = l
-        } else if let url = url {
-            var options: [String: Any]? = nil
-            if let headers = headers { options = ["AVURLAssetHTTPHeaderFieldsKey": headers] }
-            asset = AVURLAsset(url: url, options: options)
+    /// File remote được tải nguyên về temp rồi đọc bằng AVAudioFile — tránh
+    /// AVAssetReader + resource loader tuỳ biến: copyNextSampleBuffer ném
+    /// NSException (SIGABRT) khi stream lỗi, không catch được từ Swift.
+    private func decodePCM(url: URL?, headers: [String: String]?, stream: StreamInfo?, expectedSeconds: Double) -> [Int16]? {
+        var tempFile: URL?
+        defer { if let t = tempFile { try? FileManager.default.removeItem(at: t) } }
+        let fileURL: URL
+        if let url = url, url.isFileURL {
+            fileURL = url
         } else {
-            asset = nil
+            var remote = url
+            var reqHeaders = headers ?? [:]
+            var ext = "audio"
+            if let stream = stream {
+                // URL stream có thể kèm param range → GET thường chỉ về 1 phần file.
+                if var comps = URLComponents(url: stream.url, resolvingAgainstBaseURL: false) {
+                    comps.queryItems = (comps.queryItems ?? []).filter { $0.name != "range" }
+                    remote = comps.url ?? stream.url
+                } else {
+                    remote = stream.url
+                }
+                reqHeaders["User-Agent"] = stream.userAgent
+                reqHeaders["Referer"] = "https://www.youtube.com/"
+                reqHeaders["Origin"] = "https://www.youtube.com"
+                ext = Self.extForMime(stream.mimeType)
+            }
+            guard let remote = remote,
+                  let dest = Self.downloadToTemp(remote, headers: reqHeaders, ext: ext) else { return nil }
+            tempFile = dest
+            fileURL = dest
         }
-        defer { _ = keepAlive }
-        guard let asset = asset,
-              let track = asset.tracks(withMediaType: .audio).first,
-              let reader = try? AVAssetReader(asset: asset) else { return nil }
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false,
-        ])
-        guard reader.canAdd(output) else { return nil }
-        reader.add(output)
-        guard reader.startReading() else { return nil }
+        guard let file = try? AVAudioFile(forReading: fileURL),
+              let format = file.processingFormat as? AVAudioPCMFormat else { return nil }
+        let channels = max(1, Int(format.channelCount))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { return nil }
         var resampler: MonoResampler?
         var pcm = [Int16]()
         pcm.reserveCapacity(TrackStructureAnalyzer.sampleRate * 60 * 4)
         let limit = TrackStructureAnalyzer.sampleRate * 60 * 15
-        while pcm.count < limit {
-            guard let sb = output.copyNextSampleBuffer() else { break }
-            // Buffer lạ (format khác thường) thì bỏ qua, không bỏ cả bài.
-            guard let mono = Self.monoSamples(from: sb) else { continue }
-            if resampler == nil {
-                resampler = MonoResampler(inputRate: mono.rate)
+        while pcm.count < limit, file.framePosition < file.length {
+            guard (try? file.read(into: buffer)) == true, buffer.frameLength > 0,
+                  let channelData = buffer.floatChannelData else { break }
+            let n = Int(buffer.frameLength)
+            var mono = [Float](repeating: 0, count: n)
+            if format.isInterleaved {
+                let data = channelData[0]
+                for i in 0..<n {
+                    var s: Float = 0
+                    for c in 0..<channels { s += data[i * channels + c] }
+                    mono[i] = s / Float(channels)
+                }
+            } else {
+                for c in 0..<channels {
+                    let d = channelData[c]
+                    for i in 0..<n { mono[i] += d[i] }
+                }
+                for i in 0..<n { mono[i] /= Float(channels) }
             }
-            pcm.append(contentsOf: resampler!.push(mono.samples))
+            if resampler == nil { resampler = MonoResampler(inputRate: format.sampleRate) }
+            pcm.append(contentsOf: resampler!.push(mono))
             if pcm.count > limit { pcm.removeLast(pcm.count - limit) }
         }
         // Bài dài hơn cap: musicEnd sẽ rơi giữa bài → structure sai, bỏ không đo.
-        let truncated = pcm.count >= limit && output.copyNextSampleBuffer() != nil
-        reader.cancelReading()
-        if truncated { return nil }
+        if pcm.count >= limit, file.framePosition < file.length { return nil }
         if let r = resampler { pcm.append(contentsOf: r.finish()) }
         let seconds = Double(pcm.count) / Double(TrackStructureAnalyzer.sampleRate)
         if seconds < 30 { return nil }
@@ -604,83 +617,40 @@ final class AutoMixEngine {
         return pcm
     }
 
-    /// Trộn mọi kênh của một sample buffer về mono Float tại sample rate gốc.
-    private static func monoSamples(from sb: CMSampleBuffer) -> (samples: [Float], rate: Double)? {
-        guard let formatDesc = CMSampleBufferGetFormatDescription(sb),
-              let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(formatDesc) else { return nil }
-        let asbd = asbdPtr.pointee
-        let frames = Int(CMSampleBufferGetNumSamples(sb))
-        guard frames > 0 else { return nil }
-        var size = 0
-        var blockQuery: CMBlockBuffer?
-        guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sb, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
-            blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: 0, blockBufferOut: &blockQuery) == noErr, size > 0 else { return nil }
-        let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<AudioBufferList>.alignment)
-        defer { raw.deallocate() }
-        var blockOut: CMBlockBuffer?
-        guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-            sb, bufferListSizeNeededOut: nil,
-            bufferListOut: raw.assumingMemoryBound(to: AudioBufferList.self),
-            bufferListSize: size,
-            blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: 0, blockBufferOut: &blockOut) == noErr else { return nil }
-        // mData trỏ vào block buffer — phải giữ nó sống tới khi đọc xong.
-        return withExtendedLifetime((blockQuery, blockOut)) {
-            Self.parseAudioBuffers(raw: raw, asbd: asbd, frames: frames)
+    /// Tải nguyên file audio về temp (đo structure chạy 1 lần/bài nên tải full chấp nhận được).
+    private static func downloadToTemp(_ url: URL, headers: [String: String]?, ext: String) -> URL? {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 60
+        for (k, v) in headers ?? [:] { req.setValue(v, forHTTPHeaderField: k) }
+        let sem = DispatchSemaphore(value: 0)
+        var result: URL?
+        URLSession.shared.downloadTask(with: req) { tmp, response, error in
+            defer { sem.signal() }
+            guard error == nil, let tmp = tmp,
+                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return }
+            // Quá lớn (video/stream lạ) thì bỏ — đo structure không cần file khổng lồ.
+            if http.expectedContentLength > 60 * 1024 * 1024 { return }
+            let dest = FileManager.default.temporaryDirectory
+                .appendingPathComponent("automix-\(UUID().uuidString).\(ext)")
+            try? FileManager.default.moveItem(at: tmp, to: dest)
+            result = dest
+        }.resume()
+        sem.wait()
+        return result
+    }
+
+    private static func extForMime(_ mime: String) -> String {
+        switch mime.lowercased() {
+        case let m where m.contains("mp4") || m.contains("aac") || m.contains("m4a"): return "m4a"
+        case let m where m.contains("webm"): return "webm"
+        case let m where m.contains("flac"): return "flac"
+        case let m where m.contains("mpeg") || m.contains("mp3"): return "mp3"
+        case let m where m.contains("ogg"): return "ogg"
+        case let m where m.contains("wav"): return "wav"
+        default: return "audio"
         }
     }
 
-    /// Parse AudioBufferList thành mono Float. `raw` phải trỏ tới buffer do
-    /// CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer điền vào.
-    private static func parseAudioBuffers(raw: UnsafeMutableRawPointer,
-                                          asbd: AudioStreamBasicDescription,
-                                          frames: Int) -> (samples: [Float], rate: Double)? {
-        let channels = max(1, Int(asbd.mChannelsPerFrame))
-        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
-        let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
-        let nonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
-        let bits = Int(asbd.mBitsPerChannel)
-        guard (isFloat && bits == 32) || (!isFloat && (bits == 16 || bits == 32)) else { return nil }
-        let bytesPer = isFloat ? 4 : (bits / 8)
-
-        func sample(_ data: UnsafeMutableRawPointer, _ i: Int) -> Float {
-            // loadUnaligned: mData của CMSampleBuffer không đảm bảo canh đúng byte.
-            if isFloat {
-                return data.loadUnaligned(fromByteOffset: i * 4, as: Float.self)
-            }
-            if bits == 16 {
-                return Float(Int16(bitPattern: UInt16(data.loadUnaligned(fromByteOffset: i * 2, as: UInt16.self)))) / 32768
-            }
-            return Float(Int32(bitPattern: UInt32(data.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))) / 2147483648
-        }
-
-        var mono = [Float](repeating: 0, count: frames)
-        if nonInterleaved {
-            // Mỗi AudioBuffer là một kênh, chứa `frames` giá trị liên tiếp.
-            for ch in 0..<min(channels, list.count) {
-                let buf = list[ch]
-                guard let data = buf.mData else { continue }
-                let count = Int(buf.mDataByteSize) / bytesPer
-                for f in 0..<min(frames, count) { mono[f] += sample(data, f) }
-            }
-        } else {
-            // Interleaved: các buffer chứa liên tiếp stream frame*channels đan xen.
-            var element = 0
-            for buf in list {
-                let count = Int(buf.mDataByteSize) / bytesPer
-                defer { element += count }
-                guard let data = buf.mData else { continue }
-                for v in 0..<count {
-                    let f = (element + v) / channels
-                    if f < frames { mono[f] += sample(data, v) }
-                }
-            }
-        }
-        for i in mono.indices { mono[i] /= Float(channels) }
-        return (mono, asbd.mSampleRate)
-    }
 
     // MARK: - Công thức độ dài fade (port IosAutoMix.kt)
 
