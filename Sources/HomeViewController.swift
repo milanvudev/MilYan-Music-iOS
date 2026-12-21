@@ -16,7 +16,7 @@ final class SongCardCell: UICollectionViewCell {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : 14)
+        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : Theme.Radius.card)
         art.backgroundColor = Theme.placeholder
         contentView.addSubview(art)
         titleLabel.font = UIStyle.appleMusic ? Theme.semibold(15) : Theme.bold(14)
@@ -329,7 +329,7 @@ final class PlaylistCardCell: UICollectionViewCell {
         art.translatesAutoresizingMaskIntoConstraints = false
         art.contentMode = .scaleAspectFill
         art.clipsToBounds = true
-        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : 14)
+        art.layer.cornerRadius = UIStyle.appleMusic ? Theme.Radius.card : (Mat.active ? 24 : Theme.Radius.card)
         art.backgroundColor = Theme.placeholder
         plus.tintColor = Theme.secondaryText
         plus.contentMode = .scaleAspectFit
@@ -1059,7 +1059,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return 48
+        return 56
     }
 
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
@@ -1080,10 +1080,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
-        label.font = Theme.bold(20)
+        label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
         label.text = title
-        label.frame = CGRect(x: 20, y: 10, width: tableView.bounds.width - 40 - (isHistory ? 56 : 0), height: 28)
+        label.frame = CGRect(x: 20, y: 12, width: tableView.bounds.width - 40 - (isHistory ? 56 : 0), height: 30)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
         if isHistory {

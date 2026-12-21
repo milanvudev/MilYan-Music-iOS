@@ -1,29 +1,20 @@
 import UIKit
 
-/// Thẻ mood/thể loại trong kệ ngang trang chủ: thẻ bo góc tô gradient theo
-/// màu YouTube trả về, chữ trắng đậm — gần chất SimpMusic nhưng bo rộng +
-/// gradient chéo để khác biệt.
+/// Thẻ mood/thể loại editorial: khối màu phẳng (không gradient, không bóng),
+/// bo góc nhỏ, chữ trắng đậm — màu YouTube làm điểm nhấn duy nhất của tile.
 final class MoodCardCell: UICollectionViewCell {
     static let reuseId = "MoodCardCell"
     static let size = CGSize(width: 148, height: 62)
 
-    private let gradient = CAGradientLayer()
     private let titleLabel = UILabel()
     private var entry: MoodEntry?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        gradient.cornerRadius = 16
-        gradient.startPoint = CGPoint(x: 0, y: 0)
-        gradient.endPoint = CGPoint(x: 1, y: 1)
-        layer.addSublayer(gradient)
-        layer.cornerRadius = 16
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.18
-        layer.shadowRadius = 6
-        layer.shadowOffset = CGSize(width: 0, height: 3)
+        layer.cornerRadius = 10
+        layer.masksToBounds = true
 
-        titleLabel.font = Theme.bold(15)
+        titleLabel.font = Theme.bold(16)
         titleLabel.textColor = .white
         titleLabel.numberOfLines = 2
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -37,20 +28,14 @@ final class MoodCardCell: UICollectionViewCell {
 
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        gradient.frame = bounds
-    }
-
     func configure(entry: MoodEntry) {
         self.entry = entry
         titleLabel.text = entry.title
-        let base = entry.uiColor
-        // Gradient chéo: màu gốc → đậm hơn ~30% (khác style màu phẳng của SimpMusic).
+        // Làm đậm màu gốc ~18% để chữ trắng đủ tương phản trên mọi tone YouTube trả về.
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        base.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        let dark = UIColor(hue: h, saturation: min(s * 1.15, 1), brightness: max(b * 0.72, 0.25), alpha: 1)
-        gradient.colors = [base.cgColor, dark.cgColor]
+        entry.uiColor.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        contentView.backgroundColor = UIColor(hue: h, saturation: min(s * 1.1, 1),
+                                               brightness: max(b * 0.82, 0.3), alpha: 1)
     }
 }
 
@@ -306,10 +291,10 @@ final class MoodViewController: UIViewController, UITableViewDataSource, UITable
         let container = UIView()
         container.backgroundColor = Theme.background
         let label = UILabel()
-        label.font = Theme.bold(20)
+        label.font = UIStyle.appleMusic ? Theme.bold(20) : Theme.heavy(22)
         label.textColor = Theme.primaryText
         label.text = shelf.title
-        label.frame = CGRect(x: 20, y: 10, width: tableView.bounds.width - 120, height: 28)
+        label.frame = CGRect(x: 20, y: 12, width: tableView.bounds.width - 120, height: 30)
         label.autoresizingMask = [.flexibleWidth]
         container.addSubview(label)
         let more = UIButton(type: .system)
@@ -324,7 +309,7 @@ final class MoodViewController: UIViewController, UITableViewDataSource, UITable
         return container
     }
 
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { return 48 }
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { return 56 }
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { return 0.01 }
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { return UIView() }
 
