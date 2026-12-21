@@ -622,6 +622,20 @@ final class PlayerEngine: NSObject {
             BeatDetector.shared.flush()
             BeatDetector.shared.loadSong(currentSong?.videoId)
             BeatDetector.shared.anchor(position: pendingSeek > 1 ? pendingSeek : 0)
+            // AutoMix (port SimpMusic): đo cấu trúc bài trong nền để đặt điểm hoà âm.
+            if let song = currentSong {
+                if isLocal {
+                    AutoMixEngine.shared.measure(song.videoId,
+                                                 url: Library.shared.localURL(for: song.videoId),
+                                                 headers: nil, stream: nil, loader: nil,
+                                                 expectedSeconds: duration)
+                } else if let info = streamInfo {
+                    AutoMixEngine.shared.measure(song.videoId, url: info.url,
+                                                 headers: ["User-Agent": info.userAgent],
+                                                 stream: info, loader: nil,
+                                                 expectedSeconds: duration)
+                }
+            }
             pendingFadeAt = nil
             refreshReverb()
             MusicHapticsSettings.refresh()
@@ -662,10 +676,12 @@ final class PlayerEngine: NSObject {
         if isPlaying, !isLoading, duration > 0, seconds.isFinite, CrossfadeSettings.effectiveSeconds >= 0 {
             let remaining = duration - seconds
             if remaining <= 45 { prepareNextIfNeeded() }
+            automixWaiting = false
+            if tryAutoMixTransition(seconds: seconds) { return }
             let fade = Double(CrossfadeSettings.effectiveSeconds)
             // Đã hẹn hoà âm vào một beat (xem armFade): tới giờ beat thì vào,
             // quá hạn thì vào luôn — độ dài co theo thời gian còn lại.
-            if let at = pendingFadeAt, outgoing == nil {
+            if !automixWaiting, let at = pendingFadeAt, outgoing == nil {
                 if seconds >= at || remaining <= 0.8 {
                     pendingFadeAt = nil
                     let len = min(fade, 12, max(0.8, remaining - 0.3))
@@ -675,7 +691,7 @@ final class PlayerEngine: NSObject {
             // Tự nhận biết điểm sang bài theo mức âm thật của bài đang phát (tap đo ~50 lần/giây).
             // Chỉ chạy khi tap đã đo được ~1s audio của bài này — nếu tap gắn lỗi thì levelFrames
             // không nhúc nhích và ta bỏ qua, dùng mốc thời gian cố định bên dưới.
-            if repeatMode != .one, outgoing == nil, remaining <= 20, seconds > 3,
+            if !automixWaiting, repeatMode != .one, outgoing == nil, remaining <= 20, seconds > 3,
                ReverbParams.shared.levelFrames - levelFramesAtReady > 48000 {
                 let lvl = ReverbParams.shared.level
                 levelWindow.append(lvl)
@@ -696,7 +712,7 @@ final class PlayerEngine: NSObject {
                     if armFade(len: len, seconds: seconds) { return }
                 }
             }
-            if fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
+            if !automixWaiting, fade > 0, outgoing == nil, repeatMode != .one, let pr = prepared, pr.ready {
                 // Fallback cố định khi không đo được mức âm.
                 let len = min(fade, 12, max(0.8, remaining - 0.3))
                 if remaining <= len + 0.1, armFade(len: len, seconds: seconds) { return }
@@ -775,8 +791,31 @@ final class PlayerEngine: NSObject {
     private var preparing: String?
     private var prepareFailedKey: String?
     private var outgoing: AVPlayer?
+    /// AutoMix kiểu SimpMusic: khi đã đo được cấu trúc cả hai bài, hoà âm bắt đầu đúng
+    /// cuối phần nhạc của bài cũ và bài mới vào từ hết intro — thay mốc thời gian cố định.
+    /// Trả true khi đã chuyển bài; bật `automixWaiting` để chặn trigger cũ kích hoạt sớm.
+    @discardableResult
+    private func tryAutoMixTransition(seconds: Double) -> Bool {
+        guard AutomixSettings.enabled, CrossfadeSettings.enabled,
+              repeatMode != .one, outgoing == nil, duration >= 20,
+              let ni = nextIndexForAdvance(), ni != index,
+              let pr = prepared, pr.ready, queue[ni].videoId == pr.song.videoId,
+              let cur = currentSong,
+              let raw = AutoMixEngine.shared.transitionPlan(current: cur.videoId, next: pr.song.videoId)
+        else { return false }
+        let posMs = Int64(seconds * 1000)
+        // Plan đã sẵn nhưng chưa tới điểm bắt đầu: chặn mọi trigger cũ, chờ đúng chỗ.
+        if posMs < raw.outgoingStartMs { automixWaiting = true; return false }
+        // Bắt đầu quá muộn so với cửa sổ (seek, nhảy cóc): startingAt trả nil → cách cũ.
+        guard let plan = raw.startingAt(outgoingPositionMs: posMs) else { return false }
+        return switchToPrepared(fade: Double(plan.durationMs) / 1000,
+                                incomingSeekMs: plan.incomingStartMs)
+    }
+
     /// Beat đã hẹn để bắt đầu hoà âm (giây phát) — lượng tử hoá điểm chuyển theo nhịp.
     private var pendingFadeAt: Double?
+    /// AutoMix plan đang chờ tới điểm bắt đầu — các trigger hoà âm cũ phải nhường.
+    private var automixWaiting = false
     private var fadeTimer: Timer?
     private var fadeStart = Date()
     private var fadeLength: Double = 1
@@ -861,6 +900,8 @@ final class PlayerEngine: NSObject {
             p.volume = 0
             self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, loader: loader, local: local, realDuration: real, ready: false)
             self.preparing = nil
+            // AutoMix: đo cấu trúc bài kế sớm để plan chuyển bài đã sẵn khi tới điểm fade.
+            AutoMixEngine.shared.measure(song.videoId, url: url, headers: headers, stream: stream, loader: loader, expectedSeconds: real)
             self.preparedObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 DispatchQueue.main.async {
                     guard let self = self, var pr = self.prepared, pr.item === observed else { return }
@@ -898,9 +939,11 @@ final class PlayerEngine: NSObject {
         }
     }
 
-    /// Chuyển sang bài đã tải sẵn. fade > 0: bài cũ nhỏ dần, bài mới to dần trong `fade` giây. Trả về false nếu chưa có bài sẵn sàng.
+    /// Chuyển sang bài đã tải sẵn. fade > 0: bài cũ nhỏ dần, bài mới to dần trong `fade` giây.
+    /// incomingSeekMs: AutoMix plan chỉ định bài mới phát từ giây nào (đã trừ intro).
+    /// Trả về false nếu chưa có bài sẵn sàng.
     @discardableResult
-    private func switchToPrepared(fade: Double) -> Bool {
+    private func switchToPrepared(fade: Double, incomingSeekMs: Int64? = nil) -> Bool {
         guard let ni = nextIndexForAdvance(), let pr = prepared, pr.ready, queue[ni].videoId == pr.song.videoId else { return false }
         finishFade()
         let old = player
@@ -923,11 +966,14 @@ final class PlayerEngine: NSObject {
         // tròn phách), và tua bài mới tới ngay trước câu hát đầu — intro được bỏ qua
         // để giọng hát vào đúng lúc fade khép lại (khác hẳn simpmusic: mình đo theo
         // lời đồng bộ thay vì phân tích phổ âm thanh).
-        let fadeLen = automixFade(fade)
-        // Automix: tua bài mới tới ngay trước câu hát đầu (intro bị bỏ qua) —
-        // handleReady sẽ seek tới pendingSeek và neo mốc đo nhịp/năng lượng đúng chỗ.
-        if fadeLen > 0.05, AutomixSettings.enabled,
+        // Plan AutoMix đã lượng tử sẵn theo bar của bài cũ — không snap beat,
+        // không tua theo lời nữa; bài mới vào đúng giây plan chỉ định.
+        let fadeLen = incomingSeekMs == nil ? automixFade(fade) : fade
+        if let seekMs = incomingSeekMs {
+            pendingSeek = Double(seekMs) / 1000
+        } else if fadeLen > 0.05, AutomixSettings.enabled,
            let first = LyricsService.shared.cached(pr.song.videoId)?.synced.first?.time, first > 5 {
+            // handleReady sẽ seek tới pendingSeek và neo mốc đo nhịp/năng lượng đúng chỗ.
             let real = pr.realDuration > 0 ? pr.realDuration : duration
             pendingSeek = min(max(0, first - fadeLen), min(45, real * 0.6))
         }
