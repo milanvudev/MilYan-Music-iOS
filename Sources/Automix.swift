@@ -716,7 +716,7 @@ final class AutoMixEngine {
         }
         if map.count > Self.maxStored {
             // Cắt bớt entry cũ tuỳ ý — dict không có thứ tự, đủ để giới hạn kích thước.
-            map = Dictionary(uniqueKeysWithValues: map.prefix(Self.maxStored))
+            map = Dictionary(uniqueKeysWithValues: map.prefix(Self.maxStored).map { ($0.key, $0.value) })
         }
         UserDefaults.standard.set(map, forKey: Self.storeKey)
     }
