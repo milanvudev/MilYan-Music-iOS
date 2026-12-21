@@ -584,7 +584,8 @@ final class AutoMixEngine {
         let limit = TrackStructureAnalyzer.sampleRate * 60 * 15
         while pcm.count < limit {
             guard let sb = output.copyNextSampleBuffer() else { break }
-            guard let mono = Self.monoSamples(from: sb) else { reader.cancelReading(); return nil }
+            // Buffer lạ (format khác thường) thì bỏ qua, không bỏ cả bài.
+            guard let mono = Self.monoSamples(from: sb) else { continue }
             if resampler == nil {
                 resampler = MonoResampler(inputRate: mono.rate)
             }
@@ -608,7 +609,6 @@ final class AutoMixEngine {
         guard let formatDesc = CMSampleBufferGetFormatDescription(sb),
               let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(formatDesc) else { return nil }
         let asbd = asbdPtr.pointee
-        let channels = max(1, Int(asbd.mChannelsPerFrame))
         let frames = Int(CMSampleBufferGetNumSamples(sb))
         guard frames > 0 else { return nil }
         var size = 0
@@ -617,8 +617,6 @@ final class AutoMixEngine {
             sb, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
             flags: 0, blockBufferOut: &blockQuery) == noErr, size > 0 else { return nil }
-        // API retain block buffer — phải CFRelease sau khi đọc xong, không thì rò rỉ cả bài.
-        defer { if let b = blockQuery { CFRelease(b) } }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<AudioBufferList>.alignment)
         defer { raw.deallocate() }
         var blockOut: CMBlockBuffer?
@@ -628,7 +626,18 @@ final class AutoMixEngine {
             bufferListSize: size,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
             flags: 0, blockBufferOut: &blockOut) == noErr else { return nil }
-        defer { if let b = blockOut { CFRelease(b) } }
+        // mData trỏ vào block buffer — phải giữ nó sống tới khi đọc xong.
+        return withExtendedLifetime((blockQuery, blockOut)) {
+            Self.parseAudioBuffers(raw: raw, asbd: asbd, frames: frames)
+        }
+    }
+
+    /// Parse AudioBufferList thành mono Float. `raw` phải trỏ tới buffer do
+    /// CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer điền vào.
+    private static func parseAudioBuffers(raw: UnsafeMutableRawPointer,
+                                          asbd: AudioStreamBasicDescription,
+                                          frames: Int) -> (samples: [Float], rate: Double)? {
+        let channels = max(1, Int(asbd.mChannelsPerFrame))
         let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
         let nonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0

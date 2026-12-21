@@ -71,7 +71,7 @@ final class CrossfadePanel: UIView {
         minLabel.textAlignment = .left
         maxLabel.textAlignment = .right
 
-        autoIcon.image = UIImage(systemName: "waveform.badge.magnifyingglass")
+        autoIcon.image = Icons.sfsymbol("waveform.badge.magnifyingglass", size: 16) ?? Icons.music(16)
         autoIcon.tintColor = .white
         autoIcon.contentMode = .scaleAspectFit
         autoIcon.backgroundColor = Theme.accent
