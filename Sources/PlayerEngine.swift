@@ -625,12 +625,12 @@ final class PlayerEngine: NSObject {
             // AutoMix (port SimpMusic): đo cấu trúc bài trong nền để đặt điểm hoà âm.
             if let song = currentSong {
                 if isLocal {
-                    AutoMixEngine.shared.measure(song.videoId,
+                    AutoMixEngine.shared.measure(videoId: song.videoId,
                                                  url: Library.shared.localURL(for: song.videoId),
                                                  headers: nil, stream: nil, loader: nil,
                                                  expectedSeconds: duration)
                 } else if let info = streamInfo {
-                    AutoMixEngine.shared.measure(song.videoId, url: info.url,
+                    AutoMixEngine.shared.measure(videoId: song.videoId, url: info.url,
                                                  headers: ["User-Agent": info.userAgent],
                                                  stream: info, loader: nil,
                                                  expectedSeconds: duration)
@@ -901,7 +901,7 @@ final class PlayerEngine: NSObject {
             self.prepared = PreparedTrack(song: song, player: p, item: item, stream: stream, loader: loader, local: local, realDuration: real, ready: false)
             self.preparing = nil
             // AutoMix: đo cấu trúc bài kế sớm để plan chuyển bài đã sẵn khi tới điểm fade.
-            AutoMixEngine.shared.measure(song.videoId, url: url, headers: headers, stream: stream, loader: loader, expectedSeconds: real)
+            AutoMixEngine.shared.measure(videoId: song.videoId, url: url, headers: headers, stream: stream, loader: loader, expectedSeconds: real)
             self.preparedObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 DispatchQueue.main.async {
                     guard let self = self, var pr = self.prepared, pr.item === observed else { return }

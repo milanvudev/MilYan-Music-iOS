@@ -616,7 +616,7 @@ final class AutoMixEngine {
         guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sb, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: [], blockBufferOut: &block) == noErr, size > 0, let block = block else { return nil }
+            flags: 0, blockBufferOut: &block) == noErr, size > 0, let block = block else { return nil }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<AudioBufferList>.alignment)
         defer { raw.deallocate() }
         var blockOut: CMBlockBuffer? = block
@@ -625,7 +625,7 @@ final class AutoMixEngine {
             bufferListOut: raw.assumingMemoryBound(to: AudioBufferList.self),
             bufferListSize: size,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: [], blockBufferOut: &blockOut) == noErr else { return nil }
+            flags: 0, blockBufferOut: &blockOut) == noErr else { return nil }
         let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
         let nonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
@@ -647,17 +647,18 @@ final class AutoMixEngine {
         if nonInterleaved {
             // Mỗi AudioBuffer là một kênh, chứa `frames` giá trị liên tiếp.
             for ch in 0..<min(channels, list.count) {
-                guard let data = list[ch].pointee.mData else { continue }
-                let count = Int(list[ch].pointee.mDataByteSize) / bytesPer
+                let buf = list[ch]
+                guard let data = buf.mData else { continue }
+                let count = Int(buf.mDataByteSize) / bytesPer
                 for f in 0..<min(frames, count) { mono[f] += sample(data, f) }
             }
         } else {
             // Interleaved: các buffer chứa liên tiếp stream frame*channels đan xen.
             var element = 0
             for buf in list {
-                let count = Int(buf.pointee.mDataByteSize) / bytesPer
+                let count = Int(buf.mDataByteSize) / bytesPer
                 defer { element += count }
-                guard let data = buf.pointee.mData else { continue }
+                guard let data = buf.mData else { continue }
                 for v in 0..<count {
                     let f = (element + v) / channels
                     if f < frames { mono[f] += sample(data, v) }
@@ -715,7 +716,7 @@ final class AutoMixEngine {
         }
         if map.count > Self.maxStored {
             // Cắt bớt entry cũ tuỳ ý — dict không có thứ tự, đủ để giới hạn kích thước.
-            map = Dictionary(map.prefix(Self.maxStored))
+            map = Dictionary(uniqueKeysWithValues: map.prefix(Self.maxStored))
         }
         UserDefaults.standard.set(map, forKey: Self.storeKey)
     }
