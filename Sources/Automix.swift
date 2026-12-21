@@ -612,20 +612,23 @@ final class AutoMixEngine {
         let frames = Int(CMSampleBufferGetNumSamples(sb))
         guard frames > 0 else { return nil }
         var size = 0
-        var block: CMBlockBuffer?
+        var blockQuery: CMBlockBuffer?
         guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sb, bufferListSizeNeededOut: &size, bufferListOut: nil, bufferListSize: 0,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: 0, blockBufferOut: &block) == noErr, size > 0, let block = block else { return nil }
+            flags: 0, blockBufferOut: &blockQuery) == noErr, size > 0 else { return nil }
+        // API retain block buffer — phải CFRelease sau khi đọc xong, không thì rò rỉ cả bài.
+        defer { if let b = blockQuery { CFRelease(b) } }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<AudioBufferList>.alignment)
         defer { raw.deallocate() }
-        var blockOut: CMBlockBuffer? = block
+        var blockOut: CMBlockBuffer?
         guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sb, bufferListSizeNeededOut: nil,
             bufferListOut: raw.assumingMemoryBound(to: AudioBufferList.self),
             bufferListSize: size,
             blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
             flags: 0, blockBufferOut: &blockOut) == noErr else { return nil }
+        defer { if let b = blockOut { CFRelease(b) } }
         let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
         let nonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
@@ -634,13 +637,14 @@ final class AutoMixEngine {
         let bytesPer = isFloat ? 4 : (bits / 8)
 
         func sample(_ data: UnsafeMutableRawPointer, _ i: Int) -> Float {
+            // loadUnaligned: mData của CMSampleBuffer không đảm bảo canh đúng byte.
             if isFloat {
-                return data.load(fromByteOffset: i * 4, as: Float.self)
+                return data.loadUnaligned(fromByteOffset: i * 4, as: Float.self)
             }
             if bits == 16 {
-                return Float(Int16(bitPattern: UInt16(data.load(fromByteOffset: i * 2, as: UInt16.self)))) / 32768
+                return Float(Int16(bitPattern: UInt16(data.loadUnaligned(fromByteOffset: i * 2, as: UInt16.self)))) / 32768
             }
-            return Float(Int32(bitPattern: data.load(fromByteOffset: i * 4, as: UInt32.self))) / 2147483648
+            return Float(Int32(bitPattern: UInt32(data.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))) / 2147483648
         }
 
         var mono = [Float](repeating: 0, count: frames)

@@ -15,7 +15,10 @@ final class CrossfadePanel: UIView {
     private let slider = UISlider()
     private let minLabel = UILabel()
     private let maxLabel = UILabel()
-    private let autoLabel = UILabel()
+    private let autoIcon = UIImageView()
+    private let autoTitle = UILabel()
+    private let autoDetail = UILabel()
+    private let autoText = UIStackView()
     private let autoSwitch = UISwitch()
     private var mode: Int
     private var automix: Bool
@@ -68,11 +71,31 @@ final class CrossfadePanel: UIView {
         minLabel.textAlignment = .left
         maxLabel.textAlignment = .right
 
-        autoLabel.text = L("Automix (vào đúng nhịp)")
-        autoLabel.font = RoundedFont.font(15, index: 4)
-        autoLabel.textColor = Theme.primaryText
+        autoIcon.image = UIImage(systemName: "waveform.badge.magnifyingglass")
+        autoIcon.tintColor = .white
+        autoIcon.contentMode = .scaleAspectFit
+        autoIcon.backgroundColor = Theme.accent
+        autoIcon.layer.cornerRadius = 8
+        autoIcon.clipsToBounds = true
+        autoIcon.translatesAutoresizingMaskIntoConstraints = false
+
+        autoTitle.text = L("Automix")
+        autoTitle.font = RoundedFont.font(15, index: 5)
+        autoTitle.textColor = Theme.primaryText
+        autoDetail.text = L("Tự chọn điểm chuyển theo nhịp và cấu trúc bài hát")
+        autoDetail.font = RoundedFont.font(12, index: 2)
+        autoDetail.textColor = Theme.secondaryText
+        autoDetail.numberOfLines = 0
+        autoText.axis = .vertical
+        autoText.spacing = 2
+        autoText.alignment = .leading
+        autoText.addArrangedSubview(autoTitle)
+        autoText.addArrangedSubview(autoDetail)
+        autoText.translatesAutoresizingMaskIntoConstraints = false
+
         autoSwitch.isOn = automix
         autoSwitch.onTintColor = Theme.accent
+        autoSwitch.translatesAutoresizingMaskIntoConstraints = false
         autoSwitch.addTarget(self, action: #selector(autoToggled), for: .valueChanged)
 
         let stack = UIStackView(arrangedSubviews: [
@@ -163,16 +186,30 @@ final class CrossfadePanel: UIView {
     private func autoRow() -> UIView {
         let row = UIView()
         row.translatesAutoresizingMaskIntoConstraints = false
-        autoLabel.translatesAutoresizingMaskIntoConstraints = false
-        autoSwitch.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(autoLabel)
+        row.backgroundColor = Theme.chip
+        row.layer.cornerRadius = 14
+        let content = UIView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        let tap = UITapGestureRecognizer(target: self, action: #selector(autoRowTapped))
+        content.addGestureRecognizer(tap)
+        for v in [autoIcon, autoText] as [UIView] { content.addSubview(v) }
+        row.addSubview(content)
         row.addSubview(autoSwitch)
         NSLayoutConstraint.activate([
-            autoLabel.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            autoLabel.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            autoSwitch.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            content.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            content.topAnchor.constraint(equalTo: row.topAnchor),
+            content.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+            content.trailingAnchor.constraint(equalTo: autoSwitch.leadingAnchor, constant: -10),
+            autoIcon.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            autoIcon.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            autoIcon.widthAnchor.constraint(equalToConstant: 30),
+            autoIcon.heightAnchor.constraint(equalToConstant: 30),
+            autoText.leadingAnchor.constraint(equalTo: autoIcon.trailingAnchor, constant: 12),
+            autoText.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+            autoText.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            autoSwitch.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -10),
             autoSwitch.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            row.heightAnchor.constraint(equalToConstant: 31)
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 58)
         ])
         return row
     }
@@ -207,6 +244,11 @@ final class CrossfadePanel: UIView {
     @objc private func autoToggled() {
         automix = autoSwitch.isOn
         onChange?(mode, automix)
+    }
+
+    @objc private func autoRowTapped() {
+        autoSwitch.setOn(!autoSwitch.isOn, animated: true)
+        autoToggled()
     }
 
     @objc private func backgroundTapped() { onClose?() }
