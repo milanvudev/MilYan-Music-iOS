@@ -52,6 +52,45 @@ final class BeatDetector {
     private var storedCount = 0
     private var persistDirty = false
 
+    // Đường bao bass (< ~150Hz), mỗi ô 10ms, đánh dấu theo giây phát → rung đúng lúc nghe.
+    private var lowPass: Float = 0
+    private var bassSum: Float = 0
+    private var bassCount = 0
+    private var bassValue = [Float](repeating: 0, count: 2048)
+    private var bassTag = [Int](repeating: -1, count: 2048)
+    private var bassLatest = -1
+
+    /// Năng lượng bass tại ô `index` (= giây phát × 100). nil nếu tap chưa đo tới.
+    func bass(at index: Int) -> Float? {
+        lock.lock(); defer { lock.unlock() }
+        guard index >= 0, bassTag[index % 2048] == index else { return nil }
+        return bassValue[index % 2048]
+    }
+
+    var latestBassIndex: Int {
+        lock.lock(); defer { lock.unlock() }
+        return bassLatest
+    }
+
+    private func pushBass(_ s: Float) {
+        let a = Float(min(1, 2 * Double.pi * 150 / sampleRate))
+        lowPass += a * (s - lowPass)
+        bassSum += lowPass * lowPass
+        bassCount += 1
+        guard bassCount >= Int(sampleRate / 100) else { return }
+        let rms = sqrt(bassSum / Float(bassCount))
+        bassSum = 0
+        bassCount = 0
+        lock.lock()
+        let index = Int((basePosition + Double(framesTotal - baseFrame) / sampleRate) * 100)
+        if index >= 0 {
+            bassValue[index % 2048] = rms
+            bassTag[index % 2048] = index
+            bassLatest = index
+        }
+        lock.unlock()
+    }
+
     private init() {
         vDSP_hann_window(&hann, vDSP_Length(2048), Int32(vDSP_HANN_NORM))
         fftSetup = vDSP_create_fftsetup(vDSP_Length(11), FFTRadix(kFFTRadix2))   // 2^11 = 2048
@@ -99,6 +138,7 @@ final class BeatDetector {
         wpos = (wpos + 1) & 4095
         if wfill < 4096 { wfill += 1 }
         framesTotal += 1
+        pushBass(s)
         sinceFFT += 1
         if sinceFFT >= 512 && wfill >= 2048 {
             sinceFFT = 0
@@ -205,6 +245,8 @@ final class BeatDetector {
     func loadSong(_ vid: String?) {
         lock.lock()
         songId = vid
+        bassTag = [Int](repeating: -1, count: 2048)
+        bassLatest = -1
         beats = Self.persistedBeats(vid)
         storedCount = beats.count
         lastBeatT = -10
