@@ -7,6 +7,7 @@ extension Notification.Name {
     static let playerStateChanged = Notification.Name("MochyiOSPlayerStateChanged")
     static let playerTimeChanged = Notification.Name("MochyiOSPlayerTimeChanged")
     static let playerFailed = Notification.Name("MochyiOSPlayerFailed")
+    static let playerMixChanged = Notification.Name("MochyiOSPlayerMixChanged")
 }
 
 enum RepeatMode: Int {
@@ -525,6 +526,10 @@ final class PlayerEngine: NSObject {
     /// DSP của tap bài hiện tại — feedEnergy=false trong lúc crossfade để bài cũ không ghi đè onset.
     private var energyDsp: ReverbDSP?
     private var djOutDsp: ReverbDSP?   // tap của bài đang tắt dần
+    /// Cặp bài đang hoà âm (nil = không hoà), để giao diện vẽ hiệu ứng.
+    private(set) var mixing: (from: Song, to: Song)? {
+        didSet { NotificationCenter.default.post(name: .playerMixChanged, object: nil) }
+    }
 
     /// Gắn/gỡ bộ xử lý âm thanh cho bài đang phát: reverb (nếu bật) và/hoặc tap đo mức cho cảm ứng nhạc.
     /// Cảm ứng nhạc cũng đi qua tap này nên khi chỉ bật cảm ứng thì reverb vẫn tắt (wet = 0).
@@ -852,6 +857,7 @@ final class PlayerEngine: NSObject {
         outgoing?.pause()
         outgoing = nil
         player?.volume = 1
+        if mixing != nil { mixing = nil }
         djOutDsp?.djType = 0
         djOutDsp = nil
         energyDsp?.djType = 0
@@ -940,6 +946,7 @@ final class PlayerEngine: NSObject {
     private func switchToPrepared(fade: Double, incomingSeekMs: Int64? = nil) -> Bool {
         guard let ni = nextIndexForAdvance(), let pr = prepared, pr.ready, queue[ni].videoId == pr.song.videoId else { return false }
         finishFade()
+        let outBeatMs = currentSong.flatMap { AutoMixEngine.shared.structure(for: $0.videoId)?.beatMs }
         let old = player
         let newLoader = pr.loader   // giữ lại trước khi huỷ prepared, rồi gán cho chunkLoader bên dưới
         detachObservers()
@@ -947,6 +954,7 @@ final class PlayerEngine: NSObject {
         preparedObservation = nil
         prepared = nil
         preparing = nil
+        let oldSong = currentSong
         index = ni
         requestToken += 1
         recoveries = 0
@@ -969,11 +977,15 @@ final class PlayerEngine: NSObject {
             // (đường cong cos/sin bằng công suất → độ lớn cảm nhận đều, không bị hụt tiếng giữa chừng).
             pr.player.volume = 0
             outgoing = old
+            if let oldSong = oldSong { mixing = (from: oldSong, to: pr.song) }
             // Tap của bài cũ ngừng ghi năng lượng — hai tap cùng ghi sẽ làm onset chạy nhanh gấp đôi.
             energyDsp?.feedEnergy = false
             if AutomixSettings.enabled {
                 djOutDsp = energyDsp
                 djOutDsp?.djCutoff = 20000
+                djOutDsp?.djBassCut = 0
+                djOutDsp?.djEcho = 0
+                djOutDsp?.djEchoSeconds = (outBeatMs ?? 500) / 1000
                 djOutDsp?.djType = 1
             }
             fadeStart = Date()
@@ -999,6 +1011,8 @@ final class PlayerEngine: NSObject {
             let lo = 1 / (1 + exp(k / 2)), hi = 1 / (1 + exp(-k / 2))
             let s = (1 / (1 + exp(-k * (x - 0.5))) - lo) / (hi - lo)
             out.djCutoff = Float(20000 * pow(200.0 / 20000, s))
+            out.djBassCut = Float(min(1, max(0, (x - 0.4) / 0.2)))   // đổi bass quanh giữa đoạn
+            out.djEcho = Float(0.6 * min(1, max(0, (x - 0.5) / 0.2)))   // vọng ở nửa sau
             // Tap của bài mới gắn bất đồng bộ, có là lọc ngay.
             if let inc = energyDsp, inc !== out {
                 inc.djCutoff = Float(2000 * pow(20.0 / 2000, s))
