@@ -1652,7 +1652,10 @@ final class MixBanner: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         alpha = 0
-        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+        // App hỗ trợ từ iOS 12: material của iOS 13 phải bọc kiểm tra phiên bản.
+        let style: UIBlurEffect.Style
+        if #available(iOS 13.0, *) { style = .systemThinMaterialDark } else { style = .dark }
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: style))
         blur.layer.cornerRadius = 24
         blur.clipsToBounds = true
         blur.frame = bounds
