@@ -147,6 +147,13 @@ final class ReverbDSP {
     /// Bộ lọc DJ khi AutoMix chuyển bài (port SimpMusic): 0 tắt, 1 low-pass, 2 high-pass.
     var djType = 0
     var djCutoff: Float = 20000
+    var djBassCut: Float = 0     // 0…1: rút bass bài cũ (bass swap)
+    var djEcho: Float = 0        // 0…1: độ to tiếng vọng đuôi bài
+    var djEchoSeconds = 0.5      // một beat của bài cũ
+    private var lowState = [Float](repeating: 0, count: 4)
+    private var echoRing: [Float] = []   // 4 kênh, mỗi kênh tối đa 1.5 giây
+    private var echoLength = 0
+    private var echoPos = 0
     private var djRate = 44100.0
     private var djState = [Float](repeating: 0, count: 8)   // z1, z2 cho tối đa 8/2 kênh
 
@@ -161,6 +168,9 @@ final class ReverbDSP {
         let b0 = Float(edge / a0)
         let b1 = Float((type == 1 ? 1 - c : -(1 + c)) / a0)
         let a1 = Float(-2 * c / a0), a2 = Float((1 - alpha) / a0)
+        let bassCut = djBassCut, echo = djEcho
+        let lowA = Float(min(1, 2 * Double.pi * 180 / djRate))
+        let delay = max(1, min(echoLength - 1, Int(djEchoSeconds * djRate)))
         var channel = 0
         for buffer in UnsafeMutableAudioBufferListPointer(list) {
             guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
@@ -172,13 +182,24 @@ final class ReverbDSP {
                     let y = b0 * x + z1
                     z1 = b1 * x - a1 * y + z2
                     z2 = b0 * x - a2 * y
-                    data[i * step + ch] = y
+                    var out = y
+                    if type == 1, echoLength > 1 {   // chỉ bài đang ra
+                        lowState[channel] += lowA * (out - lowState[channel])
+                        out -= bassCut * lowState[channel]
+                        let w = (echoPos + i) % echoLength
+                        let r = (w - delay + echoLength) % echoLength
+                        let tail = echoRing[channel * echoLength + r]
+                        echoRing[channel * echoLength + w] = out + tail * 0.45
+                        out += tail * echo
+                    }
+                    data[i * step + ch] = out
                 }
                 djState[channel * 2] = z1
                 djState[channel * 2 + 1] = z2
                 channel += 1
             }
         }
+        if echoLength > 1 { echoPos = (echoPos + frames) % echoLength }
     }
     /// Vòng đệm kênh side cho hiệu ứng không gian (~12ms trễ).
     private var spatialRing: [Float] = []
@@ -192,6 +213,9 @@ final class ReverbDSP {
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
         levelOK = isFloat
         djRate = asbd.mSampleRate
+        echoLength = max(1, Int(djRate * 1.5))
+        echoRing = [Float](repeating: 0, count: echoLength * 4)
+        echoPos = 0
         guard isFloat else {
             ready = false
             ReverbParams.shared.status = Lf("Không áp dụng được: định dạng âm thanh %@-bit không hỗ trợ", asbd.mBitsPerChannel)
