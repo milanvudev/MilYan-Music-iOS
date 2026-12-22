@@ -150,6 +150,7 @@ final class MusicHapticsEngine {
     /// Mỗi player chạy 1 pattern ~0.3s rồi rảnh lại — tối đa 6 cái là đủ
     /// cho beat dày nhất (~200 BPM ≈ 3 hit/giây).
     private var hitPlayers: [(player: CHHapticAdvancedPatternPlayer, busyUntil: CFTimeInterval)] = []
+    private var lastRealHit = Date.distantPast
     private var armedBeatT: Double = -1      // beat đang chờ bắn
     private var firedBeatT: Double = -1      // beat đã bắn (chống bắn lặp)
     private var hitPatternCache: CHHapticPattern?
@@ -180,12 +181,13 @@ final class MusicHapticsEngine {
         // Engine có thể đã bị hệ thống dừng (app xuống nền, reset). Tạo lại nếu cần.
         do {
             let engine = try ensureEngine()
-            if player == nil {
-                try buildPlayer(on: engine)
-            }
+            // Phải chạy engine TRƯỚC khi start player.
             if !engineRunning {
                 try engine.start()
                 engineRunning = true
+            }
+            if player == nil {
+                try buildPlayer(on: engine)
             }
         } catch {
             // Máy không hỗ trợ / lỗi hệ thống: tắt êm, thử lại ở tick sau.
@@ -237,15 +239,16 @@ final class MusicHapticsEngine {
         let event = CHHapticEvent(
             eventType: .hapticContinuous,
             parameters: [
-                CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.15),
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),   // nền; tick() nhân xuống theo nhạc
                 CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.3),
                 CHHapticEventParameter(parameterID: .sustained, value: 1)
             ],
             relativeTime: 0,
-            duration: 6 * 3600
+            duration: 30   // Core Haptics giới hạn nốt liên tục 30 giây → phát lặp
         )
         let pattern = try CHHapticPattern(events: [event], parameterCurves: [])
         let player = try engine.makeAdvancedPlayer(with: pattern)
+        player.loopEnabled = true
         try player.start(atTime: CHHapticTimeImmediate)
         self.player = player
     }
@@ -275,7 +278,9 @@ final class MusicHapticsEngine {
         // "Đập" theo nhịp: ưu tiên beat thật từ BeatDetector (đã học qua các lần
         // phát); bài chưa đủ dữ liệu beat thì fallback heuristic năng lượng.
         let hitRealBeat = fireBeatHitIfDue()
-        if !hitRealBeat, BeatDetector.shared.beats.isEmpty,
+        if hitRealBeat { lastRealHit = Date() }
+        // Hơn 1 giây không có beat thật (chưa học đủ, đoạn thiếu dữ liệu) → đập theo năng lượng.
+        if !hitRealBeat, Date().timeIntervalSince(lastRealHit) > 1.0,
            raw > previousRaw * 1.7, raw > 0.06, Date().timeIntervalSince(lastBeat) > 0.2 {
             lastBeat = Date()
             impact.impactOccurred(intensity: CGFloat(min(1, raw * 1.8)))
@@ -284,8 +289,9 @@ final class MusicHapticsEngine {
 
         // Gửi tham số ~30 lần/giây là đủ mượt mà vẫn nhẹ CPU.
         guard tickCount % 2 == 0 else { return }
-        let intensity = Float(0.1 + 0.9 * pow(Double(level), 0.8))
-        let sharpness = Float(0.22 + 0.5 * level)
+        // level = 0 (tạm dừng/im lặng) thì tắt rung nền hẳn.
+        let intensity = Float(0.6 * pow(Double(level), 1.4))
+        let sharpness = Float(0.5 * level)   // cộng thêm vào sharpness gốc 0.3
         let params = [
             CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: intensity, relativeTime: 0),
             CHHapticDynamicParameter(parameterID: .hapticSharpnessControl, value: sharpness, relativeTime: 0)
@@ -315,7 +321,8 @@ final class MusicHapticsEngine {
     /// Bắn hit khi vị trí phát đi qua một beat đã detect. Trả true nếu vừa bắn.
     @discardableResult
     private func fireBeatHitIfDue() -> Bool {
-        let pos = PlayerEngine.shared.currentTime
+        let pos = PlayerEngine.shared.livePosition   // currentTime chỉ cập nhật mỗi 0.5s
+        guard PlayerEngine.shared.isPlaying else { return false }
         // Đã qua beat đang chờ, hoặc seek làm vị trí nhảy xa → tìm beat kế tiếp.
         if armedBeatT < 0 || pos > armedBeatT + 0.12 || pos < armedBeatT - 0.5 {
             armedBeatT = BeatDetector.shared.nextBeat(after: pos, window: 1.0) ?? -1
