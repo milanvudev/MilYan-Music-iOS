@@ -48,6 +48,9 @@ enum MusicHapticsSettings {
     /// Cảm ứng có đang bật cho bài đang phát không (công tắc chung + ghi đè theo bài).
     /// Cố tình không đòi `supported` mức Core Haptics: tap đo mức vẫn cần gắn để fallback rung được.
     static var activeForCurrentSong: Bool {
+        // Music Haptics của hệ thống đang bật (Cài đặt › Trợ năng) → chỉ để iOS rung bằng bản
+        // nhạc xúc giác chính hãng của Apple cho bài được hỗ trợ; bộ rung tự làm của app im hẳn.
+        guard !AppleHaptics.isActive else { return false }
         guard enabled, PlayerEngine.shared.currentSong != nil else { return false }
         if let id = PlayerEngine.shared.currentSong?.videoId, let o = override(for: id) { return o }
         return true
