@@ -254,6 +254,22 @@ final class NowPlayingViewController: UIViewController {
         view = root
     }
 
+    private let mixBanner = MixBanner()
+
+    @objc private func mixChanged() {
+        if mixBanner.superview == nil {
+            guard PlayerEngine.shared.mixing != nil else { return }
+            mixBanner.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(mixBanner)
+            NSLayoutConstraint.activate([
+                mixBanner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                mixBanner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 48),
+            ])
+        }
+        view.bringSubviewToFront(mixBanner)
+        mixBanner.show(PlayerEngine.shared.mixing)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black
@@ -262,6 +278,7 @@ final class NowPlayingViewController: UIViewController {
         center.addObserver(self, selector: #selector(updateReverbIndicator), name: .reverbChanged, object: nil)
         updateReverbIndicator()
         center.addObserver(self, selector: #selector(stateChanged), name: .playerStateChanged, object: nil)
+        center.addObserver(self, selector: #selector(mixChanged), name: .playerMixChanged, object: nil)
         center.addObserver(self, selector: #selector(timeChanged), name: .playerTimeChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .libraryChanged, object: nil)
         center.addObserver(self, selector: #selector(libraryChanged), name: .downloadChanged, object: nil)
@@ -303,6 +320,7 @@ final class NowPlayingViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        mixChanged()
         if !didAppearOnce {
             didAppearOnce = true
             if mode == .cover { fluidView.setReveal(.band, animated: true) }
@@ -1617,5 +1635,99 @@ final class NowPlayingViewController: UIViewController {
         default:
             break
         }
+    }
+}
+
+// MARK: - Hiệu ứng khi AutoMix đang hoà âm (ý tưởng từ SimpMusic)
+
+/// Viên thuốc kính: hai bìa đổi chỗ cho nhau, vệt sáng chạy qua chữ. Chỉ chạy animation khi đang hoà.
+final class MixBanner: UIView {
+    private let outCover = UIImageView()
+    private let inCover = UIImageView()
+    private let label = UILabel()
+    private let shine = CAGradientLayer()
+    private var token = 0
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        alpha = 0
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
+        blur.layer.cornerRadius = 24
+        blur.clipsToBounds = true
+        blur.frame = bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(blur)
+        for (cover, x) in [(outCover, CGFloat(12)), (inCover, CGFloat(32))] {
+            cover.frame = CGRect(x: x, y: 8, width: 32, height: 32)
+            cover.layer.cornerRadius = 8
+            cover.clipsToBounds = true
+            cover.contentMode = .scaleAspectFill
+            cover.backgroundColor = .darkGray
+            addSubview(cover)
+        }
+        label.text = L("Đang hoà âm")
+        label.font = Theme.bold(15)
+        label.textColor = .white
+        label.frame = CGRect(x: 76, y: 0, width: 120, height: 48)
+        addSubview(label)
+        shine.colors = [0.35, 1, 0.35].map { UIColor.white.withAlphaComponent($0).cgColor }
+        shine.startPoint = CGPoint(x: 0, y: 0.5)
+        shine.endPoint = CGPoint(x: 1, y: 0.5)
+        shine.locations = [-0.6, -0.3, 0]
+        shine.frame = CGRect(x: 0, y: 0, width: 120, height: 48)
+        label.layer.mask = shine
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: CGSize { return CGSize(width: 206, height: 48) }
+
+    func show(_ mix: (from: Song, to: Song)?) {
+        token += 1
+        guard let mix = mix else {
+            UIView.animate(withDuration: 0.3, animations: { self.alpha = 0 }) { _ in
+                guard self.alpha == 0 else { return }
+                self.outCover.layer.removeAllAnimations()
+                self.inCover.layer.removeAllAnimations()
+                self.shine.removeAllAnimations()
+            }
+            return
+        }
+        let current = token
+        for (view, song) in [(outCover, mix.from), (inCover, mix.to)] {
+            view.image = nil
+            guard let url = song.largeThumbnailURL else { continue }
+            ImageLoader.shared.load(url) { [weak self, weak view] image in
+                if self?.token == current { view?.image = image }
+            }
+        }
+        if !UIAccessibility.isReduceMotionEnabled {
+            swapAnimation(outCover.layer, dx: 20, front: [1, 0])
+            swapAnimation(inCover.layer, dx: -20, front: [0, 1])
+            let sweep = CABasicAnimation(keyPath: "locations")
+            sweep.fromValue = [-0.6, -0.3, 0]
+            sweep.toValue = [1, 1.3, 1.6]
+            sweep.duration = 1.4
+            sweep.repeatCount = .infinity
+            sweep.isRemovedOnCompletion = false
+            shine.add(sweep, forKey: "sweep")
+        }
+        UIView.animate(withDuration: 0.45) { self.alpha = 1 }
+    }
+
+    private func swapAnimation(_ layer: CALayer, dx: CGFloat, front: [CGFloat]) {
+        let move = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        move.values = [0, dx, 0]
+        let depth = CAKeyframeAnimation(keyPath: "zPosition")
+        depth.values = [front[0], front[1], front[0]]
+        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
+        scale.values = front[0] > 0 ? [1, 0.85, 1] : [0.85, 1, 0.85]
+        let group = CAAnimationGroup()
+        group.animations = [move, depth, scale]
+        group.duration = 1.8
+        group.repeatCount = .infinity
+        group.isRemovedOnCompletion = false
+        layer.add(group, forKey: "swap")
     }
 }
