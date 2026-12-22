@@ -140,23 +140,15 @@ final class MusicHapticsEngine {
     private var link: CADisplayLink?
     private var tickCount = 0
 
-    // Làm mượt mức năng lượng: lên nhanh, xuống chậm (giống cách tai nghe phản ứng với nhạc).
-    private var level: Float = 0
-    private var previousRaw: Float = 0
-    private var lastBeat = Date.distantPast
-    private let impact = UIImpactFeedbackGenerator(style: .light)
+    /// Độ mạnh tổng. Thấy mạnh thì giảm (0.5), thấy yếu thì tăng (0.9).
+    private let strength: Float = 0.7
 
-    /// Pool player phát "hit" transient theo beat thật (BeatDetector).
-    /// Mỗi player chạy 1 pattern ~0.3s rồi rảnh lại — tối đa 6 cái là đủ
-    /// cho beat dày nhất (~200 BPM ≈ 3 hit/giây).
-    private var hitPlayers: [(player: CHHapticAdvancedPatternPlayer, busyUntil: CFTimeInterval)] = []
-    private var lastRealHit = Date.distantPast
-    private var armedBeatT: Double = -1      // beat đang chờ bắn
-    private var firedBeatT: Double = -1      // beat đã bắn (chống bắn lặp)
-    private var hitPatternCache: CHHapticPattern?
-
-    /// Hệ số đưa RMS (thường 0.02–0.4 với nhạc) về thang 0…1.
-    private let levelGain: Float = 3.2
+    private var lastIndex = -1       // ô bass đã xử lý gần nhất
+    private var peak: Float = 0.05   // đỉnh bass gần đây, để tự cân bài to / bài nhỏ
+    private var average: Float = 0   // mức nền bass
+    private var previous: Float = 0
+    private var envelope: Float = 0  // đường bao rung nền
+    private var sinceHit = 100       // số ô 10ms từ cú đập trước
 
     private init() {}
 
@@ -172,7 +164,6 @@ final class MusicHapticsEngine {
 
     private func start() {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
-        impact.prepare()   // rung "đập" theo nhịp không bị trễ ở nhịp đầu
         if link == nil {
             let l = CADisplayLink(target: self, selector: #selector(tick))
             l.add(to: .main, forMode: .common)
@@ -197,12 +188,8 @@ final class MusicHapticsEngine {
     private func stop() {
         link?.invalidate()
         link = nil
-        level = 0
-        previousRaw = 0
-        firedBeatT = -1
-        armedBeatT = -1
-        for slot in hitPlayers { try? slot.player.stop(atTime: CHHapticTimeImmediate) }
-        hitPlayers.removeAll()
+        lastIndex = -1
+        envelope = 0
         try? player?.stop(atTime: CHHapticTimeImmediate)
         player = nil
     }
@@ -216,18 +203,12 @@ final class MusicHapticsEngine {
             DispatchQueue.main.async {
                 self?.engineRunning = false
                 self?.player = nil
-                self?.hitPlayers.removeAll()
-                self?.firedBeatT = -1
-                self?.armedBeatT = -1
             }
         }
         engine.resetHandler = { [weak self] in
             DispatchQueue.main.async {
                 self?.engineRunning = false
                 self?.player = nil
-                self?.hitPlayers.removeAll()   // player cũ chết theo engine cũ
-                self?.firedBeatT = -1
-                self?.armedBeatT = -1
             }
         }
         self.engine = engine
@@ -250,6 +231,9 @@ final class MusicHapticsEngine {
         let player = try engine.makeAdvancedPlayer(with: pattern)
         player.loopEnabled = true
         try player.start(atTime: CHHapticTimeImmediate)
+        // Bắt đầu im lặng, tick() mới mở theo nhạc.
+        try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: 0, relativeTime: 0)],
+                                  atTime: CHHapticTimeImmediate)
         self.player = player
     }
 
@@ -269,81 +253,60 @@ final class MusicHapticsEngine {
         guard let player = player else { return }
         tickCount += 1
 
-        // Mức năng lượng đo trên luồng âm thanh (0 khi tạm dừng / hết bài).
-        let raw = PlayerEngine.shared.isPlaying ? ReverbParams.shared.level : 0
-        let target = min(1, raw * levelGain)
-        let k: Float = target > level ? 0.5 : 0.09
-        level += (target - level) * k
+        // Apple đang rung bài này rồi thì bộ rung của app im, tránh chồng hai lớp.
+        let appleIsPlaying = AppleHaptics.isActive && AppleHaptics.trackAvailable == true
+        var hit: Float = 0
 
-        // "Đập" theo nhịp: ưu tiên beat thật từ BeatDetector (đã học qua các lần
-        // phát); bài chưa đủ dữ liệu beat thì fallback heuristic năng lượng.
-        let hitRealBeat = fireBeatHitIfDue()
-        if hitRealBeat { lastRealHit = Date() }
-        // Hơn 1 giây không có beat thật (chưa học đủ, đoạn thiếu dữ liệu) → đập theo năng lượng.
-        if !hitRealBeat, Date().timeIntervalSince(lastRealHit) > 1.0,
-           raw > previousRaw * 1.7, raw > 0.06, Date().timeIntervalSince(lastBeat) > 0.2 {
-            lastBeat = Date()
-            impact.impactOccurred(intensity: CGFloat(min(1, raw * 1.8)))
+        if PlayerEngine.shared.isPlaying, !appleIsPlaying {
+            var target = Int(PlayerEngine.shared.livePosition * 100) + 2   // bù trễ Taptic ~20ms
+            target = min(target, BeatDetector.shared.latestBassIndex)
+            if lastIndex < 0 || target < lastIndex - 20 || target > lastIndex + 30 { lastIndex = target - 1 }
+            while lastIndex < target {
+                lastIndex += 1
+                guard let value = BeatDetector.shared.bass(at: lastIndex) else { continue }
+                peak = max(value, max(0.05, peak * 0.998))
+                let x = value / peak                       // 0…1 so với đỉnh gần đây
+                let rise = x - previous
+                sinceHit += 1
+                // Cú đập = bass vọt lên rõ so với mức nền; cách nhau tối thiểu 110ms.
+                if rise > 0.15, x > average + 0.2, sinceHit >= 11 {
+                    hit = max(hit, min(1, 0.3 + rise + (x - average) * 0.4))
+                    sinceHit = 0
+                }
+                average += (x - average) * 0.03
+                previous = x
+                envelope += (x - envelope) * (x > envelope ? 0.4 : 0.12)
+            }
+        } else {
+            envelope = 0
         }
-        previousRaw = raw
 
-        // Gửi tham số ~30 lần/giây là đủ mượt mà vẫn nhẹ CPU.
+        if hit > 0 { fire(hit) }
+
         guard tickCount % 2 == 0 else { return }
-        // level = 0 (tạm dừng/im lặng) thì tắt rung nền hẳn.
-        let intensity = Float(0.6 * pow(Double(level), 1.4))
-        let sharpness = Float(0.5 * level)   // cộng thêm vào sharpness gốc 0.3
+        // Rung nền rất nhẹ và trầm, chỉ nổi lên khi có bass.
+        let rumble = 0.3 * strength * envelope * envelope
         let params = [
-            CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: intensity, relativeTime: 0),
-            CHHapticDynamicParameter(parameterID: .hapticSharpnessControl, value: sharpness, relativeTime: 0)
+            CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: rumble, relativeTime: 0),
+            CHHapticDynamicParameter(parameterID: .hapticSharpnessControl, value: -0.25, relativeTime: 0)
         ]
         try? player.sendParameters(params, atTime: CHHapticTimeImmediate)
     }
 
-    // MARK: - Hit transient theo beat thật
-
-    /// Pattern "hit" tái dùng: transient ngắn, sắc — nghe như tiếng "cộp" của trống.
-    private func beatHitPattern() -> CHHapticPattern? {
-        if let p = hitPatternCache { return p }
+    /// Một cú "cộp": mạnh nhẹ và độ sắc đi theo lực của nhịp.
+    private func fire(_ power: Float) {
+        guard let engine = engine else { return }
         let event = CHHapticEvent(
             eventType: .hapticTransient,
             parameters: [
-                CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),
-                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85)
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: strength * power),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.2 + 0.3 * power)
             ],
-            relativeTime: 0,
-            duration: 0.15
+            relativeTime: 0
         )
-        guard let p = try? CHHapticPattern(events: [event], parameterCurves: []) else { return nil }
-        hitPatternCache = p
-        return p
-    }
-
-    /// Bắn hit khi vị trí phát đi qua một beat đã detect. Trả true nếu vừa bắn.
-    @discardableResult
-    private func fireBeatHitIfDue() -> Bool {
-        let pos = PlayerEngine.shared.livePosition   // currentTime chỉ cập nhật mỗi 0.5s
-        guard PlayerEngine.shared.isPlaying else { return false }
-        // Đã qua beat đang chờ, hoặc seek làm vị trí nhảy xa → tìm beat kế tiếp.
-        if armedBeatT < 0 || pos > armedBeatT + 0.12 || pos < armedBeatT - 0.5 {
-            armedBeatT = BeatDetector.shared.nextBeat(after: pos, window: 1.0) ?? -1
-        }
-        guard armedBeatT > 0, armedBeatT != firedBeatT, pos >= armedBeatT - 0.04 else { return false }
-        firedBeatT = armedBeatT
-        armedBeatT = -1   // tick sau sẽ arm beat kế tiếp
-        let now = CACurrentMediaTime()
-        // Tái dùng player rảnh; pool đầy thì bỏ hit này (beat dày bất thường).
-        if let slot = hitPlayers.first(where: { $0.busyUntil <= now }) {
-            hitPlayers.removeAll { $0.player === slot.player }
-            hitPlayers.append((player: slot.player, busyUntil: now + 0.35))
-            try? slot.player.seek(toOffset: 0)   // player đã chạy xong → tua về đầu
-            try? slot.player.start(atTime: CHHapticTimeImmediate)
-            return true
-        }
-        guard hitPlayers.count < 6, let pattern = beatHitPattern(), let engine = engine else { return false }
-        guard let p = try? engine.makeAdvancedPlayer(with: pattern) else { return false }
-        hitPlayers.append((player: p, busyUntil: now + 0.35))
-        try? p.start(atTime: CHHapticTimeImmediate)
-        return true
+        guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
+              let hitPlayer = try? engine.makePlayer(with: pattern) else { return }
+        try? hitPlayer.start(atTime: CHHapticTimeImmediate)
     }
 }
 #endif
