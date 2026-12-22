@@ -524,6 +524,7 @@ final class PlayerEngine: NSObject {
     private var reverbObserver: NSObjectProtocol?
     /// DSP của tap bài hiện tại — feedEnergy=false trong lúc crossfade để bài cũ không ghi đè onset.
     private var energyDsp: ReverbDSP?
+    private var djOutDsp: ReverbDSP?   // tap của bài đang tắt dần
 
     /// Gắn/gỡ bộ xử lý âm thanh cho bài đang phát: reverb (nếu bật) và/hoặc tap đo mức cho cảm ứng nhạc.
     /// Cảm ứng nhạc cũng đi qua tap này nên khi chỉ bật cảm ứng thì reverb vẫn tắt (wet = 0).
@@ -851,6 +852,9 @@ final class PlayerEngine: NSObject {
         outgoing?.pause()
         outgoing = nil
         player?.volume = 1
+        djOutDsp?.djType = 0
+        djOutDsp = nil
+        energyDsp?.djType = 0
     }
 
     /// Gần hết bài thì tải sẵn bài kế (lấy link, dựng player, nạp đệm) để chuyển không bị khựng.
@@ -952,21 +956,9 @@ final class PlayerEngine: NSObject {
         localRealDuration = pr.realDuration
         streamInfo = pr.stream
         artwork = nil
-        // Automix: snap độ dài fade về bội số của beat đang phát (fade kết thúc
-        // tròn phách), và tua bài mới tới ngay trước câu hát đầu — intro được bỏ qua
-        // để giọng hát vào đúng lúc fade khép lại (khác hẳn simpmusic: mình đo theo
-        // lời đồng bộ thay vì phân tích phổ âm thanh).
-        // Plan AutoMix đã lượng tử sẵn theo bar của bài cũ — không snap beat,
-        // không tua theo lời nữa; bài mới vào đúng giây plan chỉ định.
-        let fadeLen = incomingSeekMs == nil ? automixFade(fade) : fade
-        if let seekMs = incomingSeekMs {
-            pendingSeek = Double(seekMs) / 1000
-        } else if fadeLen > 0.05, AutomixSettings.enabled,
-           let first = LyricsService.shared.cached(pr.song.videoId)?.synced.first?.time, first > 5 {
-            // handleReady sẽ seek tới pendingSeek và neo mốc đo nhịp/năng lượng đúng chỗ.
-            let real = pr.realDuration > 0 ? pr.realDuration : duration
-            pendingSeek = min(max(0, first - fadeLen), min(45, real * 0.6))
-        }
+        // AutoMix (SimpMusic): bài mới vào đúng giây plan chỉ định; không có plan thì phát từ đầu.
+        let fadeLen = fade
+        if let seekMs = incomingSeekMs { pendingSeek = Double(seekMs) / 1000 }
         loadArtwork(for: pr.song, token: requestToken)
         player = pr.player
         chunkLoader = newLoader
@@ -979,6 +971,11 @@ final class PlayerEngine: NSObject {
             outgoing = old
             // Tap của bài cũ ngừng ghi năng lượng — hai tap cùng ghi sẽ làm onset chạy nhanh gấp đôi.
             energyDsp?.feedEnergy = false
+            if AutomixSettings.enabled {
+                djOutDsp = energyDsp
+                djOutDsp?.djCutoff = 20000
+                djOutDsp?.djType = 1
+            }
             fadeStart = Date()
             fadeLength = fadeLen
             fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.fadeTick() }
@@ -991,20 +988,23 @@ final class PlayerEngine: NSObject {
         return true
     }
 
-    /// Automix: lượng tử độ dài fade về bội số của beat trung vị — fade luôn
-    /// khép đúng phách thay vì cắt giữa nhịp. Không đo được beat thì giữ nguyên.
-    private func automixFade(_ len: Double) -> Double {
-        guard AutomixSettings.enabled, len > 0.15 else { return len }
-        guard let iv = BeatDetector.shared.beatInterval(at: currentTime) else { return len }
-        let snapped = (len / iv).rounded() * iv
-        return min(12, max(iv * 2, snapped))
-    }
-
     private func fadeTick() {
         let x = min(1, Date().timeIntervalSince(fadeStart) / fadeLength)
         // Equal-power: cũ = cos (1→0), mới = sin (0→1).
         outgoing?.volume = Float(cos(x * Double.pi / 2))
         player?.volume = Float(sin(x * Double.pi / 2))
+        if let out = djOutDsp {
+            // Sigmoid theo thời gian, nội suy hàm mũ theo tần số (như SimpMusic).
+            let k = 6.0
+            let lo = 1 / (1 + exp(k / 2)), hi = 1 / (1 + exp(-k / 2))
+            let s = (1 / (1 + exp(-k * (x - 0.5))) - lo) / (hi - lo)
+            out.djCutoff = Float(20000 * pow(200.0 / 20000, s))
+            // Tap của bài mới gắn bất đồng bộ, có là lọc ngay.
+            if let inc = energyDsp, inc !== out {
+                inc.djCutoff = Float(2000 * pow(20.0 / 2000, s))
+                inc.djType = 2
+            }
+        }
         if x >= 1 { finishFade() }
     }
 
