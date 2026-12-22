@@ -143,6 +143,43 @@ final class ReverbDSP {
     /// Tap của bài đang hòa âm nhỏ dần (outgoing) phải ngừng ghi năng lượng — nếu không
     /// hai tap cùng ghi làm mốc thời gian onset chạy nhanh gấp đôi suốt thời gian fade.
     var feedEnergy = true
+
+    /// Bộ lọc DJ khi AutoMix chuyển bài (port SimpMusic): 0 tắt, 1 low-pass, 2 high-pass.
+    var djType = 0
+    var djCutoff: Float = 20000
+    private var djRate = 44100.0
+    private var djState = [Float](repeating: 0, count: 8)   // z1, z2 cho tối đa 8/2 kênh
+
+    private func applyDJ(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        let type = djType
+        guard type != 0, levelOK else { return }
+        // Biquad RBJ, Q = 0.707.
+        let f = min(Double(djCutoff), djRate * 0.45)
+        let w = 2 * Double.pi * max(10, f) / djRate
+        let c = cos(w), alpha = sin(w) / (2 * 0.7071), a0 = 1 + alpha
+        let edge = type == 1 ? (1 - c) / 2 : (1 + c) / 2
+        let b0 = Float(edge / a0)
+        let b1 = Float((type == 1 ? 1 - c : -(1 + c)) / a0)
+        let a1 = Float(-2 * c / a0), a2 = Float((1 - alpha) / a0)
+        var channel = 0
+        for buffer in UnsafeMutableAudioBufferListPointer(list) {
+            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            let step = max(1, Int(buffer.mNumberChannels))
+            for ch in 0..<step where channel < 4 {
+                var z1 = djState[channel * 2], z2 = djState[channel * 2 + 1]
+                for i in 0..<frames {
+                    let x = data[i * step + ch]
+                    let y = b0 * x + z1
+                    z1 = b1 * x - a1 * y + z2
+                    z2 = b0 * x - a2 * y
+                    data[i * step + ch] = y
+                }
+                djState[channel * 2] = z1
+                djState[channel * 2 + 1] = z2
+                channel += 1
+            }
+        }
+    }
     /// Vòng đệm kênh side cho hiệu ứng không gian (~12ms trễ).
     private var spatialRing: [Float] = []
     private var spatialPos = 0
@@ -154,6 +191,7 @@ final class ReverbDSP {
     func prepare(_ asbd: AudioStreamBasicDescription) {
         let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0 && asbd.mBitsPerChannel == 32
         levelOK = isFloat
+        djRate = asbd.mSampleRate
         guard isFloat else {
             ready = false
             ReverbParams.shared.status = Lf("Không áp dụng được: định dạng âm thanh %@-bit không hỗ trợ", asbd.mBitsPerChannel)
@@ -273,6 +311,7 @@ final class ReverbDSP {
 
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
         guard frames > 0 else { return }
+        defer { applyDJ(list, frames: frames) }   // lọc sau cùng, sau khi đã đo mức
         // Đo mức trước cả khi kiểm tra DSP: tap có thể chỉ tồn tại để nuôi cảm ứng nhạc.
         // EQ + karaoke chạy kể cả khi reverb/DSP lỗi — chỉ cần định dạng float.
         if EQManager.enabled, let eq = eq {
