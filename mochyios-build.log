@@ -1,11 +1,11 @@
-Version 1.110 (base 1.0), package version 1.110, build 279, channel dev, commit 594efb9
+Version 1.111 (base 1.0), package version 1.111, build 280, channel dev, commit 6890fa3
 SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
 swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
 Target: arm64-apple-macosx15.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.67s
+    Finished `release` profile [optimized] target(s) in 3.98s
 ==> Compiling Swift (arm64, iOS 12.2+)
 Sources/Catalog.swift:231:31: warning: immutable value 'error' was never used; consider replacing with '_' or removing it
 229 |                     completion(.success((songs, artists, albums)))
@@ -79,13 +79,13 @@ Sources/GoogleLoginViewController.swift:50:30: warning: result of call to 'const
  51 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  52 | 
 
-Sources/HomeFeed.swift:399:23: warning: value 'self' was defined but never used; consider replacing with boolean test
-397 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
-398 |         groupA.notify(queue: .main) { [weak self] in
-399 |             guard let self = self else { return }
+Sources/HomeFeed.swift:398:23: warning: value 'self' was defined but never used; consider replacing with boolean test
+396 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
+397 |         groupA.notify(queue: .main) { [weak self] in
+398 |             guard let self = self else { return }
     |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
-400 |             var shelves: [Shelf] = []
-401 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
+399 |             var shelves: [Shelf] = []
+400 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
 
 Sources/HomeViewController.swift:1037:19: warning: value 'hero' was defined but never used; consider replacing with boolean test
 1035 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
@@ -192,20 +192,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.110_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.111_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 151176
--rw-r--r--  1 runner  staff  37854938 Dec 23 05:34 com.milyan.music_1.110_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  38038648 Dec 23 05:34 MilYan_1.110.ipa
+total 150120
+-rw-r--r--  1 runner  staff  37767662 Dec 23 06:03 com.milyan.music_1.111_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  37952471 Dec 23 06:03 MilYan_1.111.ipa
  new Debian package, version 2.0.
- size 37854938 bytes: control archive=614 bytes.
+ size 37767662 bytes: control archive=615 bytes.
      466 bytes,    10 lines      control
      179 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.milyan.music
  Name: MilYan
- Version: 1.110
+ Version: 1.111
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
