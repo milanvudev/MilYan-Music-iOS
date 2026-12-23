@@ -27,12 +27,6 @@ enum SongActions {
                 MusicPageViewController.present(artist: song.artist, id: artistId, from: vc)
             })
         }
-        // Bài catalog không có nguồn chính thức: cho phép tự tìm bản YouTube (lọc cứng).
-        if song.musicSource == .apple || song.musicSource == .spotify {
-            sheet.addAction(UIAlertAction(title: L("Tìm bản phát dự phòng (YouTube)"), style: .default) { _ in
-                findFallback(song, from: vc)
-            })
-        }
         sheet.addAction(UIAlertAction(title: L("Thêm vào playlist…"), style: .default) { _ in
             presentPlaylistPicker(for: song, from: vc, sourceView: sourceView)
         })
@@ -59,24 +53,6 @@ enum SongActions {
         sheet.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
         anchor(sheet, in: vc, sourceView: sourceView)
         vc.present(sheet, animated: true, completion: nil)
-    }
-
-    /// Tìm bản YouTube phù hợp (kênh chính thức, ±3s, không biến thể) rồi phát — chỉ chạy khi user chọn.
-    private static func findFallback(_ song: Song, from vc: UIViewController) {
-        let busy = UIAlertController(title: L("Đang tìm bản phát dự phòng…"), message: nil, preferredStyle: .alert)
-        vc.present(busy, animated: true)
-        YouTubeManualMatch.find(song: song) { result in
-            busy.dismiss(animated: true) {
-                switch result {
-                case .success(let match):
-                    PlayerEngine.shared.play(queue: [match], index: 0)
-                case .failure(let error):
-                    let alert = UIAlertController(title: L("Không phát được"), message: error.localizedDescription, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
-                    vc.present(alert, animated: true)
-                }
-            }
-        }
     }
 
     static func presentPlaylistPicker(for song: Song, from vc: UIViewController, sourceView: UIView? = nil) {

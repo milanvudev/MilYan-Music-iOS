@@ -8,7 +8,6 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
     }
 
     /// Mở trang nghệ sĩ dưới dạng cửa sổ phủ (dùng được từ màn hình đang phát lẫn danh sách).
-    /// `id` nhận cả "artist:{appleId}", id trần, hoặc nil (tự tra theo tên).
     static func present(artist name: String, id: String?, from vc: UIViewController) {
         let page = ArtistViewController(id: id, name: name)
         let nav = GlassNavigationController(rootViewController: page)
@@ -144,16 +143,13 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
             if let id = id {
                 loadArtist(id)
             } else {
-                CatalogService.shared.findArtist(name: name) { [weak self] foundId, _ in
+                InnerTube.shared.findArtistId(name: name) { [weak self] found in
                     guard let self = self else { return }
-                    if let foundId = foundId {
-                        self.loadArtist("artist:\(foundId)")
-                    } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", name)) }
+                    if let found = found { self.loadArtist(found) } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", name)) }
                 }
             }
-        case .album(let rawId, _):
-            let id = rawId.hasPrefix("album:") ? String(rawId.dropFirst(6)) : rawId
-            CatalogService.shared.albumPage(id: id) { [weak self] result in
+        case .album(let id, _):
+            InnerTube.shared.albumPage(id: id) { [weak self] result in
                 guard let self = self else { return }
                 switch result {
                 case .success(let page):
@@ -170,7 +166,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
     }
 
     private func loadArtist(_ id: String) {
-        CatalogService.shared.artistPage(id: id, name: pageName) { [weak self] result in
+        InnerTube.shared.artistPage(id: id) { [weak self] result in
             guard let self = self else { return }
             switch result {
             case .success(let page):
@@ -256,11 +252,7 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
             return
         }
         let card = sections[indexPath.section - (hasSongs ? 1 : 0)].cards[indexPath.row]
-        if card.browseId.hasPrefix("album:") {
-            navigationController?.pushViewController(MusicPageViewController(kind: .album(id: card.browseId, title: card.title)), animated: true)
-        } else if card.browseId.hasPrefix("artist:") {
-            navigationController?.pushViewController(ArtistViewController(id: card.browseId, name: card.title), animated: true)
-        } else if card.browseId.hasPrefix("MPRE") {
+        if card.browseId.hasPrefix("MPRE") {
             navigationController?.pushViewController(MusicPageViewController(kind: .album(id: card.browseId, title: card.title)), animated: true)
         } else if card.browseId.hasPrefix("UC") {
             navigationController?.pushViewController(ArtistViewController(id: card.browseId, name: card.title), animated: true)
@@ -324,7 +316,7 @@ final class CardCell: UITableViewCell {
         titleLabel.text = card.title
         subtitleLabel.text = card.subtitle
         representedURL = card.thumbnail
-        thumb.layer.cornerRadius = (card.browseId.hasPrefix("UC") || card.browseId.hasPrefix("artist:")) ? 25 : 8
+        thumb.layer.cornerRadius = card.browseId.hasPrefix("UC") ? 25 : 8
         if let url = card.thumbnail {
             ImageLoader.shared.load(url) { [weak self] image in
                 guard let self = self, self.representedURL == url else { return }

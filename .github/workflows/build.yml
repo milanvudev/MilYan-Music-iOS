@@ -48,19 +48,11 @@ jobs:
       - name: Inject bundled secrets
         env:
           SPICY_LYRICS_KEY: ${{ secrets.SPICY_LYRICS_KEY }}
-          TIDAL_CLIENT_ID: ${{ secrets.TIDAL_CLIENT_ID }}
-          TIDAL_CLIENT_SECRET: ${{ secrets.TIDAL_CLIENT_SECRET }}
         run: |
           KEY="${SPICY_LYRICS_KEY:-}"
           KEY="${KEY//\"/}"
-          TID="${TIDAL_CLIENT_ID:-}"
-          TID="${TID//\"/}"
-          TSEC="${TIDAL_CLIENT_SECRET:-}"
-          TSEC="${TSEC//\"/}"
-          printf '/// Injected at build time from GitHub Secrets.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n    static let tidalClientId = "%s"\n    static let tidalClientSecret = "%s"\n}\n' "$KEY" "$TID" "$TSEC" > Sources/BundledSecrets.swift
+          printf '/// Injected at build time from GitHub Secrets.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n}\n' "$KEY" > Sources/BundledSecrets.swift
           echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
-          echo "BundledSecrets.tidalClientId length: ${#TID}"
-          echo "BundledSecrets.tidalClientSecret length: ${#TSEC}"
 
       # Dev: số phiên bản 1.N tăng theo mỗi lần build (run #169 trở đi -> 1.0, 1.1, 1.2...).
       - name: Compute dev version

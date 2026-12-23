@@ -9,8 +9,7 @@ struct Song: Codable, Hashable {
     let duration: String?     // "3:45" nếu có
     let thumbnailURL: URL?
     var explicit: Bool? = nil
-    var artistId: String? = nil   // id nghệ sĩ trên catalog (Apple Music), nếu biết
-    var isrc: String? = nil       // mã ISRC bản thu chuẩn — khoá để khớp Deezer/Tidal
+    var artistId: String? = nil   // browseId của nghệ sĩ trên YouTube Music (nếu biết)
 
     /// Ảnh bìa lớn hơn (dùng cho màn hình đang phát).
     var largeThumbnailURL: URL? {

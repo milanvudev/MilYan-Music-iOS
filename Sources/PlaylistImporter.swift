@@ -52,7 +52,7 @@ enum Web {
     }
 }
 
-/// Ghép một bài từ playlist đồng bộ sang bài trong catalog.
+/// Ghép một bài từ playlist đồng bộ sang bài YouTube Music.
 final class PlaylistImporter {
     static let shared = PlaylistImporter()
 
@@ -61,7 +61,7 @@ final class PlaylistImporter {
         let sem = DispatchSemaphore(value: 0)
         var results: [Song] = []
         DispatchQueue.main.async {
-            CatalogService.shared.searchSongs(query, limit: 25) { r in
+            InnerTube.shared.search(query) { r in
                 if case .success(let songs) = r { results = songs }
                 sem.signal()
             }
@@ -77,7 +77,7 @@ final class PlaylistImporter {
     }
 }
 
-/// So khớp tên bài / nghệ sĩ / độ dài giữa nguồn gốc và kết quả catalog.
+/// So khớp tên bài / nghệ sĩ / độ dài giữa nguồn gốc và kết quả YouTube Music.
 enum SongMatcher {
     static func normalize(_ text: String) -> String {
         let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US")).lowercased()

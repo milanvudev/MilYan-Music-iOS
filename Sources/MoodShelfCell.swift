@@ -263,14 +263,15 @@ final class MoodViewController: UIViewController, UITableViewDataSource, UITable
     private func load() {
         spinner.startAnimating()
         statusLabel.text = L("Đang tải…")
-        CatalogService.shared.moodSongs(browseId: browseId) { [weak self] result in
+        InnerTube.shared.moodPage(browseId: browseId, params: params) { [weak self] result in
             guard let self = self else { return }
             self.spinner.stopAnimating()
             switch result {
             case .failure(let error):
                 self.statusLabel.text = error.localizedDescription
             case .success(let page):
-                self.shelves = page
+                if !page.title.isEmpty && page.title != self.titleText { self.title = page.title }
+                self.shelves = page.shelves
                 self.statusLabel.text = self.shelves.isEmpty ? L("Không có bài nào.") : nil
             }
             self.tableView.reloadData()

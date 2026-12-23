@@ -218,9 +218,6 @@ final class Library {
     }
 
     func deletePlaylist(id: String) {
-        if let key = playlists.first(where: { $0.id == id })?.sourceURL, key.hasPrefix("acct:") {
-            AccountSync.shared.dismiss(key)
-        }
         if let pl = playlists.first(where: { $0.id == id }) {
             LibrarySync.shared.playlistDeleted(pl)
         }

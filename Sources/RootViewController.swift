@@ -462,48 +462,7 @@ final class RootViewController: UIViewController {
             showBotCheckAlert()
             return
         }
-        // Bài catalog không có nguồn phát chính thức (Deezer/Tidal đều trượt):
-        // mời người dùng tự tìm bản YouTube — chỉ khi bấm, lọc cứng trong YouTubeManualMatch.
-        if let song = PlayerEngine.shared.currentSong,
-           song.musicSource == .apple || song.musicSource == .spotify {
-            showManualFallbackAlert(for: song, message: message)
-            return
-        }
         showAlert(title: L("Không phát được"), message: message)
-    }
-
-    /// Bài catalog (Apple/Spotify metadata) không khớp Deezer/Tidal → hỏi user có muốn
-    /// tìm bản phát dự phòng trên YouTube Music không. KHÔNG tự động.
-    private func showManualFallbackAlert(for song: Song, message: String) {
-        let alert = UIAlertController(
-            title: L("Không có nguồn phát chính thức"),
-            message: Lf("Deezer và Tidal đều không có bản khớp cho \"%@\".\n\nBạn có thể tự tìm bản phát dự phòng trên YouTube (chỉ nhận kênh chính thức, đúng độ dài).\n\nLỗi: %@", song.title, message),
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: L("Tìm bản phát dự phòng"), style: .default) { [weak self] _ in
-            self?.findManualFallback(for: song)
-        })
-        alert.addAction(UIAlertAction(title: L("Đóng"), style: .cancel, handler: nil))
-        var top: UIViewController = self
-        while let presented = top.presentedViewController { top = presented }
-        top.present(alert, animated: true, completion: nil)
-    }
-
-    private func findManualFallback(for song: Song) {
-        let busy = UIAlertController(title: L("Đang tìm bản phát dự phòng…"), message: nil, preferredStyle: .alert)
-        var top: UIViewController = self
-        while let presented = top.presentedViewController { top = presented }
-        top.present(busy, animated: true)
-        YouTubeManualMatch.find(song: song) { [weak self] result in
-            guard let self = self else { return }
-            busy.dismiss(animated: true) {
-                switch result {
-                case .success(let match):
-                    PlayerEngine.shared.play(queue: [match], index: 0)
-                case .failure(let error):
-                    self.showAlert(title: L("Không phát được"), message: error.localizedDescription)
-                }
-            }
-        }
     }
 
     /// Hộp thoại xác minh: đăng nhập Google ngay trong app (cookie phiên làm request hết bị

@@ -86,8 +86,7 @@ final class HomeFeed {
         "quang le", "le quyen", "dam vinh hung", "nhu quynh", "tuan vu", "ngoc son", "phi nhung", "truong vu", "che linh",
         "duy khanh", "huong lan", "thanh tuyen", "elvis phuong", "ngoc ha", "giao tien", "le sang", "thien quang",
         "quynh trang", "dan nguyen", "lam truong", "bang kieu", "manh quynh", "cam ly", "ho ngoc ha", "tuan ngoc",
-        "khanh ly", "ngoc lan", "hoang tan", "sy luan", "nhat huy", "ha van", "tuoi tho",
-        "dj", "various artists", "topic"
+        "khanh ly", "ngoc lan", "dj", "various artists", "topic"
     ]
 
     private static func fold(_ text: String) -> String {
@@ -127,13 +126,12 @@ final class HomeFeed {
         return youngArtists.contains { hasTerm(artist, $0) }
     }
 
-    /// Từ khoá nhạc vàng / bolero / trữ tình / nhạc AI — lọc khỏi mọi kệ gợi ý (clean/cleanExplore).
+    /// Từ khoá nhạc vàng / bolero / trữ tình / nhạc AI — chỉ ẩn ở Khám phá, tìm kiếm vẫn ra.
     private static let goldenWords: [String] = [
         "bolero", "tru tinh", "tinh ca", "nhac vang", "vang do", "nhac do", "nhac vang do",
         "cai luong", "tai tu", "ho nhau", "luu thuy", "phieu lau", "que huong", "nam ai",
         "dao hoa", "kim tien", "hoai lang", "mong tung", "suno", "udio", "ai generated",
-        "nhac ai", "bai hat ai", "ai cover", "ai song", "ai music", "tuoi tho", "thu huong",
-        "dao cau", "ai kho", "long sau"
+        "nhac ai", "bai hat ai", "ai cover", "ai song"
     ]
 
     static func isGoldenOldie(_ song: Song) -> Bool {
@@ -150,12 +148,11 @@ final class HomeFeed {
     }
 
     /// `requireYoung`: chỉ nhận nghệ sĩ nằm trong danh sách trẻ; không bật thì chỉ loại bản remix/cover và nghệ sĩ bolero/trung niên.
-    /// Luôn loại luôn nhạc vàng/bolero/nhạc AI (goldenWords) khỏi mọi kệ gợi ý.
     static func clean(_ songs: [Song], requireYoung: Bool) -> [Song] {
         var seen = Set<String>()
         var out: [Song] = []
         for song in songs {
-            guard isOriginalTitle(song), !isBlockedArtist(song), !isGoldenOldie(song) else { continue }
+            guard isOriginalTitle(song), !isBlockedArtist(song) else { continue }
             if requireYoung && !isYoungArtist(song) { continue }
             let key = fold(song.title).trimmingCharacters(in: .whitespaces)
             if !seen.insert(song.videoId).inserted || !seen.insert(key).inserted { continue }
@@ -188,17 +185,17 @@ final class HomeFeed {
         let groupA = DispatchGroup()
 
         groupA.enter()
-        CatalogService.shared.charts { result in
-            if case .success(let songs) = result {
-                let ok = HomeFeed.clean(songs, requireYoung: true)
-                if ok.count >= 3 { lock.lock(); charts = [Shelf(title: L("BXH"), songs: Array(ok.prefix(20)))]; lock.unlock() }
+        InnerTube.shared.browse("FEmusic_charts", formData: ["selectedValues": ["VN"]]) { result in
+            if case .success(let found) = result, let first = found.first {
+                let ok = HomeFeed.clean(first.songs, requireYoung: true)
+                if ok.count >= 3 { lock.lock(); charts = [Shelf(title: L("Xu hướng"), songs: Array(ok.prefix(20)))]; lock.unlock() }
             }
             groupA.leave()
         }
 
         for query in ["nhạc việt hot tiktok \(year)", "bài hát viral tiktok việt nam", "nhạc trẻ trend tiktok gốc"] {
             groupA.enter()
-            CatalogService.shared.searchSongs(query) { result in
+            InnerTube.shared.search(query) { result in
                 switch result {
                 case .success(let songs):
                     lock.lock(); tiktok += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -220,7 +217,7 @@ final class HomeFeed {
         for query in ["nhạc trẻ mới \(year)", "vpop hits mới \(year)"] {
             jobs.append { done in
                 groupB.enter()
-                CatalogService.shared.searchSongs(query) { result in
+                InnerTube.shared.search(query) { result in
                     switch result {
                     case .success(let songs):
                         lock.lock(); fresh += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -239,7 +236,7 @@ final class HomeFeed {
             let name = names[(day * 5 + k) % names.count]
             jobs.append { done in
                 groupB.enter()
-                CatalogService.shared.searchSongs(name + " bài hát") { result in
+                InnerTube.shared.search(name + " bài hát") { result in
                     switch result {
                     case .success(let songs):
                         let ok = HomeFeed.clean(songs, requireYoung: true)
@@ -269,14 +266,18 @@ final class HomeFeed {
             ("nhạc phim hay nhất", L("Nhạc phim")),
             ("nhạc phim hàn quốc ost", L("OST Hàn")),
             ("guitar acoustic hay", L("Acoustic")),
+            ("lofi chill beats", L("Lo-fi")),
             ("rap vietnam hot", L("Rap")),
+            ("nhạc đỏ bolero trữ tình", L("Nhạc đỏ")),
+            ("nhạc ai công nghệ mới nhất", L("Nhạc AI")),
+            ("ai generated music viral", L("Nhạc AI khác")),
             ("ca sĩ việt hot nhất", L("Ca sĩ đã nghe")),
             ("nhạc gây nghiện tiktok", L("Nhạc rung"))
         ]
         for (i, entry) in categoryQueries.enumerated() {
             jobs.append { done in
                 groupB.enter()
-                CatalogService.shared.searchSongs(entry.query) { result in
+                InnerTube.shared.search(entry.query) { result in
                     switch result {
                     case .success(let songs):
                         lock.lock(); extraSongs[i] = HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -360,7 +361,7 @@ final class HomeFeed {
                         running += 1
                         let name = all[idx]
                         idx += 1
-                        CatalogService.shared.searchSongs(name + " bài hát") { result in
+                        InnerTube.shared.search(name + " bài hát") { result in
                             if case .success(let songs) = result {
                                 plock.lock(); candidates += songs; plock.unlock()
                             }

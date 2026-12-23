@@ -798,7 +798,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func loadMoods() {
         guard !moodsRequested else { return }
         moodsRequested = true
-        CatalogService.shared.moods { [weak self] result in
+        InnerTube.shared.moodsAndGenres { [weak self] result in
             guard let self = self, case .success(let groups) = result else { return }
             MoodCache.save(groups)
             self.moodGroups = groups
@@ -946,30 +946,18 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         guard !artistPhotosRequested, !recentArtists.isEmpty else { return }
         artistPhotosRequested = true
         for artist in recentArtists {
-            guard ArtistAvatarCache.shared.photoURL(for: artist.name) == nil else { continue }
-            // Id YouTube cũ (UC…) vẫn tra qua InnerTube; còn lại dùng Apple catalog.
-            if let id = artist.artistId, !id.isEmpty, id.hasPrefix("UC") {
-                InnerTube.shared.artistPage(id: id) { result in
-                    guard case .success(let page) = result, let thumb = page.thumbnail else { return }
-                    ArtistAvatarCache.shared.learn(artist.name, url: thumb)
-                    self.refreshArtistRow()
-                }
-                continue
-            }
-            CatalogService.shared.findArtist(name: artist.name) { _, thumb in
-                guard let thumb = thumb else { return }
+            guard let id = artist.artistId, !id.isEmpty,
+                  ArtistAvatarCache.shared.photoURL(for: artist.name) == nil else { continue }
+            InnerTube.shared.artistPage(id: id) { result in
+                guard case .success(let page) = result, let thumb = page.thumbnail else { return }
                 ArtistAvatarCache.shared.learn(artist.name, url: thumb)
-                self.refreshArtistRow()
-            }
-        }
-    }
-
-    private func refreshArtistRow() {
-        DispatchQueue.main.async {
-            // Vẽ lại kệ nghệ sĩ nếu đang hiện và không cuộn.
-            guard !self.tableView.isDragging, !self.tableView.isDecelerating else { return }
-            if let i = self.sections.firstIndex(where: { if case .artists = $0 { return true }; return false }) {
-                self.tableView.reloadRows(at: [IndexPath(row: 0, section: i)], with: .none)
+                DispatchQueue.main.async {
+                    // Vẽ lại kệ nghệ sĩ nếu đang hiện và không cuộn.
+                    guard !self.tableView.isDragging, !self.tableView.isDecelerating else { return }
+                    if let i = self.sections.firstIndex(where: { if case .artists = $0 { return true }; return false }) {
+                        self.tableView.reloadRows(at: [IndexPath(row: 0, section: i)], with: .none)
+                    }
+                }
             }
         }
     }

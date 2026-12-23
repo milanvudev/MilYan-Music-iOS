@@ -183,8 +183,7 @@ extension LyricsService {
     // MARK: - 0. Apple Music (amp-api, ưu tiên chính)
 
     /// Developer token của music.apple.com — cùng cách AccountSync lấy, cache chung key.
-    /// Internal để CatalogService dùng chung (catalog search/charts/artist).
-    static func appleDevToken() -> String? {
+    private static func appleDevToken() -> String? {
         let d = UserDefaults.standard
         if let t = d.string(forKey: "acct.apple.dev"), !t.isEmpty { return t }
         guard let home = Web.string(URL(string: "https://music.apple.com/vn/browse")!) else { return nil }

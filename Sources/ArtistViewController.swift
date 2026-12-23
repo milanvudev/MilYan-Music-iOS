@@ -44,7 +44,7 @@ final class BrowseCardItem: UICollectionViewCell {
         titleLabel.text = card.title
         subLabel.text = card.subtitle
         representedURL = card.thumbnail
-        art.layer.cornerRadius = (card.browseId.hasPrefix("UC") || card.browseId.hasPrefix("artist:")) ? bounds.width / 2 : 12
+        art.layer.cornerRadius = card.browseId.hasPrefix("UC") ? bounds.width / 2 : 12
         art.image = nil
         if let url = card.thumbnail {
             ImageLoader.shared.load(url) { [weak self] image in
@@ -74,10 +74,6 @@ enum CardRouter {
             let id = String(card.browseId.dropFirst(6))
             let song = Song(videoId: id, title: card.title, artist: card.subtitle, subtitle: "", duration: nil, thumbnailURL: card.thumbnail)
             PlayerEngine.shared.play(queue: [song], index: 0)
-        } else if card.browseId.hasPrefix("artist:") {
-            vc.navigationController?.pushViewController(ArtistViewController(id: card.browseId, name: card.title), animated: true)
-        } else if card.browseId.hasPrefix("album:") {
-            vc.navigationController?.pushViewController(MusicPageViewController(kind: .album(id: card.browseId, title: card.title)), animated: true)
         } else if card.browseId.hasPrefix("UC") {
             vc.navigationController?.pushViewController(ArtistViewController(id: card.browseId, name: card.title), animated: true)
         } else {
@@ -296,31 +292,17 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         if let id = artistId {
             fetch(id)
         } else {
-            CatalogService.shared.findArtist(name: artistName) { [weak self] foundId, _ in
+            InnerTube.shared.findArtistId(name: artistName) { [weak self] found in
                 guard let self = self else { return }
-                if let foundId = foundId { self.fetch("artist:\(foundId)") }
-                else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", self.artistName)) }
+                if let found = found { self.fetch(found) } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", self.artistName)) }
             }
         }
     }
 
     private func fetch(_ id: String) {
-        // Id YouTube cũ (UC…) trong thư viện vẫn mở được qua InnerTube.
-        if id.hasPrefix("UC") {
-            InnerTube.shared.artistPage(id: id) { [weak self] result in
-                guard let self = self else { return }
-                self.apply(result)
-            }
-            return
-        }
-        CatalogService.shared.artistPage(id: id, name: artistName) { [weak self] result in
+        InnerTube.shared.artistPage(id: id) { [weak self] result in
             guard let self = self else { return }
-            self.apply(result)
-        }
-    }
-
-    private func apply(_ result: Result<ArtistPage, Error>) {
-        switch result {
+            switch result {
             case .success(let p):
                 self.page = p
                 self.songs = p.songs
@@ -343,6 +325,7 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
             case .failure(let error):
                 self.fail(error.localizedDescription)
             }
+        }
     }
 
     private func fail(_ message: String) {
