@@ -214,7 +214,8 @@ final class AccountsSheetViewController: UIViewController {
     private var entered = false
     private let rowHeight: CGFloat = 46
     private let rowGap: CGFloat = 10
-    private let services = MusicService.allCases
+    // Chỉ Deezer: catalog/phát đã chốt Apple → Deezer → Tidal, các nguồn khác đã gỡ.
+    private let services: [MusicService] = [.deezer]
     private var reduce: Bool { return UIAccessibility.isReduceMotionEnabled }
 
     static func present(from presenter: UIViewController) {

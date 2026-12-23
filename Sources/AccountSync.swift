@@ -681,7 +681,9 @@ final class AccountSync {
     /// Đồng bộ lại tất cả tài khoản đã liên kết (gọi thủ công).
     func syncAll(manual: Bool) {
         DispatchQueue.main.async {
-            let services = self.linkedServices
+            // Chỉ còn Deezer là nguồn tài khoản; link cũ (Spotify/YouTube Music…)
+            // ngừng tự đồng bộ nhưng vẫn hiện trong linkedServices để ngắt được.
+            let services = self.linkedServices.filter { $0 == .deezer }
             if services.isEmpty || self.syncing { return }
             self.syncing = true
             if manual { Toast.show(L("Đang đồng bộ tài khoản nhạc…")) }

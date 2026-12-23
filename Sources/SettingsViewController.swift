@@ -18,7 +18,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private enum Row {
         case theme
         case googleAccount
-        case ytMusic
         case musicSources
         case equalizer
         case musicHaptics
@@ -191,7 +190,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     private func rebuild() {
         let installKind = AppInfo.isJailbreakInstall ? "Jailbreak (.deb)" : "Sideload (.ipa)"
         let builtChannel = AppInfo.builtChannel == "dev" ? L("Nhà phát triển") : L("Ổn định")
-        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount, .ytMusic])]
+        let accountSections: [Section] = [Section(title: L("Tài khoản"), footer: L("Tài khoản MilYan đăng nhập qua Supabase."), rows: [.googleAccount])]
         sections = accountSections + [
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
@@ -323,7 +322,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.text = TranslateSettings.targetName
             cell.accessoryType = .disclosureIndicator
 
-        case .googleAccount, .ytMusic, .recap:
+        case .googleAccount, .recap:
             switch row {
             case .googleAccount:
                 cell.textLabel?.text = L("Tài khoản MilYan")
@@ -332,9 +331,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 } else {
                     cell.detailTextLabel?.text = SupabaseAuth.shared.isSignedIn ? L("Đã đăng nhập") : L("Chưa đăng nhập")
                 }
-            case .ytMusic:
-                cell.textLabel?.text = "YouTube Music"
-                cell.detailTextLabel?.text = AccountSync.shared.isLinked(.youtubeMusic) ? L("Đã liên kết") : L("Chưa liên kết")
             default:
                 cell.textLabel?.text = "Recap"
             }
@@ -388,8 +384,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let vc = SupabaseLoginViewController()
             vc.modalPresentationStyle = .fullScreen
             present(vc, animated: true)
-        case .ytMusic:
-            navigationController?.pushViewController(YouTubeMusicSettingsViewController(), animated: true)
         case .musicSources:
             navigationController?.pushViewController(MusicSourcesViewController(), animated: true)
         case .equalizer:
@@ -618,7 +612,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .accentColor: return ("circle.fill", .systemRed)
         case .recap: return ("calendar", .systemRed)
         case .googleAccount: return ("person.crop.circle.badge.checkmark", .systemBlue)
-        case .ytMusic: return ("music.note", .systemRed)
         case .musicSources: return ("music.note.list", .systemRed)
         case .credits: return ("info.circle", .systemGray)
         case .version: return ("tag", .systemGray)
