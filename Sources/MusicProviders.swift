@@ -605,6 +605,9 @@ final class TidalProvider {
 
     var isConfigured: Bool { return !clientId.isEmpty && !clientSecret.isEmpty }
 
+    /// Key đã được nhúng sẵn lúc build (GitHub Secrets) → màn Nguồn nhạc ẩn phần nhập tay.
+    var isBundled: Bool { return !BundledSecrets.tidalClientId.isEmpty && !BundledSecrets.tidalClientSecret.isEmpty }
+
     /// Xoá credential người dùng nhập — quay về giá trị inject lúc build (nếu có).
     func clearCredentials() {
         Keychain.set(nil, for: "tidal.clientId")

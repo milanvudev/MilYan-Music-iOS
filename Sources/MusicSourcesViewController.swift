@@ -48,8 +48,11 @@ final class MusicSourcesViewController: UIViewController {
         (tidalSecret.rightView as? UIButton)?.tintColor = Theme.secondaryText
         (tidalSecret.rightView as? UIButton)?.addTarget(self, action: #selector(toggleTidalSecret), for: .touchUpInside)
         tidalSecret.rightViewMode = .always
-        tidalId.text = TidalProvider.shared.clientId
-        tidalSecret.text = TidalProvider.shared.clientSecret
+        // Key nhúng sẵn thì không đổ vào ô nhập (tránh lộ secret qua nút con mắt).
+        if !TidalProvider.shared.isBundled {
+            tidalId.text = TidalProvider.shared.clientId
+            tidalSecret.text = TidalProvider.shared.clientSecret
+        }
         refreshTidalStatus()
 
         status.numberOfLines = 0
@@ -97,6 +100,11 @@ final class MusicSourcesViewController: UIViewController {
         deezerTitle.text = "Deezer"
         deezerTitle.font = Theme.heavy(17)
         deezerTitle.textColor = Theme.primaryText
+
+        // Tidal đã nhúng sẵn lúc build → ẩn toàn bộ phần nhập tay / lưu / xoá / kiểm tra.
+        if TidalProvider.shared.isBundled {
+            [tidalId, tidalSecret, tidalButtons, check, status].forEach { $0.isHidden = true }
+        }
 
         let stack = UIStackView(arrangedSubviews: [deezerTitle, deezerStatus, deezerButton,
                                                    tidalTitle, tidalId, tidalSecret, tidalStatus,
@@ -148,6 +156,11 @@ final class MusicSourcesViewController: UIViewController {
 
     /// Trạng thái ngắn: đủ 2 trường → đang bật dự phòng; trống → chỉ dùng Deezer.
     private func refreshTidalStatus() {
+        if TidalProvider.shared.isBundled {
+            tidalStatus.text = L("Tidal đã được tích hợp sẵn trong ứng dụng")
+            tidalStatus.textColor = Theme.accent
+            return
+        }
         tidalStatus.text = TidalProvider.shared.isConfigured
             ? L("Đang bật dự phòng Tidal")
             : L("Chưa cấu hình (chỉ dùng Deezer)")
