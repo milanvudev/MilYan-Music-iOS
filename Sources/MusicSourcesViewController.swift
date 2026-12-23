@@ -4,8 +4,6 @@ import UIKit
 final class MusicSourcesViewController: UIViewController {
     private let deezerStatus = UILabel()
     private let deezerButton = UIButton(type: .system)
-    private let spotifyId = UITextField()
-    private let spotifySecret = UITextField()
     private let tidalId = UITextField()
     private let tidalSecret = UITextField()
     private let tidalStatus = UILabel()
@@ -55,39 +53,10 @@ final class MusicSourcesViewController: UIViewController {
         tidalSecret.text = TidalProvider.shared.clientSecret
         refreshTidalStatus()
 
-        spotifyId.placeholder = "Spotify Client ID"
-        spotifyId.font = Theme.regular(15)
-        spotifyId.textColor = Theme.primaryText
-        spotifyId.backgroundColor = Theme.card
-        spotifyId.layer.cornerRadius = 10
-        spotifyId.autocapitalizationType = .none
-        spotifyId.autocorrectionType = .no
-        spotifyId.clearButtonMode = .whileEditing
-        spotifyId.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 10))
-        spotifyId.leftViewMode = .always
-        spotifyId.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        spotifyId.text = SpotifyProvider.shared.clientId
-
-        for f in [spotifySecret] {
-            f.placeholder = "Spotify Client Secret"
-            f.font = Theme.regular(15)
-            f.textColor = Theme.primaryText
-            f.backgroundColor = Theme.card
-            f.layer.cornerRadius = 10
-            f.autocapitalizationType = .none
-            f.autocorrectionType = .no
-            f.isSecureTextEntry = true
-            f.clearButtonMode = .whileEditing
-            f.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 10))
-            f.leftViewMode = .always
-            f.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        }
-        spotifySecret.text = SpotifyProvider.shared.clientSecret
-
         status.numberOfLines = 0
         status.font = Theme.regular(14)
         status.textColor = Theme.secondaryText
-        status.text = L("Tìm kiếm & phát mặc định dùng catalog chính thống (Apple Music, có mã ISRC) → audio tự khớp sang Deezer rồi Tidal. Ở đây chỉ cần nhập credential của từng nguồn: Deezer không cần đăng nhập (liên kết HiFi để mở FLAC lossless); Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com; Spotify cần Client ID + Client Secret (developer.spotify.com/dashboard) — Spotify chỉ là catalog metadata, audio vẫn ghép sang Deezer.")
+        status.text = L("Tìm kiếm & phát mặc định dùng catalog chính thống (Apple Music, có mã ISRC) → audio tự khớp sang Deezer rồi Tidal. Ở đây chỉ cần nhập credential của từng nguồn: Deezer không cần đăng nhập (liên kết HiFi để mở FLAC lossless); Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.")
 
         for (b, t) in [(save, L("Lưu")), (check, L("Lưu & kiểm tra"))] {
             b.setTitle(t, for: .normal)
@@ -124,10 +93,6 @@ final class MusicSourcesViewController: UIViewController {
         note.textColor = Theme.secondaryText
         note.text = L("Chất lượng MP3/Lossless/Hi-Res chọn ở Cài đặt → Âm thanh. Bài nào Deezer/Tidal không có bản khớp sẽ giữ metadata và hiện nút \"Tìm bản phát dự phòng\" (YouTube, chỉ khi bạn bấm). Deezer: không đăng nhập cho MP3, tài khoản HiFi cho FLAC lossless; Tidal: tuỳ gói có thể tới Hi-Res 24-bit/192 kHz, mức MP3 dùng AAC nén.")
 
-        let spotifyTitle = UILabel()
-        spotifyTitle.text = "Spotify"
-        spotifyTitle.font = Theme.heavy(17)
-        spotifyTitle.textColor = Theme.primaryText
         let tidalTitle = UILabel()
         tidalTitle.text = L("Tidal (Dự phòng tuỳ chọn)")
         tidalTitle.font = Theme.heavy(17)
@@ -137,8 +102,7 @@ final class MusicSourcesViewController: UIViewController {
         deezerTitle.font = Theme.heavy(17)
         deezerTitle.textColor = Theme.primaryText
 
-        let stack = UIStackView(arrangedSubviews: [spotifyTitle, spotifyId, spotifySecret,
-                                                   deezerTitle, deezerStatus, deezerButton,
+        let stack = UIStackView(arrangedSubviews: [deezerTitle, deezerStatus, deezerButton,
                                                    tidalTitle, tidalId, tidalSecret, tidalStatus,
                                                    tidalButtons, save, check, status, note])
         stack.axis = .vertical
@@ -178,8 +142,6 @@ final class MusicSourcesViewController: UIViewController {
         view.endEditing(true)
         TidalProvider.shared.clientId = (tidalId.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         TidalProvider.shared.clientSecret = (tidalSecret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        SpotifyProvider.shared.clientId = (spotifyId.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        SpotifyProvider.shared.clientSecret = (spotifySecret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     @objc private func saveTapped() {
@@ -224,20 +186,12 @@ final class MusicSourcesViewController: UIViewController {
 
     @objc private func checkTapped() {
         saveFields()
-        status.text = L("Đang kiểm tra Tidal & Spotify…")
+        status.text = L("Đang kiểm tra Tidal…")
         TidalProvider.shared.validate { [weak self] tidalResult in
-            SpotifyProvider.shared.validate { spotifyResult in
-                DispatchQueue.main.async {
-                    var parts: [String] = []
-                    switch tidalResult {
-                    case .success: parts.append("Tidal OK")
-                    case .failure(let e): parts.append("Tidal lỗi: \(e.localizedDescription)")
-                    }
-                    switch spotifyResult {
-                    case .success: parts.append("Spotify OK")
-                    case .failure(let e): parts.append("Spotify lỗi: \(e.localizedDescription)")
-                    }
-                    self?.status.text = parts.joined(separator: "\n")
+            DispatchQueue.main.async {
+                switch tidalResult {
+                case .success: self?.status.text = "Tidal OK"
+                case .failure(let e): self?.status.text = Lf("Tidal lỗi: %@", e.localizedDescription)
                 }
             }
         }
