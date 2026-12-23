@@ -53,9 +53,15 @@ enum StreamResolver {
     private static let lock = NSLock()
 
     static func resolve(_ song: Song, rotate: Int = 0, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        // Callback của Deezer/Tidal chạy trên URLSession queue (nền), còn caller
+        // luôn chạm trạng thái player + UIKit → hop về main trước khi trả kết quả,
+        // nếu không postState() gọi isIdleTimerDisabled sẽ SIGTRAP (EXC_BREAKPOINT).
+        let done = { (result: Result<StreamInfo, Error>) in
+            DispatchQueue.main.async { completion(result) }
+        }
         let quality = AppSettings.audioQuality
         if rotate == 0, song.musicSource == .youtube, let hit = cachedStream(for: song, quality: quality) {
-            completion(.success(hit))
+            done(.success(hit))
             return
         }
         switch song.musicSource {
@@ -64,36 +70,36 @@ enum StreamResolver {
             // báo lỗi — YouTube chỉ được tìm khi người dùng tự bấm nút dự phòng.
             deezerCatalogMatch(song: song, quality: quality) { result in
                 switch result {
-                case .success(let info): completion(.success(info))
+                case .success(let info): done(.success(info))
                 case .failure:
                     TidalProvider.shared.match(song: song, quality: quality) { tidal in
                         switch tidal {
-                        case .success(let info): completion(.success(info))
-                        case .failure(let error): completion(.failure(error))
+                        case .success(let info): done(.success(info))
+                        case .failure(let error): done(.failure(error))
                         }
                     }
                 }
             }
         case .spotify:
             SpotifyProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result); return }
+                if case .success = result { done(result); return }
                 // Spotify chỉ là metadata: trượt Deezer thì thử Tidal theo cùng luật ±3s.
-                TidalProvider.shared.match(song: song, quality: quality, completion: completion)
+                TidalProvider.shared.match(song: song, quality: quality, completion: done)
             }
         case .deezer:
             DeezerProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result); return }
+                if case .success = result { done(result); return }
                 // Bài Deezer trượt stream → thử bản Tidal khớp ISRC/tên ±3s.
-                TidalProvider.shared.match(song: song, quality: quality, completion: completion)
+                TidalProvider.shared.match(song: song, quality: quality, completion: done)
             }
         case .tidal:
-            TidalProvider.shared.resolve(song, quality: quality, completion: completion)
+            TidalProvider.shared.resolve(song, quality: quality, completion: done)
         case .youtube:
             InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate) { result in
                 switch result {
                 case .success(let info):
                     if rotate == 0 { storeStream(info, for: song, quality: quality) }
-                    completion(.success(info))
+                    done(.success(info))
                 case .failure(let error):
                     // InnerTube thất bại (bot-check/403…): thử Piped — instance
                     // bên thứ ba gọi YouTube hộ nên IP user không bị check robot.
@@ -101,9 +107,9 @@ enum StreamResolver {
                         switch piped {
                         case .success(let info):
                             if rotate == 0 { storeStream(info, for: song, quality: quality) }
-                            completion(.success(info))
+                            done(.success(info))
                         case .failure:
-                            completion(.failure(error))
+                            done(.failure(error))
                         }
                     }
                 }
