@@ -1,60 +1,12 @@
-Version 1.111 (base 1.0), package version 1.111, build 280, channel dev, commit 6890fa3
+Version 1.112 (base 1.0), package version 1.112, build 281, channel dev, commit 4a043f1
 SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
 swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
 Target: arm64-apple-macosx15.0
 ==> Building Rust core (aarch64-apple-ios)
    Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
-    Finished `release` profile [optimized] target(s) in 3.98s
+    Finished `release` profile [optimized] target(s) in 3.02s
 ==> Compiling Swift (arm64, iOS 12.2+)
-Sources/Catalog.swift:231:31: warning: immutable value 'error' was never used; consider replacing with '_' or removing it
-229 |                     completion(.success((songs, artists, albums)))
-230 |                 }
-231 |             case .failure(let error):
-    |                               `- warning: immutable value 'error' was never used; consider replacing with '_' or removing it
-232 |                 self.deezerSearchAll(query: query, completion: completion)
-233 |             }
-
-Sources/Catalog.swift:347:23: warning: value 'self' was defined but never used; consider replacing with boolean test
-345 |             URLQueryItem(name: "limit", value: "5")
-346 |         ]) { [weak self] result in
-347 |             guard let self = self else { return }
-    |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
-348 |             guard case .success(let json) = result,
-349 |                   let results = json["results"] as? [String: Any],
-
-Sources/Catalog.swift:464:19: warning: immutable value 'range' was never used; consider replacing with '_' or removing it
-462 |                                   completion: @escaping ([Song]) -> Void) {
-463 |         guard depth <= 3,
-464 |               let range = next.range(of: "/catalog/vn/"),
-    |                   `- warning: immutable value 'range' was never used; consider replacing with '_' or removing it
-465 |               let comps = URLComponents(string: "https://api.music.apple.com" + next) else {
-466 |             completion([])
-
-Sources/Catalog.swift:569:27: warning: value 'self' was defined but never used; consider replacing with boolean test
-567 |             depth += 1
-568 |             appleGet(p, query: query) { [weak self] result in
-569 |                 guard let self = self else { return }
-    |                           `- warning: value 'self' was defined but never used; consider replacing with boolean test
-570 |                 guard case .success(let json) = result,
-571 |                       let data = json["data"] as? [[String: Any]] else {
-
-Sources/Catalog.swift:586:24: warning: immutable value 'range' was never used; consider replacing with '_' or removing it
-584 |                 }
-585 |                 if let next = json["next"] as? String, !next.isEmpty,
-586 |                    let range = next.range(of: "/catalog/vn/"),
-    |                        `- warning: immutable value 'range' was never used; consider replacing with '_' or removing it
-587 |                    let comps = URLComponents(string: "https://api.music.apple.com" + next) {
-588 |                     let sub = comps.path.components(separatedBy: "/catalog/vn").last ?? ""
-
-Sources/Catalog.swift:607:23: warning: value 'self' was defined but never used; consider replacing with boolean test
-605 |     func moods(completion: @escaping (Result<[MoodGroup], Error>) -> Void) {
-606 |         appleGet("/genres", query: [URLQueryItem(name: "limit", value: "50")]) { [weak self] result in
-607 |             guard let self = self else { return }
-    |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
-608 |             if case .success(let json) = result,
-609 |                let data = json["data"] as? [[String: Any]] {
-
 Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it
 232 | 
 233 |     private func updateTints() {
@@ -79,21 +31,21 @@ Sources/GoogleLoginViewController.swift:50:30: warning: result of call to 'const
  51 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
  52 | 
 
-Sources/HomeFeed.swift:398:23: warning: value 'self' was defined but never used; consider replacing with boolean test
-396 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
-397 |         groupA.notify(queue: .main) { [weak self] in
-398 |             guard let self = self else { return }
+Sources/HomeFeed.swift:399:23: warning: value 'self' was defined but never used; consider replacing with boolean test
+397 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
+398 |         groupA.notify(queue: .main) { [weak self] in
+399 |             guard let self = self else { return }
     |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
-399 |             var shelves: [Shelf] = []
-400 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
+400 |             var shelves: [Shelf] = []
+401 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
 
-Sources/HomeViewController.swift:1037:19: warning: value 'hero' was defined but never used; consider replacing with boolean test
-1035 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
-1036 |     private func openTodayList() {
-1037 |         guard let hero = HomeFeed.shared.heroSong() else { return }
+Sources/HomeViewController.swift:1025:19: warning: value 'hero' was defined but never used; consider replacing with boolean test
+1023 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
+1024 |     private func openTodayList() {
+1025 |         guard let hero = HomeFeed.shared.heroSong() else { return }
      |                   `- warning: value 'hero' was defined but never used; consider replacing with boolean test
-1038 |         Haptics.tap()
-1039 |         var songs: [Song] = []
+1026 |         Haptics.tap()
+1027 |         var songs: [Song] = []
 
 Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngle' was never used; consider replacing with assignment to '_' or removing it
 323 |             for i in 0..<teethCount {
@@ -110,14 +62,6 @@ Sources/InnerTube.swift:735:51: warning: conditional cast from '[String : Any]' 
      |                                                   `- warning: conditional cast from '[String : Any]' to '[String : Any]' always succeeds
  736 |                       item["type"] as? String == "result",
  737 |                       let data = item["data"] as? [String: Any] else { return nil }
-
-Sources/MusicProviders.swift:347:23: warning: value 'self' was defined but never used; consider replacing with boolean test
- 345 |         let q = "artist:\"\(artist)\" track:\"\(title)\""
- 346 |         search(q) { [weak self] result in
- 347 |             guard let self = self else { return }
-     |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
- 348 |             switch result {
- 349 |             case .failure(let error):
 
 Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
 165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
@@ -192,20 +136,20 @@ LaunchScreen.storyboardc OK
 ==> Preparing the .ipa payload (before the jailbreak entitlements are applied)
 ==> Pseudo-signing the .deb binary with ldid (jailbreak entitlements)
 ==> Packaging .deb
-dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.111_iphoneos-arm.deb'.
+dpkg-deb: building package 'com.milyan.music' in 'dist/com.milyan.music_1.112_iphoneos-arm.deb'.
 ==> Packaging .ipa
 ==> Done
-total 150120
--rw-r--r--  1 runner  staff  37767662 Dec 23 06:03 com.milyan.music_1.111_iphoneos-arm.deb
--rw-r--r--  1 runner  staff  37952471 Dec 23 06:03 MilYan_1.111.ipa
+total 148936
+-rw-r--r--  1 runner  staff  37583184 Dec 23 10:53 com.milyan.music_1.112_iphoneos-arm.deb
+-rw-r--r--  1 runner  staff  37763899 Dec 23 10:54 MilYan_1.112.ipa
  new Debian package, version 2.0.
- size 37767662 bytes: control archive=615 bytes.
+ size 37583184 bytes: control archive=615 bytes.
      466 bytes,    10 lines      control
      179 bytes,     5 lines   *  postinst             #!/bin/sh
       86 bytes,     5 lines   *  postrm               #!/bin/sh
  Package: com.milyan.music
  Name: MilYan
- Version: 1.111
+ Version: 1.112
  Architecture: iphoneos-arm
  Description: Music player for iOS 12+ (rootful), a Swift port of Mochy Music. Search and stream from YouTube Music, background playback and lock screen controls.
  Depends: firmware (>= 12.2)
