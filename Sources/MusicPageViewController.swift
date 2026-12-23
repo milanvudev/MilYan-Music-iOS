@@ -144,10 +144,10 @@ final class MusicPageViewController: UIViewController, UITableViewDataSource, UI
             if let id = id {
                 loadArtist(id)
             } else {
-                CatalogService.shared.findArtist(name: name) { [weak self] found in
+                CatalogService.shared.findArtist(name: name) { [weak self] foundId, _ in
                     guard let self = self else { return }
-                    if let found = found.id {
-                        self.loadArtist("artist:\(found.id)")
+                    if let foundId = foundId {
+                        self.loadArtist("artist:\(foundId)")
                     } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", name)) }
                 }
             }

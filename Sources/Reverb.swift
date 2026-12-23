@@ -410,9 +410,9 @@ enum ReverbTap {
             prepare: reverbTapPrepare,
             unprepare: reverbTapUnprepare,
             process: reverbTapProcess)
-        var tap: MTAudioProcessingTap?
+        var tap: Unmanaged<MTAudioProcessingTap>?
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
-        guard status == noErr, let tap = tap else {
+        guard status == noErr, let tap = tap?.takeUnretainedValue() else {
             Unmanaged.passUnretained(dsp).release()
             ReverbParams.shared.status = Lf("Không tạo được bộ lọc (mã %@)", status)
             return (nil, nil)

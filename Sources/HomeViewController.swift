@@ -956,8 +956,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 }
                 continue
             }
-            CatalogService.shared.findArtist(name: artist.name) { found in
-                guard let thumb = found.thumb else { return }
+            CatalogService.shared.findArtist(name: artist.name) { _, thumb in
+                guard let thumb = thumb else { return }
                 ArtistAvatarCache.shared.learn(artist.name, url: thumb)
                 self.refreshArtistRow()
             }

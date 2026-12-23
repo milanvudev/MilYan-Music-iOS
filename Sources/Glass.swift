@@ -222,14 +222,18 @@ enum GlassFX {
     /// Đang dùng UIGlassEffect bản địa (iOS 26+) — khi đó kính hệ thống đã tự có viền/ánh sáng,
     /// không cần vẽ thêm rim/tint thủ công kẻo bị rối.
     static var isNativeGlass: Bool {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) { return true }
+        #endif
         return false
     }
 
     static func effect(light: Bool) -> UIVisualEffect {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             return UIGlassEffect(style: .regular)
         }
+        #endif
         return UIBlurEffect(style: light ? .extraLight : .dark)
     }
 

@@ -334,9 +334,9 @@ final class CatalogService {
     // MARK: - Nghệ sĩ
 
     /// Tra nghệ sĩ theo tên → (id Apple, ảnh đại diện). Dùng khi bài hát không mang artistId.
-    func findArtist(name: String, completion: @escaping (id: String?, thumb: URL?) -> Void) {
+    func findArtist(name: String, completion: @escaping (String?, URL?) -> Void) {
         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
-            completion((nil, nil))
+            completion(nil, nil)
             return
         }
         appleGet("/search", query: [
@@ -349,7 +349,7 @@ final class CatalogService {
                   let results = json["results"] as? [String: Any],
                   let obj = results["artists"] as? [String: Any],
                   let data = obj["data"] as? [[String: Any]] else {
-                completion((nil, nil))
+                completion(nil, nil)
                 return
             }
             let wanted = SongMatcher.normalize(name)
@@ -364,7 +364,7 @@ final class CatalogService {
                 let thumb = CatalogService.artwork(attrs, size: 600)
                 if best == nil || score > best!.score { best = (id, thumb, score) }
             }
-            if let b = best { completion((b.id, b.thumb)) } else { completion((nil, nil)) }
+            if let b = best { completion(b.id, b.thumb) } else { completion(nil, nil) }
         }
     }
 

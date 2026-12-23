@@ -296,9 +296,9 @@ final class ArtistViewController: UIViewController, UITableViewDataSource, UITab
         if let id = artistId {
             fetch(id)
         } else {
-            CatalogService.shared.findArtist(name: artistName) { [weak self] found in
+            CatalogService.shared.findArtist(name: artistName) { [weak self] foundId, _ in
                 guard let self = self else { return }
-                if let found = found.id { self.fetch("artist:\(found.id)") }
+                if let foundId = foundId { self.fetch("artist:\(foundId)") }
                 else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", self.artistName)) }
             }
         }

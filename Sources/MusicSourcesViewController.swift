@@ -47,7 +47,7 @@ final class MusicSourcesViewController: UIViewController {
         // Secret nhập dạng mật khẩu, có nút mắt để xem lại.
         tidalSecret.isSecureTextEntry = true
         tidalSecret.rightView = UIButton(type: .custom)
-        (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: "eye"), for: .normal)
+        (tidalSecret.rightView as? UIButton)?.setImage(Icons.sfsymbol("eye", size: 17), for: .normal)
         (tidalSecret.rightView as? UIButton)?.tintColor = Theme.secondaryText
         (tidalSecret.rightView as? UIButton)?.addTarget(self, action: #selector(toggleTidalSecret), for: .touchUpInside)
         tidalSecret.rightViewMode = .always
@@ -191,7 +191,7 @@ final class MusicSourcesViewController: UIViewController {
     @objc private func toggleTidalSecret() {
         tidalSecret.isSecureTextEntry.toggle()
         let name = tidalSecret.isSecureTextEntry ? "eye" : "eye.slash"
-        (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: name), for: .normal)
+        (tidalSecret.rightView as? UIButton)?.setImage(Icons.sfsymbol(name, size: 17), for: .normal)
     }
 
     /// Trạng thái ngắn: đủ 2 trường → đang bật dự phòng; trống → chỉ dùng Deezer.
