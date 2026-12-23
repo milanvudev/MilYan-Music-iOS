@@ -401,7 +401,7 @@ final class PlaylistImporter {
         let sem = DispatchSemaphore(value: 0)
         var results: [Song] = []
         DispatchQueue.main.async {
-            InnerTube.shared.search(query) { r in
+            CatalogService.shared.searchSongs(query, limit: 25) { r in
                 if case .success(let songs) = r { results = songs }
                 sem.signal()
             }

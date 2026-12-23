@@ -627,8 +627,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     private func musicSourcesSummary() -> String {
-        var parts: [String] = []
-        parts.append(L(AppSettings.searchSource.title))
+        var parts: [String] = [L("Catalog ISRC")]
         parts.append(DeezerProvider.shared.isLinked ? L("Deezer HiFi ✓") : "Deezer")
         parts.append(TidalProvider.shared.isConfigured ? L("Tidal ✓") : L("Tidal chưa cấu hình"))
         return parts.joined(separator: " · ")

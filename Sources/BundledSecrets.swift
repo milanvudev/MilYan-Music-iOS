@@ -3,4 +3,8 @@
 enum BundledSecrets {
     static let spicyLyricsKey = ""
     static let spotifySpDc = ""
+    /// Credential Tidal inject lúc build từ GitHub Secrets (rỗng = chưa cấu hình,
+    /// runtime ưu tiên giá trị người dùng nhập trong Cài đặt → Keychain).
+    static let tidalClientId = ""
+    static let tidalClientSecret = ""
 }

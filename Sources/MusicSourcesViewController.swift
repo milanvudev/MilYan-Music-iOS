@@ -8,8 +8,9 @@ final class MusicSourcesViewController: UIViewController {
     private let spotifySecret = UITextField()
     private let tidalId = UITextField()
     private let tidalSecret = UITextField()
-    private let sourcePicker = M3Segmented(items: MusicSourceKind.allCases.map { $0.title },
-                                          selected: MusicSourceKind.allCases.firstIndex(of: AppSettings.searchSource) ?? 0)
+    private let tidalStatus = UILabel()
+    private let tidalSave = UIButton(type: .system)
+    private let tidalDelete = UIButton(type: .system)
     private let status = UILabel()
     private let save = UIButton(type: .system)
     private let check = UIButton(type: .system)
@@ -43,8 +44,16 @@ final class MusicSourcesViewController: UIViewController {
             f.leftViewMode = .always
             f.heightAnchor.constraint(equalToConstant: 46).isActive = true
         }
+        // Secret nhập dạng mật khẩu, có nút mắt để xem lại.
+        tidalSecret.isSecureTextEntry = true
+        tidalSecret.rightView = UIButton(type: .custom)
+        (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: "eye"), for: .normal)
+        (tidalSecret.rightView as? UIButton)?.tintColor = Theme.secondaryText
+        (tidalSecret.rightView as? UIButton)?.addTarget(self, action: #selector(toggleTidalSecret), for: .touchUpInside)
+        tidalSecret.rightViewMode = .always
         tidalId.text = TidalProvider.shared.clientId
         tidalSecret.text = TidalProvider.shared.clientSecret
+        refreshTidalStatus()
 
         spotifyId.placeholder = "Spotify Client ID"
         spotifyId.font = Theme.regular(15)
@@ -75,12 +84,10 @@ final class MusicSourcesViewController: UIViewController {
         }
         spotifySecret.text = SpotifyProvider.shared.clientSecret
 
-        sourcePicker.addTarget(self, action: #selector(sourceChanged(_:)), for: .valueChanged)
-
         status.numberOfLines = 0
         status.font = Theme.regular(14)
         status.textColor = Theme.secondaryText
-        status.text = L("Spotify cần Client ID + Client Secret (tạo miễn phí tại developer.spotify.com/dashboard); nếu tài khoản Spotify của bạn không có Premium, Spotify có thể chặn Web API — khi đó dùng nguồn YouTube Music/Deezer/Tidal. Khi phát, app tự ghép bài Spotify sang audio Deezer (ưu tiên, có thể lossless) rồi YouTube Music. Deezer phát không cần đăng nhập; tài khoản HiFi liên kết thêm cho FLAC lossless. Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.")
+        status.text = L("Tìm kiếm & phát mặc định dùng catalog chính thống (Apple Music, có mã ISRC) → audio tự khớp sang Deezer rồi Tidal. Ở đây chỉ cần nhập credential của từng nguồn: Deezer không cần đăng nhập (liên kết HiFi để mở FLAC lossless); Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com; Spotify cần Client ID + Client Secret (developer.spotify.com/dashboard) — Spotify chỉ là catalog metadata, audio vẫn ghép sang Deezer.")
 
         for (b, t) in [(save, L("Lưu")), (check, L("Lưu & kiểm tra"))] {
             b.setTitle(t, for: .normal)
@@ -93,21 +100,36 @@ final class MusicSourcesViewController: UIViewController {
         save.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
         check.addTarget(self, action: #selector(checkTapped), for: .touchUpInside)
 
+        // Section Tidal (dự phòng tuỳ chọn): trạng thái + Lưu/Xoá riêng.
+        tidalStatus.numberOfLines = 0
+        tidalStatus.font = Theme.regular(14)
+        tidalStatus.textColor = Theme.secondaryText
+        for (b, t, filled) in [(tidalSave, L("Lưu Tidal"), true), (tidalDelete, L("Xoá Tidal"), false)] {
+            b.setTitle(t, for: .normal)
+            b.titleLabel?.font = Theme.bold(15)
+            b.setTitleColor(filled ? .white : Theme.accent, for: .normal)
+            b.backgroundColor = filled ? Theme.accent : Theme.chip
+            b.layer.cornerRadius = 10
+            b.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        }
+        tidalSave.addTarget(self, action: #selector(saveTidal), for: .touchUpInside)
+        tidalDelete.addTarget(self, action: #selector(deleteTidal), for: .touchUpInside)
+        let tidalButtons = UIStackView(arrangedSubviews: [tidalSave, tidalDelete])
+        tidalButtons.axis = .horizontal
+        tidalButtons.spacing = 10
+        tidalButtons.distribution = .fillEqually
+
         note.numberOfLines = 0
         note.font = Theme.regular(13)
         note.textColor = Theme.secondaryText
-        note.text = L("Chất lượng MP3/Lossless/Hi-Res chọn ở Cài đặt → Âm thanh. Spotify/YouTube Music audio qua nguồn ghép; Deezer: không đăng nhập cho MP3, tài khoản HiFi cho FLAC lossless; Tidal: tuỳ gói có thể tới Hi-Res 24-bit/192 kHz, mức MP3 dùng AAC nén.")
+        note.text = L("Chất lượng MP3/Lossless/Hi-Res chọn ở Cài đặt → Âm thanh. Bài nào Deezer/Tidal không có bản khớp sẽ giữ metadata và hiện nút \"Tìm bản phát dự phòng\" (YouTube, chỉ khi bạn bấm). Deezer: không đăng nhập cho MP3, tài khoản HiFi cho FLAC lossless; Tidal: tuỳ gói có thể tới Hi-Res 24-bit/192 kHz, mức MP3 dùng AAC nén.")
 
-        let sourceTitle = UILabel()
-        sourceTitle.text = L("Nguồn tìm kiếm")
-        sourceTitle.font = Theme.heavy(17)
-        sourceTitle.textColor = Theme.primaryText
         let spotifyTitle = UILabel()
         spotifyTitle.text = "Spotify"
         spotifyTitle.font = Theme.heavy(17)
         spotifyTitle.textColor = Theme.primaryText
         let tidalTitle = UILabel()
-        tidalTitle.text = "Tidal"
+        tidalTitle.text = L("Tidal (Dự phòng tuỳ chọn)")
         tidalTitle.font = Theme.heavy(17)
         tidalTitle.textColor = Theme.primaryText
         let deezerTitle = UILabel()
@@ -115,10 +137,10 @@ final class MusicSourcesViewController: UIViewController {
         deezerTitle.font = Theme.heavy(17)
         deezerTitle.textColor = Theme.primaryText
 
-        let stack = UIStackView(arrangedSubviews: [sourceTitle, sourcePicker,
-                                                   spotifyTitle, spotifyId, spotifySecret,
+        let stack = UIStackView(arrangedSubviews: [spotifyTitle, spotifyId, spotifySecret,
                                                    deezerTitle, deezerStatus, deezerButton,
-                                                   tidalTitle, tidalId, tidalSecret, save, check, status, note])
+                                                   tidalTitle, tidalId, tidalSecret, tidalStatus,
+                                                   tidalButtons, save, check, status, note])
         stack.axis = .vertical
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -134,6 +156,7 @@ final class MusicSourcesViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         refreshDeezer()
+        refreshTidalStatus()
     }
 
     private func refreshDeezer() {
@@ -151,12 +174,6 @@ final class MusicSourcesViewController: UIViewController {
         AccountsSheetViewController.present(from: self)
     }
 
-    @objc private func sourceChanged(_ sender: M3Segmented) {
-        let kinds = MusicSourceKind.allCases
-        guard sender.selectedSegmentIndex >= 0, sender.selectedSegmentIndex < kinds.count else { return }
-        AppSettings.searchSource = kinds[sender.selectedSegmentIndex]
-    }
-
     private func saveFields() {
         view.endEditing(true)
         TidalProvider.shared.clientId = (tidalId.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -167,7 +184,42 @@ final class MusicSourcesViewController: UIViewController {
 
     @objc private func saveTapped() {
         saveFields()
+        refreshTidalStatus()
         Toast.show(L("Đã lưu"))
+    }
+
+    @objc private func toggleTidalSecret() {
+        tidalSecret.isSecureTextEntry.toggle()
+        let name = tidalSecret.isSecureTextEntry ? "eye" : "eye.slash"
+        (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: name), for: .normal)
+    }
+
+    /// Trạng thái ngắn: đủ 2 trường → đang bật dự phòng; trống → chỉ dùng Deezer.
+    private func refreshTidalStatus() {
+        tidalStatus.text = TidalProvider.shared.isConfigured
+            ? L("Đang bật dự phòng Tidal")
+            : L("Chưa cấu hình (chỉ dùng Deezer)")
+        tidalStatus.textColor = TidalProvider.shared.isConfigured ? Theme.accent : Theme.secondaryText
+    }
+
+    /// Lưu riêng credential Tidal (trim khoảng trắng/xuống dòng trong setter).
+    @objc private func saveTidal() {
+        view.endEditing(true)
+        TidalProvider.shared.clientId = tidalId.text ?? ""
+        TidalProvider.shared.clientSecret = tidalSecret.text ?? ""
+        tidalId.text = TidalProvider.shared.clientId
+        tidalSecret.text = TidalProvider.shared.clientSecret
+        refreshTidalStatus()
+        Toast.show(L("Đã lưu"))
+    }
+
+    /// Xoá credential người dùng nhập — quay về giá trị inject lúc build (nếu có).
+    @objc private func deleteTidal() {
+        TidalProvider.shared.clearCredentials()
+        tidalId.text = ""
+        tidalSecret.text = ""
+        refreshTidalStatus()
+        Toast.show(L("Đã xoá credential Tidal"))
     }
 
     @objc private func checkTapped() {

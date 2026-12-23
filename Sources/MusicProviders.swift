@@ -1,9 +1,9 @@
 import Foundation
 import UIKit
 
-/// Nguồn phát trực tiếp (không qua YouTube Music).
-/// `Song.videoId` mang tiền tố nguồn: "dz:{id Deezer}", "tidal:{id Tidal}"; không tiền tố = YouTube Music.
+/// Tiền tố videoId của bài lấy từ catalog Apple Music: "am:{id Apple Music}".
 enum MusicSourceKind: String, CaseIterable {
+    case apple = "am"
     case youtube = ""
     case spotify = "sp"
     case deezer = "dz"
@@ -11,6 +11,7 @@ enum MusicSourceKind: String, CaseIterable {
 
     var title: String {
         switch self {
+        case .apple: return "Apple Music"
         case .youtube: return "YouTube Music"
         case .spotify: return "Spotify"
         case .deezer: return "Deezer"
@@ -21,6 +22,7 @@ enum MusicSourceKind: String, CaseIterable {
 
 extension Song {
     var musicSource: MusicSourceKind {
+        if videoId.hasPrefix("am:") { return .apple }
         if videoId.hasPrefix("sp:") { return .spotify }
         if videoId.hasPrefix("dz:") { return .deezer }
         if videoId.hasPrefix("tidal:") { return .tidal }
@@ -35,8 +37,9 @@ extension Song {
 }
 
 /// Điều phối giải luồng phát theo nguồn của bài hát.
-/// Nguồn ngoài (Deezer/Tidal/Spotify) phát trực tiếp khi được; thất bại thì
-/// tự fallback sang bản YouTube Music tương ứng — đường phát đã kiểm chứng ổn định.
+/// Catalog chính thống ("am:") phát qua Deezer → Tidal theo ISRC; KHÔNG tự fallback
+/// sang YouTube — bài không khớp nguồn chính thức báo lỗi để UI mời tìm bản dự phòng
+/// thủ công. Bài YouTube cũ trong thư viện vẫn phát qua InnerTube như trước.
 enum StreamResolver {
     /// Cache link YouTube theo đúng hạn `expire` trong URL googlevideo: phát lại bài cũ,
     /// chuyển bài đã tải sẵn hoặc mở lại app đều bỏ qua được bước gọi Innertube.
@@ -56,18 +59,35 @@ enum StreamResolver {
             return
         }
         switch song.musicSource {
+        case .apple:
+            // Catalog chuẩn: ISRC → Deezer → Tidal. Không có nguồn chính thức thì
+            // báo lỗi — YouTube chỉ được tìm khi người dùng tự bấm nút dự phòng.
+            deezerCatalogMatch(song: song, quality: quality) { result in
+                switch result {
+                case .success(let info): completion(.success(info))
+                case .failure:
+                    TidalProvider.shared.match(song: song, quality: quality) { tidal in
+                        switch tidal {
+                        case .success(let info): completion(.success(info))
+                        case .failure(let error): completion(.failure(error))
+                        }
+                    }
+                }
+            }
         case .spotify:
             SpotifyProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
+                if case .success = result { completion(result); return }
+                // Spotify chỉ là metadata: trượt Deezer thì thử Tidal theo cùng luật ±3s.
+                TidalProvider.shared.match(song: song, quality: quality, completion: completion)
             }
         case .deezer:
             DeezerProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
+                if case .success = result { completion(result); return }
+                // Bài Deezer trượt stream → thử bản Tidal khớp ISRC/tên ±3s.
+                TidalProvider.shared.match(song: song, quality: quality, completion: completion)
             }
         case .tidal:
-            TidalProvider.shared.resolve(song, quality: quality) { result in
-                if case .success = result { completion(result) } else { youtubeMatch(song, completion: completion) }
-            }
+            TidalProvider.shared.resolve(song, quality: quality, completion: completion)
         case .youtube:
             InnerTube.shared.resolveStream(videoId: song.videoId, rotate: rotate) { result in
                 switch result {
@@ -88,6 +108,51 @@ enum StreamResolver {
                     }
                 }
             }
+        }
+    }
+
+    /// Bài catalog "am:": tra ISRC → Deezer (tra ISRC trực tiếp, không có thì tìm
+    /// theo artist/track với duration ±3s). ISRC lấy từ `song.isrc`, thiếu thì tra
+    /// lại Apple catalog theo tên + nghệ sĩ.
+    private static func deezerCatalogMatch(song: Song, quality: AudioQuality,
+                                           completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        func tryISRC(_ isrc: String?) {
+            guard let isrc = isrc, !isrc.isEmpty else {
+                fallbackSearch()
+                return
+            }
+            DeezerProvider.shared.trackByISRC(isrc) { result in
+                switch result {
+                case .success(let match):
+                    guard let match = match else { fallbackSearch(); return }
+                    DeezerProvider.shared.resolve(match, quality: quality) { res in
+                        if case .failure = res { fallbackSearch() } else { completion(res) }
+                    }
+                case .failure:
+                    fallbackSearch()
+                }
+            }
+        }
+        func fallbackSearch() {
+            DeezerProvider.shared.searchArtistTrack(
+                artist: song.artist, title: song.title,
+                durationSeconds: LyricsService.seconds(song.duration)
+            ) { result in
+                switch result {
+                case .failure(let error): completion(.failure(error))
+                case .success(let match):
+                    guard let match = match else {
+                        completion(.failure(UpdateError(L("Không có bản phát chính thức trên Deezer/Tidal."))))
+                        return
+                    }
+                    DeezerProvider.shared.resolve(match, quality: quality, completion: completion)
+                }
+            }
+        }
+        if let isrc = song.isrc, !isrc.isEmpty {
+            tryISRC(isrc)
+        } else {
+            CatalogService.shared.isrc(for: song) { isrc in tryISRC(isrc) }
         }
     }
 
@@ -147,23 +212,6 @@ enum StreamResolver {
         lock.unlock()
         if let data = try? JSONEncoder().encode(snapshot) {
             UserDefaults.standard.set(data, forKey: diskKey)
-        }
-    }
-
-    /// Tìm bài YouTube Music tương ứng theo tên + nghệ sĩ rồi giải luồng.
-    private static func youtubeMatch(_ song: Song, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
-        InnerTube.shared.search("\(song.title) \(song.artist)") { result in
-            switch result {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let found):
-                guard let best = bestMatch(song, in: found) else {
-                    completion(.failure(UpdateError(L("Không tìm thấy bản audio cho bài này."))))
-                    return
-                }
-                // Đi qua resolve() để được cả fallback Piped khi InnerTube thất bại.
-                resolve(best, completion: completion)
-            }
         }
     }
 
@@ -230,7 +278,9 @@ final class DeezerProvider {
         }.resume()
     }
 
-    private func song(from item: [String: Any]) -> Song? {
+    /// Parse 1 item track của api.deezer.com → Song "dz:{id}" kèm ISRC.
+    /// Dùng chung cho search, chart và tra theo ISRC.
+    func catalogSong(from item: [String: Any]) -> Song? {
         guard let id = item["id"] as? Int else { return nil }
         let title = (item["title"] as? String) ?? ""
         let artist = (item["artist"] as? [String: Any])?["name"] as? String ?? ""
@@ -241,12 +291,73 @@ final class DeezerProvider {
         var parts = [artist]
         if !albumTitle.isEmpty { parts.append(albumTitle) }
         if seconds > 0 { parts.append(Self.mmss(seconds)) }
+        let isrc = (item["isrc"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         return Song(videoId: "dz:\(id)", title: title, artist: artist,
                     subtitle: parts.filter { !$0.isEmpty }.joined(separator: " · "),
                     duration: seconds > 0 ? Self.mmss(seconds) : nil,
                     thumbnailURL: cover.flatMap { URL(string: $0) },
                     explicit: item["explicit_lyrics"] as? Bool,
-                    artistId: nil)
+                    artistId: nil,
+                    isrc: (isrc?.isEmpty == false) ? isrc : nil)
+    }
+
+    private func song(from item: [String: Any]) -> Song? {
+        return catalogSong(from: item)
+    }
+
+    // MARK: Tra cứu catalog theo ISRC / tên chuẩn
+
+    /// GET /track/isrc:{isrc} — trả đúng 1 bản ghi; không có thì Deezer trả
+    /// {"DataException":{"code":800}} → coi như "không tìm thấy" (không phải lỗi mạng).
+    func trackByISRC(_ isrc: String, completion: @escaping (Result<Song?, Error>) -> Void) {
+        guard let q = isrc.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let url = URL(string: "https://api.deezer.com/track/isrc:\(q)") else {
+            completion(.failure(UpdateError(L("Mã ISRC không hợp lệ."))))
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("MilYan/0.18", forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: request) { data, _, error in
+            if let error = error { completion(.failure(error)); return }
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+                completion(.failure(UpdateError(L("Deezer trả về dữ liệu không đọc được."))))
+                return
+            }
+            if json["DataException"] != nil {
+                completion(.success(nil))
+                return
+            }
+            completion(.success(self.catalogSong(from: json)))
+        }.resume()
+    }
+
+    /// Tìm dự phòng theo tên khi ISRC trượt: q=artist:"…" track:"…", chỉ nhận
+    /// kết quả có duration lệch tối đa ±3 giây so với bản gốc catalog.
+    func searchArtistTrack(artist: String, title: String, durationSeconds: Double,
+                           completion: @escaping (Result<Song?, Error>) -> Void) {
+        let q = "artist:\"\(artist)\" track:\"\(title)\""
+        search(q) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let candidates):
+                guard durationSeconds > 0 else {
+                    completion(.success(candidates.first))
+                    return
+                }
+                var best: (Song, Double)?
+                for s in candidates {
+                    let secs = LyricsService.seconds(s.duration)
+                    guard secs > 0, abs(secs - durationSeconds) <= 3 else { continue }
+                    let track = ImportedTrack(title: title, artist: artist, duration: durationSeconds)
+                    let sc = SongMatcher.score(track: track, candidate: s)
+                    if best == nil || sc > best!.1 { best = (s, sc) }
+                }
+                completion(.success(best?.0))
+            }
+        }
     }
 
     static func mmss(_ seconds: Int) -> String {
@@ -455,16 +566,47 @@ final class TidalProvider {
 
     private let defaults = UserDefaults.standard
 
+    /// Credential Tidal: ưu tiên giá trị người dùng nhập (Keychain) → giá trị
+    /// inject lúc build (BundledSecrets) → rỗng = bỏ qua Tidal ngay, không gọi API.
+    /// Giá trị cũ lưu plain trong UserDefaults được migrate sang Keychain một lần.
+    private static func credential(_ key: String, bundled: String) -> String {
+        if let v = Keychain.get(key), !v.isEmpty { return v }
+        let legacy = UserDefaults.standard.string(forKey: key) ?? ""
+        if !legacy.isEmpty {
+            Keychain.set(legacy, for: key)
+            UserDefaults.standard.removeObject(forKey: key)
+            return legacy
+        }
+        return bundled
+    }
+
     var clientId: String {
-        get { return defaults.string(forKey: "tidal.clientId") ?? "" }
-        set { defaults.set(newValue, forKey: "tidal.clientId") }
+        get { return TidalProvider.credential("tidal.clientId", bundled: BundledSecrets.tidalClientId) }
+        set {
+            let v = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            Keychain.set(v.isEmpty ? nil : v, for: "tidal.clientId")
+            defaults.removeObject(forKey: "tidal.clientId")
+        }
     }
     var clientSecret: String {
-        get { return defaults.string(forKey: "tidal.clientSecret") ?? "" }
-        set { defaults.set(newValue, forKey: "tidal.clientSecret") }
+        get { return TidalProvider.credential("tidal.clientSecret", bundled: BundledSecrets.tidalClientSecret) }
+        set {
+            let v = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            Keychain.set(v.isEmpty ? nil : v, for: "tidal.clientSecret")
+            defaults.removeObject(forKey: "tidal.clientSecret")
+        }
     }
 
     var isConfigured: Bool { return !clientId.isEmpty && !clientSecret.isEmpty }
+
+    /// Xoá credential người dùng nhập — quay về giá trị inject lúc build (nếu có).
+    func clearCredentials() {
+        Keychain.set(nil, for: "tidal.clientId")
+        Keychain.set(nil, for: "tidal.clientSecret")
+        defaults.removeObject(forKey: "tidal.clientId")
+        defaults.removeObject(forKey: "tidal.clientSecret")
+        tokenCache = nil
+    }
 
     // MARK: Tìm kiếm (Tidal OpenAPI)
 
@@ -556,7 +698,50 @@ final class TidalProvider {
                     duration: seconds > 0 ? DeezerProvider.mmss(seconds) : nil,
                     thumbnailURL: thumb,
                     explicit: item["explicit"] as? Bool ?? item["explicit_lyrics"] as? Bool,
-                    artistId: nil)
+                    artistId: nil,
+                    isrc: (item["isrc"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Khớp bài catalog Apple ("am:") sang bản Tidal: tìm theo tên + nghệ sĩ,
+    /// chỉ nhận kết quả duration lệch ≤ ±3 giây, ưu tiên trùng ISRC.
+    func match(song: Song, quality: AudioQuality, completion: @escaping (Result<StreamInfo, Error>) -> Void) {
+        // Không có credentials → bỏ qua Tidal ngay, không gọi API, báo lỗi chung
+        // để UI hiện trạng thái "không có nguồn phát chính thức".
+        guard isConfigured else {
+            completion(.failure(UpdateError(L("Không có bản phát chính thức trên Deezer/Tidal."))))
+            return
+        }
+        search("\(song.title) \(song.artist)") { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let candidates):
+                let targetSecs = LyricsService.seconds(song.duration)
+                var pool = candidates
+                if targetSecs > 0 {
+                    pool = candidates.filter {
+                        let s = LyricsService.seconds($0.duration)
+                        return s > 0 && abs(s - targetSecs) <= 3
+                    }
+                }
+                // Ưu tiên bản trùng ISRC trước, rồi mới tới chấm điểm tên/nghệ sĩ.
+                var best: Song?
+                var bestScore = 0.0
+                let track = ImportedTrack(title: song.title, artist: song.artist,
+                                          duration: targetSecs > 0 ? targetSecs : nil)
+                for s in pool {
+                    var sc = SongMatcher.score(track: track, candidate: s)
+                    if let want = song.isrc, !want.isEmpty, s.isrc == want { sc += 1.0 }
+                    if sc > bestScore { bestScore = sc; best = s }
+                }
+                guard let best = best, bestScore >= 0.5 else {
+                    completion(.failure(UpdateError(L("Không có bản phát chính thức trên Deezer/Tidal."))))
+                    return
+                }
+                self.resolve(best, quality: quality, completion: completion)
+            }
+        }
     }
 
     // MARK: Token (client credentials)
@@ -947,6 +1132,71 @@ final class SpotifyProvider {
                     return
                 }
                 DeezerProvider.shared.resolve(match, quality: quality, completion: completion)
+            }
+        }
+    }
+}
+
+// MARK: - Bản phát dự phòng YouTube (CHỈ khi người dùng bấm nút)
+
+/// Tìm bản YouTube Music cho bài catalog khi Deezer/Tidal không có — lọc cứng:
+/// kênh Topic/VEVO được cộng điểm, duration lệch ≤ ±3 giây, loại mọi từ khoá
+/// biến thể (AI cover, lofi, 8D, slowed, reverb, tiktok, sped up, nightcore…).
+/// Không bao giờ được gọi tự động — chỉ từ nút "Tìm bản phát dự phòng".
+enum YouTubeManualMatch {
+    /// Từ khoá rác/biến thể — khớp nguyên từ trong title + subtitle + artist.
+    private static let junk: [String] = [
+        "ai", "ai cover", "ai song", "ai generated", "ai music", "suno", "udio",
+        "lofi", "lo-fi", "lo fi", "8d", "slowed", "reverb", "tiktok",
+        "sped up", "speed up", "nightcore", "karaoke", "off vocal",
+        "1 hour", "full album", "lien khuc", "tong hop", "medley"
+    ]
+
+    /// Kênh chính thức: "… - Topic", "VEVO", hoặc tên kênh trùng tên nghệ sĩ.
+    private static func isOfficialChannel(_ song: Song) -> Bool {
+        let text = SongMatcher.normalize(song.subtitle + " " + song.artist)
+        if text.contains("topic") || text.contains("vevo") { return true }
+        let artist = SongMatcher.normalize(song.artist)
+        return !artist.isEmpty && text.contains(artist)
+    }
+
+    private static func hasJunk(_ song: Song) -> Bool {
+        let text = SongMatcher.normalize(song.title + " " + song.subtitle + " " + song.artist)
+        for word in junk {
+            let needle = SongMatcher.normalize(word)
+            if text.contains(" " + needle) || text.hasPrefix(needle + " ") || text == needle { return true }
+        }
+        return false
+    }
+
+    /// Tìm bản YouTube phù hợp nhất; completion trên main.
+    static func find(song: Song, completion: @escaping (Result<Song, Error>) -> Void) {
+        InnerTube.shared.search("\(song.title) \(song.artist)") { result in
+            switch result {
+            case .failure(let error):
+                DispatchQueue.main.async { completion(.failure(error)) }
+            case .success(let found):
+                let secs = LyricsService.seconds(song.duration)
+                var best: (Song, Double)?
+                for s in found {
+                    guard !hasJunk(s) else { continue }
+                    let sSecs = LyricsService.seconds(s.duration)
+                    if secs > 0 && sSecs > 0 && abs(sSecs - secs) > 3 { continue }
+                    if secs > 0 && sSecs <= 0 { continue }   // thiếu duration không tin được
+                    var sc = SongMatcher.score(track: ImportedTrack(title: song.title, artist: song.artist,
+                                                                    duration: secs > 0 ? secs : nil),
+                                               candidate: s)
+                    if sc < 0.5 { continue }
+                    if isOfficialChannel(s) { sc += 0.5 }
+                    if best == nil || sc > best!.1 { best = (s, sc) }
+                }
+                if let match = best?.0 {
+                    DispatchQueue.main.async { completion(.success(match)) }
+                } else {
+                    DispatchQueue.main.async {
+                        completion(.failure(UpdateError(L("Không tìm thấy bản YouTube phù hợp (đúng tên, đúng độ dài, kênh chính thức)."))))
+                    }
+                }
             }
         }
     }

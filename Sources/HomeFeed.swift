@@ -185,17 +185,17 @@ final class HomeFeed {
         let groupA = DispatchGroup()
 
         groupA.enter()
-        InnerTube.shared.browse("FEmusic_charts", formData: ["selectedValues": ["VN"]]) { result in
-            if case .success(let found) = result, let first = found.first {
-                let ok = HomeFeed.clean(first.songs, requireYoung: true)
-                if ok.count >= 3 { lock.lock(); charts = [Shelf(title: L("Xu hướng"), songs: Array(ok.prefix(20)))]; lock.unlock() }
+        CatalogService.shared.charts { result in
+            if case .success(let songs) = result {
+                let ok = HomeFeed.clean(songs, requireYoung: true)
+                if ok.count >= 3 { lock.lock(); charts = [Shelf(title: L("BXH"), songs: Array(ok.prefix(20)))]; lock.unlock() }
             }
             groupA.leave()
         }
 
         for query in ["nhạc việt hot tiktok \(year)", "bài hát viral tiktok việt nam", "nhạc trẻ trend tiktok gốc"] {
             groupA.enter()
-            InnerTube.shared.search(query) { result in
+            CatalogService.shared.searchSongs(query) { result in
                 switch result {
                 case .success(let songs):
                     lock.lock(); tiktok += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -217,7 +217,7 @@ final class HomeFeed {
         for query in ["nhạc trẻ mới \(year)", "vpop hits mới \(year)"] {
             jobs.append { done in
                 groupB.enter()
-                InnerTube.shared.search(query) { result in
+                CatalogService.shared.searchSongs(query) { result in
                     switch result {
                     case .success(let songs):
                         lock.lock(); fresh += HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -236,7 +236,7 @@ final class HomeFeed {
             let name = names[(day * 5 + k) % names.count]
             jobs.append { done in
                 groupB.enter()
-                InnerTube.shared.search(name + " bài hát") { result in
+                CatalogService.shared.searchSongs(name + " bài hát") { result in
                     switch result {
                     case .success(let songs):
                         let ok = HomeFeed.clean(songs, requireYoung: true)
@@ -277,7 +277,7 @@ final class HomeFeed {
         for (i, entry) in categoryQueries.enumerated() {
             jobs.append { done in
                 groupB.enter()
-                InnerTube.shared.search(entry.query) { result in
+                CatalogService.shared.searchSongs(entry.query) { result in
                     switch result {
                     case .success(let songs):
                         lock.lock(); extraSongs[i] = HomeFeed.clean(songs, requireYoung: false); lock.unlock()
@@ -361,7 +361,7 @@ final class HomeFeed {
                         running += 1
                         let name = all[idx]
                         idx += 1
-                        InnerTube.shared.search(name + " bài hát") { result in
+                        CatalogService.shared.searchSongs(name + " bài hát") { result in
                             if case .success(let songs) = result {
                                 plock.lock(); candidates += songs; plock.unlock()
                             }

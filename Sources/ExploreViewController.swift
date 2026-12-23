@@ -54,19 +54,18 @@ final class ExploreFeed {
         func add(_ error: Error) { lock.lock(); errors.append(error.localizedDescription); lock.unlock() }
         let group = DispatchGroup()
 
-        // Bảng xếp hạng: Việt Nam + toàn cầu (mỗi call trả nhiều kệ: top bài hát, thịnh hành, mới…).
-        for form in [["selectedValues": ["VN"]] as [String: Any], nil as [String: Any]?] {
-            group.enter()
-            InnerTube.shared.browse("FEmusic_charts", formData: form) { result in
-                if case .success(let found) = result {
+        // Bảng xếp hạng Apple Music storefront vn (fallback Deezer chart khi thiếu token).
+        group.enter()
+        CatalogService.shared.charts { result in
+            if case .success(let songs) = result {
+                let ok = HomeFeed.cleanExplore(songs)
+                if ok.count >= 3 {
                     lock.lock()
-                    for shelf in found where shelf.songs.count >= 3 {
-                        charts.append(Shelf(title: shelf.title, songs: Array(HomeFeed.cleanExplore(shelf.songs).prefix(30))))
-                    }
+                    charts.append(Shelf(title: L("BXH"), songs: Array(ok.prefix(30))))
                     lock.unlock()
                 }
-                group.leave()
             }
+            group.leave()
         }
 
         // Thể loại / tâm trạng — nhiều nhạc hơn trang chủ.
@@ -94,7 +93,7 @@ final class ExploreFeed {
         var jobs: [(@escaping () -> Void) -> Void] = []
         for (i, entry) in queries.enumerated() {
             jobs.append { done in
-                InnerTube.shared.search(entry.query) { result in
+                CatalogService.shared.searchSongs(entry.query) { result in
                     switch result {
                     case .success(let songs):
                         let ok = HomeFeed.cleanExplore(songs)
@@ -244,7 +243,7 @@ final class ExploreViewController: UIViewController, UITableViewDataSource, UITa
     private func loadMoods() {
         guard !moodsRequested, moodGroups.isEmpty else { return }
         moodsRequested = true
-        InnerTube.shared.moodsAndGenres { [weak self] result in
+        CatalogService.shared.moods { [weak self] result in
             guard let self = self, case .success(let groups) = result else { return }
             MoodCache.save(groups)
             self.moodGroups = groups
