@@ -69,7 +69,7 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
         case .liked: return L("Chưa có bài yêu thích.\nBấm biểu tượng trái tim ở màn hình đang phát.")
         case .downloads: return L("Chưa tải bài nào.\nChọn \"Tải xuống\" trong menu \"…\" của một bài.")
         case .history: return L("Lịch sử trống.\nCác bài bạn nghe sẽ hiện ở đây.")
-        case .imported: return L("Chưa nhập bài nào.\nBấm nút nhập nhạc để nhập từ link hoặc từ file trong máy.")
+        case .imported: return L("Chưa nhập bài nào.\nBấm nút nhập nhạc để nhập file từ máy.")
         case .playlist: return L("Playlist trống.\nChọn \"Thêm vào playlist…\" trong menu \"…\" của một bài.")
         case .custom: return L("Chưa có bài nào.")
         }
@@ -290,9 +290,6 @@ final class SongListViewController: UIViewController, UIImagePickerControllerDel
 
     @objc private func importTapped() {
         let sheet = UIAlertController(title: L("Nhập nhạc"), message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: L("Nhập từ link playlist"), style: .default) { [weak self] _ in
-            self?.navigationController?.pushViewController(ImportViewController(), animated: true)
-        })
         sheet.addAction(UIAlertAction(title: L("Chọn file nhạc từ máy"), style: .default) { [weak self] _ in
             guard let self = self else { return }
             LocalImporter.shared.present(from: self) { songs in

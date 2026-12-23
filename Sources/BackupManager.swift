@@ -6,7 +6,6 @@ import UIKit
 enum BackupManager {
     struct Settings: Codable {
         var quality: Int
-        var video: Bool
         var blur: Int
         var lyricWeight: Int
         var theme: Int
@@ -51,7 +50,7 @@ enum BackupManager {
     }
 
     private static func makeEnvelope() -> Envelope {
-        let settings = Settings(quality: AppSettings.audioQuality.rawValue, video: AppSettings.videoBackdrop,
+        let settings = Settings(quality: AppSettings.audioQuality.rawValue,
                                 blur: AppSettings.playerBlur.rawValue, lyricWeight: AppSettings.lyricWeight, theme: Theme.mode.rawValue)
         return Envelope(app: UpdateConfig.appId, version: AppInfo.version, date: Date(),
                         library: Library.shared.snapshot(), settings: settings, plays: PlayLog.shared.records,

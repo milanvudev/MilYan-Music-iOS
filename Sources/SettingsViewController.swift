@@ -28,7 +28,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case lyricOffset
         case landscapeStyle
         case language
-        case videoBackdrop
         case dynamicAccent
         case accentColor
         case recap
@@ -195,7 +194,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             Section(title: L("Giao diện"), footer: L("\"Tự động\" theo chế độ sáng/tối của hệ thống (iOS 13 trở lên). Trên iOS 12 chế độ tự động dùng giao diện tối."),
                     rows: [.theme, .dynamicAccent, .accentColor, .language]),
             Section(title: L("Âm thanh"), footer: nil,
-                    rows: [.musicSources, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle, .videoBackdrop]),
+                    rows: [.musicSources, .crossfade, .equalizer, .musicHaptics, .translateLang, .hidePast, .lyricGlow, .lyricOffset, .landscapeStyle]),
             Section(title: L("Tính năng"), footer: nil, rows: [.recap]),
             Section(title: L("Thông tin bản dựng"), footer: nil, rows: [
                 .version,
@@ -359,14 +358,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.accessoryView = toggle
             cell.selectionStyle = .none
 
-        case .videoBackdrop:
-            cell.textLabel?.text = L("Video làm nền khi phát (nếu có)")
-            let toggle = UISwitch()
-            toggle.isOn = AppSettings.videoBackdrop
-            toggle.addTarget(self, action: #selector(videoBackdropChanged(_:)), for: .valueChanged)
-            cell.accessoryView = toggle
-            cell.selectionStyle = .none
-
         case .info(let title, let value):
             cell.textLabel?.text = title
             cell.detailTextLabel?.text = value
@@ -392,7 +383,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             chooseMusicHaptics()
         case .translateLang:
             chooseTranslateLanguage()
-        case .theme, .dynamicAccent, .videoBackdrop:
+        case .theme, .dynamicAccent:
             break   // hàng có control (switch/segmented), không mở gì khi chạm
         case .crossfade:
             chooseCrossfade()
@@ -607,7 +598,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case .lyricOffset: return ("timelapse", .systemPurple)
         case .landscapeStyle: return ("water.waves", .systemBlue)
         case .language: return ("globe", .systemBlue)
-        case .videoBackdrop: return ("film", .systemPurple)
         case .dynamicAccent: return ("circle.dotted", .systemPink)
         case .accentColor: return ("circle.fill", .systemRed)
         case .recap: return ("calendar", .systemRed)
@@ -651,10 +641,6 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     @objc private func dynamicAccentChanged(_ sender: UISwitch) {
         AppSettings.dynamicAccent = sender.isOn
         NotificationCenter.default.post(name: .accentChanged, object: nil)
-    }
-
-    @objc private func videoBackdropChanged(_ sender: UISwitch) {
-        AppSettings.videoBackdrop = sender.isOn
     }
 
     private func showMessage(_ title: String, _ message: String) {

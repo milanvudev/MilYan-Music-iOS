@@ -95,14 +95,6 @@ enum AppSettings {
         set { defaults.set(newValue, forKey: "ui.accentHex") }
     }
 
-    static var videoBackdrop: Bool {
-        get {
-            if defaults.object(forKey: "player.video") == nil { return true }
-            return defaults.bool(forKey: "player.video")
-        }
-        set { defaults.set(newValue, forKey: "player.video") }
-    }
-
     /// Kiểu làm mờ phía dưới màn hình đang phát khi chưa bật lời.
     static var playerBlur: PlayerBlur {
         get { return PlayerBlur(rawValue: defaults.integer(forKey: "player.blur")) ?? .auto }

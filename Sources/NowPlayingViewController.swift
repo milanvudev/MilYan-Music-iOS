@@ -124,7 +124,7 @@ final class NowPlayingAnimator: NSObject, UIViewControllerAnimatedTransitioning 
     }
 }
 
-/// Màn hình đang phát kiểu Apple Music: bìa (hoặc video MV) tràn màn hình, dải mờ phía dưới các nút;
+/// Màn hình đang phát kiểu Apple Music: bìa tràn màn hình, dải mờ phía dưới các nút;
 /// bật lời thì chuyển sang nền màu chuyển động, sau 5 giây không chạm thì lời phủ toàn màn hình.
 final class NowPlayingViewController: UIViewController {
     let transition = NowPlayingTransition()
@@ -153,7 +153,6 @@ final class NowPlayingViewController: UIViewController {
     private let artView = UIImageView()
     private let backFill = UIImageView()   // bản mờ của bìa phủ kín màn hình, nằm sau bìa vuông
     private let artFade = CAGradientLayer()
-    private let video = VideoBackdrop()
     private let fluidView = FluidBackgroundView()
     private let bandBlur = ProgressiveBlurView(layers: 4)
     private let bandShade = GradientView()
@@ -210,9 +209,6 @@ final class NowPlayingViewController: UIViewController {
     private var lyricsVideoId: String?
     private var idleTimer: Timer?
     private var suppressSeekUntil = Date.distantPast
-    private var videoReady = false
-    private var hasVideoBackdrop = false   // bài hiện tại có/đang tải video nền
-    private var deadVideoKeys = Set<String>()   // link video đã chết (throttle/403), không thử lại
 
     /// Ảnh bìa lớn (dùng cho hiệu ứng bay giữa thanh phát nhỏ và màn hình đang phát).
     var artImageView: UIImageView { return artView }
@@ -324,7 +320,6 @@ final class NowPlayingViewController: UIViewController {
         if !didAppearOnce {
             didAppearOnce = true
             if mode == .cover { fluidView.setReveal(.band, animated: true) }
-            refreshVideo()
         }
         // viewDidDisappear đã detach — gắn lại vòng beat (trước đây mất hẳn sau lần đóng đầu).
         beatRing.attach(behind: playButton, padding: 16)
@@ -334,14 +329,12 @@ final class NowPlayingViewController: UIViewController {
     deinit {
         idleTimer?.invalidate()
         statsTimer?.invalidate()
-        video.stop()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         lyricsView.setRunning(false)
         idleTimer?.invalidate()
-        video.stop()
         beatRing.detach()
     }
 
@@ -353,7 +346,6 @@ final class NowPlayingViewController: UIViewController {
         // Bìa vuông rộng hết chiều ngang, phần đáy mờ dần vào nền; xoay ngang không dùng.
         artView.frame = CGRect(x: 0, y: 0, width: w, height: min(w, h))
         artFade.frame = artView.bounds
-        video.layer.frame = mediaView.bounds
         let bandTop = h * 0.42
         bandBlur.frame = CGRect(x: 0, y: bandTop, width: w, height: h - bandTop)
         bandShade.frame = bandBlur.frame
@@ -390,25 +382,6 @@ final class NowPlayingViewController: UIViewController {
         artFade.colors = [UIColor.white.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
         artFade.locations = [0, 0.8, 1]
         artView.layer.mask = artFade
-        video.layer.opacity = 0
-        mediaView.layer.addSublayer(video.layer)
-        video.onReadyChanged = { [weak self] ready in
-            guard let self = self else { return }
-            self.videoReady = ready
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(0.6)
-            self.video.layer.opacity = ready ? 1 : 0
-            CATransaction.commit()
-        }
-        video.onFailed = { [weak self] in
-            // Link video chết (YouTube throttle): đánh dấu key chết, rơi về ảnh bìa nét —
-            // không để nền mờ phóng to và không reload lặp lại link đã chết.
-            guard let self = self else { return }
-            if let k = self.video.key { self.deadVideoKeys.insert(k) }
-            guard self.hasVideoBackdrop else { return }
-            self.hasVideoBackdrop = false
-            self.updateBackdropFill()
-        }
 
         fluidView.frame = view.bounds
         fluidView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -676,7 +649,6 @@ final class NowPlayingViewController: UIViewController {
         // Back + nghệ sĩ + haptics + karaoke luôn hiện — chỉ ẩn contextPill khi immersive.
         let alwaysVisible: [UIView] = [chevron, moreGlass]
         fluidView.setReveal(lyr ? .full : .band, animated: animated)
-        if lyr { video.pause() }   // lời phủ kín thì không cần giải mã video phía sau
         let changes = {
             self.mediaView.alpha = lyr ? 0 : 1
             self.fluidView.alpha = lyr ? 1 : (self.backdropLight ? 0 : 1)
@@ -715,9 +687,7 @@ final class NowPlayingViewController: UIViewController {
         infoA.isUserInteractionEnabled = new == .cover
         infoB.isUserInteractionEnabled = new == .lyrics
         lyricsView.setRunning(lyr)
-        if lyr {
-            video.pause()
-        } else {
+        if !lyr {
             timeChanged()
         }
         if isLandscape && !inSetLandscape { landscapeOverride() }
@@ -985,10 +955,6 @@ final class NowPlayingViewController: UIViewController {
             infoA.thumb.image = nil
             infoB.thumb.image = nil
             lyricsVideoId = nil
-            video.stop()
-            deadVideoKeys.removeAll()
-            hasVideoBackdrop = false
-            updateBackdropFill()
             if mode != .cover { loadLyrics() }
         }
         let liked = Library.shared.isLiked(song)
@@ -1039,7 +1005,6 @@ final class NowPlayingViewController: UIViewController {
             repeatButton.setImage(Icons.repeatOne(28), for: .normal)
             repeatButton.tintColor = NowPlayingViewController.green
         }
-        refreshVideo()
         refreshStats()
         timeChanged()
         if isLandscape { syncStage() }
@@ -1178,7 +1143,6 @@ final class NowPlayingViewController: UIViewController {
             elapsedLabel.text = formatTime(engine.currentTime)
             remainingLabel.text = total > 0 ? "-" + formatTime(max(0, total - engine.currentTime)) : "-:--"
         }
-        if mode == .cover && !isLandscape { video.sync(position: engine.livePosition, playing: engine.isPlaying) }
         if isLandscape {
             let total = engine.duration
             stage.setTime(fraction: total > 0 ? min(1, engine.currentTime / total) : 0,
@@ -1193,55 +1157,6 @@ final class NowPlayingViewController: UIViewController {
         elapsedLabel.text = formatTime(value * total)
         remainingLabel.text = "-" + formatTime(max(0, total - value * total))
         if ended { engine.seek(to: value * total) }
-    }
-
-    /// Nền động chỉ còn Canvas Spotify (khi đã đăng nhập Spotify).
-    /// Đã gỡ MV YouTube — bài không có Canvas thì giữ ảnh bìa tĩnh, không phóng to.
-    private func refreshVideo() {
-        // Chờ màn hình hiện xong mới tải/giải mã video để hiệu ứng mở không bị giật.
-        guard didAppearOnce else { return }
-        let engine = PlayerEngine.shared
-        guard AppSettings.videoBackdrop, SpotifyCanvas.isConfigured,
-              let song = engine.currentSong else {
-            hasVideoBackdrop = false
-            updateBackdropFill()
-            if video.key != nil { video.stop() }
-            return
-        }
-        let state = SpotifyCanvas.shared.cached(song.videoId)
-        if let known = state {
-            if let url = known {
-                playVideo(url: url, ua: LyricsHTTP.browserUA, key: song.videoId + "|canvas|" + url.absoluteString, position: 0, loop: true)
-            } else {
-                hasVideoBackdrop = false
-                updateBackdropFill()
-                if video.key != nil { video.stop() }
-            }
-            return
-        }
-        SpotifyCanvas.shared.request(song, duration: engine.duration) { [weak self] _ in
-            guard PlayerEngine.shared.currentSong == song else { return }
-            self?.refreshVideo()
-        }
-        if video.key != nil { video.stop() }
-    }
-
-    /// Ảnh bìa luôn là nền tĩnh vuông nét — không còn nền mờ phóng to.
-    private func updateBackdropFill() {
-        backFill.isHidden = true
-    }
-
-    /// Phát video nền cho một key; key đã chết (link bị throttle) thì rơi về ảnh bìa luôn.
-    private func playVideo(url: URL, ua: String, key: String, position: Double, loop: Bool = false) {
-        if deadVideoKeys.contains(key) {
-            hasVideoBackdrop = false
-            updateBackdropFill()
-            if video.key != nil { video.stop() }
-            return
-        }
-        hasVideoBackdrop = true
-        updateBackdropFill()
-        if video.key != key { video.load(url: url, userAgent: ua, key: key, position: position, loop: loop) }
     }
 
     private func loadLyrics() {

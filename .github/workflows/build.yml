@@ -48,21 +48,17 @@ jobs:
       - name: Inject bundled secrets
         env:
           SPICY_LYRICS_KEY: ${{ secrets.SPICY_LYRICS_KEY }}
-          SPOTIFY_SP_DC: ${{ secrets.SPOTIFY_SP_DC }}
           TIDAL_CLIENT_ID: ${{ secrets.TIDAL_CLIENT_ID }}
           TIDAL_CLIENT_SECRET: ${{ secrets.TIDAL_CLIENT_SECRET }}
         run: |
           KEY="${SPICY_LYRICS_KEY:-}"
           KEY="${KEY//\"/}"
-          DC="${SPOTIFY_SP_DC:-}"
-          DC="${DC//\"/}"
           TID="${TIDAL_CLIENT_ID:-}"
           TID="${TID//\"/}"
           TSEC="${TIDAL_CLIENT_SECRET:-}"
           TSEC="${TSEC//\"/}"
-          printf '/// Injected at build time from GitHub Secrets.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n    static let spotifySpDc = "%s"\n    static let tidalClientId = "%s"\n    static let tidalClientSecret = "%s"\n}\n' "$KEY" "$DC" "$TID" "$TSEC" > Sources/BundledSecrets.swift
+          printf '/// Injected at build time from GitHub Secrets.\nenum BundledSecrets {\n    static let spicyLyricsKey = "%s"\n    static let tidalClientId = "%s"\n    static let tidalClientSecret = "%s"\n}\n' "$KEY" "$TID" "$TSEC" > Sources/BundledSecrets.swift
           echo "BundledSecrets.spicyLyricsKey length: ${#KEY}"
-          echo "BundledSecrets.spotifySpDc length: ${#DC}"
           echo "BundledSecrets.tidalClientId length: ${#TID}"
           echo "BundledSecrets.tidalClientSecret length: ${#TSEC}"
 
