@@ -1,1 +1,358 @@
-no build.log (the build did not start)
+Version 1.104 (base 1.0), package version 1.104, build 273, channel dev, commit 0ed47db
+SDK: /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk
+swift-driver version: 1.120.5 <unknown>:0: warning: using sysroot for 'iPhoneOS' but targeting 'MacOSX'
+Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
+Target: arm64-apple-macosx15.0
+==> Building Rust core (aarch64-apple-ios)
+   Compiling milyan-core v0.1.0 (/Users/runner/work/MilYan-Music-iOS/MilYan-Music-iOS/milyan-core)
+    Finished `release` profile [optimized] target(s) in 3.77s
+==> Compiling Swift (arm64, iOS 12.2+)
+Sources/Catalog.swift:337:58: error: function types cannot have argument labels; use '_' before 'id'
+335 | 
+336 |     /// Tra nghệ sĩ theo tên → (id Apple, ảnh đại diện). Dùng khi bài hát không mang artistId.
+337 |     func findArtist(name: String, completion: @escaping (id: String?, thumb: URL?) -> Void) {
+    |                                                          `- error: function types cannot have argument labels; use '_' before 'id'
+338 |         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+339 |             completion((nil, nil))
+
+Sources/Catalog.swift:337:71: error: function types cannot have argument labels; use '_' before 'thumb'
+335 | 
+336 |     /// Tra nghệ sĩ theo tên → (id Apple, ảnh đại diện). Dùng khi bài hát không mang artistId.
+337 |     func findArtist(name: String, completion: @escaping (id: String?, thumb: URL?) -> Void) {
+    |                                                                       `- error: function types cannot have argument labels; use '_' before 'thumb'
+338 |         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+339 |             completion((nil, nil))
+
+Sources/ArtistViewController.swift:299:78: error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+297 |             fetch(id)
+298 |         } else {
+299 |             CatalogService.shared.findArtist(name: artistName) { [weak self] found in
+    |                                                                              `- error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+300 |                 guard let self = self else { return }
+301 |                 if let found = found.id { self.fetch("artist:\(found.id)") }
+
+Sources/ArtistViewController.swift:301:38: error: referencing instance method 'id' on 'Optional' requires that 'String' conform to 'View'
+299 |             CatalogService.shared.findArtist(name: artistName) { [weak self] found in
+300 |                 guard let self = self else { return }
+301 |                 if let found = found.id { self.fetch("artist:\(found.id)") }
+    |                                      `- error: referencing instance method 'id' on 'Optional' requires that 'String' conform to 'View'
+302 |                 else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", self.artistName)) }
+303 |             }
+
+SwiftUICore.Optional:2:11: note: requirement from conditional conformance of 'String?' to 'View'
+1 | @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+2 | extension Optional : View where Wrapped : View {
+  |           `- note: requirement from conditional conformance of 'String?' to 'View'
+3 |     public typealias Body = Never
+4 |     nonisolated public static func _makeView(view: _GraphValue<Wrapped?>, inputs: _ViewInputs) -> _ViewOutputs
+
+Sources/ArtistViewController.swift:301:38: error: generic parameter 'ID' could not be inferred
+299 |             CatalogService.shared.findArtist(name: artistName) { [weak self] found in
+300 |                 guard let self = self else { return }
+301 |                 if let found = found.id { self.fetch("artist:\(found.id)") }
+    |                                      `- error: generic parameter 'ID' could not be inferred
+302 |                 else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", self.artistName)) }
+303 |             }
+
+SwiftUICore.View.id:2:36: note: in call to function 'id'
+1 | protocol View {
+2 | @inlinable nonisolated public func id<ID>(_ id: ID) -> some View where ID : Hashable
+  |                                    `- note: in call to function 'id'
+3 |   }
+4 | 
+
+Sources/Catalog.swift:231:31: warning: immutable value 'error' was never used; consider replacing with '_' or removing it
+229 |                     completion(.success((songs, artists, albums)))
+230 |                 }
+231 |             case .failure(let error):
+    |                               `- warning: immutable value 'error' was never used; consider replacing with '_' or removing it
+232 |                 self.deezerSearchAll(query: query, completion: completion)
+233 |             }
+
+Sources/Catalog.swift:339:24: error: parameter 'completion' expects 2 separate arguments; remove extra parentheses to change tuple into separate arguments
+335 | 
+336 |     /// Tra nghệ sĩ theo tên → (id Apple, ảnh đại diện). Dùng khi bài hát không mang artistId.
+337 |     func findArtist(name: String, completion: @escaping (id: String?, thumb: URL?) -> Void) {
+    |                                   `- note: 'completion' declared here
+338 |         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+339 |             completion((nil, nil))
+    |                        `- error: parameter 'completion' expects 2 separate arguments; remove extra parentheses to change tuple into separate arguments
+340 |             return
+341 |         }
+
+Sources/Catalog.swift:352:28: error: parameter 'completion' expects 2 separate arguments; remove extra parentheses to change tuple into separate arguments
+335 | 
+336 |     /// Tra nghệ sĩ theo tên → (id Apple, ảnh đại diện). Dùng khi bài hát không mang artistId.
+337 |     func findArtist(name: String, completion: @escaping (id: String?, thumb: URL?) -> Void) {
+    |                                   `- note: 'completion' declared here
+338 |         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+339 |             completion((nil, nil))
+    :
+350 |                   let obj = results["artists"] as? [String: Any],
+351 |                   let data = obj["data"] as? [[String: Any]] else {
+352 |                 completion((nil, nil))
+    |                            `- error: parameter 'completion' expects 2 separate arguments; remove extra parentheses to change tuple into separate arguments
+353 |                 return
+354 |             }
+
+Sources/Catalog.swift:464:19: warning: immutable value 'range' was never used; consider replacing with '_' or removing it
+462 |                                   completion: @escaping ([Song]) -> Void) {
+463 |         guard depth <= 3,
+464 |               let range = next.range(of: "/catalog/vn/"),
+    |                   `- warning: immutable value 'range' was never used; consider replacing with '_' or removing it
+465 |               let comps = URLComponents(string: "https://api.music.apple.com" + next) else {
+466 |             completion([])
+
+Sources/Catalog.swift:569:27: warning: value 'self' was defined but never used; consider replacing with boolean test
+567 |             depth += 1
+568 |             appleGet(p, query: query) { [weak self] result in
+569 |                 guard let self = self else { return }
+    |                           `- warning: value 'self' was defined but never used; consider replacing with boolean test
+570 |                 guard case .success(let json) = result,
+571 |                       let data = json["data"] as? [[String: Any]] else {
+
+Sources/Catalog.swift:586:24: warning: immutable value 'range' was never used; consider replacing with '_' or removing it
+584 |                 }
+585 |                 if let next = json["next"] as? String, !next.isEmpty,
+586 |                    let range = next.range(of: "/catalog/vn/"),
+    |                        `- warning: immutable value 'range' was never used; consider replacing with '_' or removing it
+587 |                    let comps = URLComponents(string: "https://api.music.apple.com" + next) {
+588 |                     let sub = comps.path.components(separatedBy: "/catalog/vn").last ?? ""
+
+Sources/Catalog.swift:607:23: warning: value 'self' was defined but never used; consider replacing with boolean test
+605 |     func moods(completion: @escaping (Result<[MoodGroup], Error>) -> Void) {
+606 |         appleGet("/genres", query: [URLQueryItem(name: "limit", value: "50")]) { [weak self] result in
+607 |             guard let self = self else { return }
+    |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
+608 |             if case .success(let json) = result,
+609 |                let data = json["data"] as? [[String: Any]] {
+
+Sources/FloatingTabBar.swift:234:17: warning: immutable value 'button' was never used; consider replacing with '_' or removing it
+232 | 
+233 |     private func updateTints() {
+234 |         for (i, button) in buttons.enumerated() {
+    |                 `- warning: immutable value 'button' was never used; consider replacing with '_' or removing it
+235 |             let c = i == selectedIndex ? Theme.accent : inkColor.withAlphaComponent(0.78)
+236 |             iconViews[i].tintColor = c
+
+Sources/FloatingTabBar.swift:381:21: warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+379 |             let width = bounds.width / CGFloat(buttons.count)
+380 |             let hover = min(buttons.count - 1, max(0, Int(x / width)))
+381 |             for (i, b) in buttons.enumerated() {
+    |                     `- warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+382 |                 let c = i == hover ? Theme.accent : inkColor.withAlphaComponent(0.78)
+383 |                 iconViews[i].tintColor = c
+
+Sources/Glass.swift:231:20: error: cannot find 'UIGlassEffect' in scope
+229 |     static func effect(light: Bool) -> UIVisualEffect {
+230 |         if #available(iOS 26.0, *) {
+231 |             return UIGlassEffect(style: .regular)
+    |                    `- error: cannot find 'UIGlassEffect' in scope
+232 |         }
+233 |         return UIBlurEffect(style: light ? .extraLight : .dark)
+
+Sources/Glass.swift:231:42: error: cannot infer contextual base in reference to member 'regular'
+229 |     static func effect(light: Bool) -> UIVisualEffect {
+230 |         if #available(iOS 26.0, *) {
+231 |             return UIGlassEffect(style: .regular)
+    |                                          `- error: cannot infer contextual base in reference to member 'regular'
+232 |         }
+233 |         return UIBlurEffect(style: light ? .extraLight : .dark)
+
+Sources/GoogleLoginViewController.swift:50:30: warning: result of call to 'constraint(equalTo:)' is unused
+ 48 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 49 |         titleLabel.leadingAnchor.constraint(equalTo: bar.leadingAnchor).isActive = true
+ 50 |         close.trailingAnchor.constraint(equalTo: bar.trailingAnchor)
+    |                              `- warning: result of call to 'constraint(equalTo:)' is unused
+ 51 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 52 | 
+
+Sources/HomeFeed.swift:399:23: warning: value 'self' was defined but never used; consider replacing with boolean test
+397 |         // Hiện trang chủ ngay khi nhóm A xong; nhóm B về thì nối thêm mục vào cuối.
+398 |         groupA.notify(queue: .main) { [weak self] in
+399 |             guard let self = self else { return }
+    |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
+400 |             var shelves: [Shelf] = []
+401 |             let hot = HomeFeed.clean(tiktok, requireYoung: false)
+
+Sources/HomeViewController.swift:959:67: error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+ 957 |                 continue
+ 958 |             }
+ 959 |             CatalogService.shared.findArtist(name: artist.name) { found in
+     |                                                                   `- error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+ 960 |                 guard let thumb = found.thumb else { return }
+ 961 |                 ArtistAvatarCache.shared.learn(artist.name, url: thumb)
+
+Sources/HomeViewController.swift:960:41: error: value of type 'String?' has no member 'thumb'
+ 958 |             }
+ 959 |             CatalogService.shared.findArtist(name: artist.name) { found in
+ 960 |                 guard let thumb = found.thumb else { return }
+     |                                         `- error: value of type 'String?' has no member 'thumb'
+ 961 |                 ArtistAvatarCache.shared.learn(artist.name, url: thumb)
+ 962 |                 self.refreshArtistRow()
+
+Sources/HomeViewController.swift:1037:19: warning: value 'hero' was defined but never used; consider replacing with boolean test
+1035 |     /// Gợi ý hôm nay click được: hiện list bài nổi bật/bài yêu thích trong ngày + tác giả.
+1036 |     private func openTodayList() {
+1037 |         guard let hero = HomeFeed.shared.heroSong() else { return }
+     |                   `- warning: value 'hero' was defined but never used; consider replacing with boolean test
+1038 |         Haptics.tap()
+1039 |         var songs: [Song] = []
+
+Sources/Icons.swift:325:21: warning: initialization of immutable value 'nextAngle' was never used; consider replacing with assignment to '_' or removing it
+323 |             for i in 0..<teethCount {
+324 |                 let angle = CGFloat(i) * 2 * .pi / CGFloat(teethCount)
+325 |                 let nextAngle = CGFloat(i + 1) * 2 * .pi / CGFloat(teethCount)
+    |                     `- warning: initialization of immutable value 'nextAngle' was never used; consider replacing with assignment to '_' or removing it
+326 |                 
+327 |                 // Răng bánh xe
+
+Sources/InnerTube.swift:735:51: warning: conditional cast from '[String : Any]' to '[String : Any]' always succeeds
+ 733 |                 guard !wanted.isEmpty else { return [:] }
+ 734 |                 guard index < responses.count,
+ 735 |                       let item = responses[index] as? [String: Any],
+     |                                                   `- warning: conditional cast from '[String : Any]' to '[String : Any]' always succeeds
+ 736 |                       item["type"] as? String == "result",
+ 737 |                       let data = item["data"] as? [String: Any] else { return nil }
+
+Sources/MusicPageViewController.swift:147:76: error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+145 |                 loadArtist(id)
+146 |             } else {
+147 |                 CatalogService.shared.findArtist(name: name) { [weak self] found in
+    |                                                                            `- error: contextual closure type '(String?, URL?) -> Void' expects 2 arguments, but 1 was used in closure body
+148 |                     guard let self = self else { return }
+149 |                     if let found = found.id {
+
+Sources/MusicPageViewController.swift:149:42: error: referencing instance method 'id' on 'Optional' requires that 'String' conform to 'View'
+147 |                 CatalogService.shared.findArtist(name: name) { [weak self] found in
+148 |                     guard let self = self else { return }
+149 |                     if let found = found.id {
+    |                                          `- error: referencing instance method 'id' on 'Optional' requires that 'String' conform to 'View'
+150 |                         self.loadArtist("artist:\(found.id)")
+151 |                     } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", name)) }
+
+SwiftUICore.Optional:2:11: note: requirement from conditional conformance of 'String?' to 'View'
+1 | @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+2 | extension Optional : View where Wrapped : View {
+  |           `- note: requirement from conditional conformance of 'String?' to 'View'
+3 |     public typealias Body = Never
+4 |     nonisolated public static func _makeView(view: _GraphValue<Wrapped?>, inputs: _ViewInputs) -> _ViewOutputs
+
+Sources/MusicPageViewController.swift:149:42: error: generic parameter 'ID' could not be inferred
+147 |                 CatalogService.shared.findArtist(name: name) { [weak self] found in
+148 |                     guard let self = self else { return }
+149 |                     if let found = found.id {
+    |                                          `- error: generic parameter 'ID' could not be inferred
+150 |                         self.loadArtist("artist:\(found.id)")
+151 |                     } else { self.fail(Lf("Không tìm thấy trang nghệ sĩ \"%@\".", name)) }
+
+SwiftUICore.View.id:2:36: note: in call to function 'id'
+1 | protocol View {
+2 | @inlinable nonisolated public func id<ID>(_ id: ID) -> some View where ID : Hashable
+  |                                    `- note: in call to function 'id'
+3 |   }
+4 | 
+
+Sources/MusicProviders.swift:341:23: warning: value 'self' was defined but never used; consider replacing with boolean test
+ 339 |         let q = "artist:\"\(artist)\" track:\"\(title)\""
+ 340 |         search(q) { [weak self] result in
+ 341 |             guard let self = self else { return }
+     |                       `- warning: value 'self' was defined but never used; consider replacing with boolean test
+ 342 |             switch result {
+ 343 |             case .failure(let error):
+
+Sources/MusicSourcesViewController.swift:50:56: error: 'init(systemName:)' is only available in iOS 13.0 or newer
+  2 | 
+
+  3 | /// Cấu hình nguồn phát trực tiếp: Deezer (dùng tài khoản đã liên kết) và Tidal (Client ID/Secret riêng).
+
+  4 | final class MusicSourcesViewController: UIViewController {
+
+    |             `- note: add @available attribute to enclosing class
+  5 |     private let deezerStatus = UILabel()
+
+  6 |     private let deezerButton = UIButton(type: .system)
+
+    :
+ 17 |     private let note = UILabel()
+
+ 18 | 
+
+ 19 |     override func viewDidLoad() {
+
+    |                   `- note: add @available attribute to enclosing instance method
+ 20 |         super.viewDidLoad()
+
+ 21 |         title = L("Nguồn nhạc")
+
+    :
+ 48 |         tidalSecret.isSecureTextEntry = true
+
+ 49 |         tidalSecret.rightView = UIButton(type: .custom)
+
+ 50 |         (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: "eye"), for: .normal)
+
+    |                                                        |- error: 'init(systemName:)' is only available in iOS 13.0 or newer
+    |                                                        `- note: add 'if #available' version check
+ 51 |         (tidalSecret.rightView as? UIButton)?.tintColor = Theme.secondaryText
+
+ 52 |         (tidalSecret.rightView as? UIButton)?.addTarget(self, action: #selector(toggleTidalSecret), for: .touchUpInside)
+
+
+Sources/MusicSourcesViewController.swift:194:56: error: 'init(systemName:)' is only available in iOS 13.0 or newer
+  2 | 
+
+  3 | /// Cấu hình nguồn phát trực tiếp: Deezer (dùng tài khoản đã liên kết) và Tidal (Client ID/Secret riêng).
+
+  4 | final class MusicSourcesViewController: UIViewController {
+
+    |             `- note: add @available attribute to enclosing class
+  5 |     private let deezerStatus = UILabel()
+
+  6 |     private let deezerButton = UIButton(type: .system)
+
+    :
+189 |     }
+
+190 | 
+
+191 |     @objc private func toggleTidalSecret() {
+
+    |                        `- note: add @available attribute to enclosing instance method
+192 |         tidalSecret.isSecureTextEntry.toggle()
+
+193 |         let name = tidalSecret.isSecureTextEntry ? "eye" : "eye.slash"
+
+194 |         (tidalSecret.rightView as? UIButton)?.setImage(UIImage(systemName: name), for: .normal)
+
+    |                                                        |- error: 'init(systemName:)' is only available in iOS 13.0 or newer
+    |                                                        `- note: add 'if #available' version check
+195 |     }
+
+196 | 
+
+
+Sources/RecommendationEngine.swift:167:13: warning: variable 'pool' was never mutated; consider changing to 'let' constant
+165 |     func rank(_ candidates: [Song], taste: Taste, trending: [Song] = [], limit: Int = 20) -> [Song] {
+166 |         var seen = Set<String>()
+167 |         var pool = candidates.filter {
+    |             `- warning: variable 'pool' was never mutated; consider changing to 'let' constant
+168 |             seen.insert($0.videoId).inserted && !taste.blocked.contains($0.videoId) && !taste.played48h.contains($0.videoId)
+169 |         }
+
+Sources/Reverb.swift:414:129: error: cannot convert value of type 'UnsafeMutablePointer<MTAudioProcessingTap?>' to expected argument type 'UnsafeMutablePointer<Unmanaged<MTAudioProcessingTap>?>'
+412 |             process: reverbTapProcess)
+413 |         var tap: MTAudioProcessingTap?
+414 |         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
+    |                                                                                                                                 |- error: cannot convert value of type 'UnsafeMutablePointer<MTAudioProcessingTap?>' to expected argument type 'UnsafeMutablePointer<Unmanaged<MTAudioProcessingTap>?>'
+    |                                                                                                                                 `- note: arguments to generic parameter 'Pointee' ('MTAudioProcessingTap?' and 'Unmanaged<MTAudioProcessingTap>?') are expected to be equal
+415 |         guard status == noErr, let tap = tap else {
+416 |             Unmanaged.passUnretained(dsp).release()
+
+Sources/SupabaseLoginViewController.swift:62:30: warning: result of call to 'constraint(equalTo:constant:)' is unused
+ 60 |         titleLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 61 |         titleLabel.centerXAnchor.constraint(equalTo: bar.centerXAnchor).isActive = true
+ 62 |         close.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8)
+    |                              `- warning: result of call to 'constraint(equalTo:constant:)' is unused
+ 63 |         close.centerYAnchor.constraint(equalTo: bar.centerYAnchor).isActive = true
+ 64 |         close.widthAnchor.constraint(equalToConstant: 36).isActive = true
