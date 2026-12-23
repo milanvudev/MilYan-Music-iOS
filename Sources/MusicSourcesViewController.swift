@@ -10,7 +10,6 @@ final class MusicSourcesViewController: UIViewController {
     private let tidalSave = UIButton(type: .system)
     private let tidalDelete = UIButton(type: .system)
     private let status = UILabel()
-    private let save = UIButton(type: .system)
     private let check = UIButton(type: .system)
     private let note = UILabel()
 
@@ -58,15 +57,12 @@ final class MusicSourcesViewController: UIViewController {
         status.textColor = Theme.secondaryText
         status.text = L("Tìm kiếm & phát mặc định dùng catalog chính thống (Apple Music, có mã ISRC) → audio tự khớp sang Deezer rồi Tidal. Ở đây chỉ cần nhập credential của từng nguồn: Deezer không cần đăng nhập (liên kết HiFi để mở FLAC lossless); Tidal cần Client ID/Secret tạo miễn phí tại developer.tidal.com.")
 
-        for (b, t) in [(save, L("Lưu")), (check, L("Lưu & kiểm tra"))] {
-            b.setTitle(t, for: .normal)
-            b.titleLabel?.font = Theme.bold(17)
-            b.setTitleColor(.white, for: .normal)
-            b.backgroundColor = Theme.accent
-            b.layer.cornerRadius = 12
-            b.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        }
-        save.addTarget(self, action: #selector(saveTapped), for: .touchUpInside)
+        check.titleLabel?.font = Theme.bold(17)
+        check.setTitle(L("Lưu & kiểm tra Tidal"), for: .normal)
+        check.setTitleColor(Theme.accent, for: .normal)
+        check.backgroundColor = Theme.chip
+        check.layer.cornerRadius = 12
+        check.heightAnchor.constraint(equalToConstant: 48).isActive = true
         check.addTarget(self, action: #selector(checkTapped), for: .touchUpInside)
 
         // Section Tidal (dự phòng tuỳ chọn): trạng thái + Lưu/Xoá riêng.
@@ -104,7 +100,7 @@ final class MusicSourcesViewController: UIViewController {
 
         let stack = UIStackView(arrangedSubviews: [deezerTitle, deezerStatus, deezerButton,
                                                    tidalTitle, tidalId, tidalSecret, tidalStatus,
-                                                   tidalButtons, save, check, status, note])
+                                                   tidalButtons, check, status, note])
         stack.axis = .vertical
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -142,12 +138,6 @@ final class MusicSourcesViewController: UIViewController {
         view.endEditing(true)
         TidalProvider.shared.clientId = (tidalId.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         TidalProvider.shared.clientSecret = (tidalSecret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    @objc private func saveTapped() {
-        saveFields()
-        refreshTidalStatus()
-        Toast.show(L("Đã lưu"))
     }
 
     @objc private func toggleTidalSecret() {
